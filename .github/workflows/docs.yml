@@ -1,0 +1,60 @@
+# Build the documentation site from site-src/ and deploy it to GitHub Pages.
+#
+# This workflow runs no numerics: hosted runners have no Metal GPU. The example
+# outputs shown on the site are real captures committed under
+# site-src/examples/outputs/ (regenerate on a Mac with site-src/capture.py).
+#
+# One-time setup: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site-src/**"
+      - "docs/**"
+      - ".github/workflows/docs.yml"
+  pull_request:
+    paths:
+      - "site-src/**"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build site (fails on broken links or missing captures)
+        env:
+          METALSCI_REPO: ${{ github.repository }}
+        run: python site-src/build.py --out _site
+      - name: Byte-compile downloadable examples
+        run: python -m py_compile site-src/examples/*.py site-src/build.py site-src/capture.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

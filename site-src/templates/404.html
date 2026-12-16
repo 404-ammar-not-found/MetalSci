@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Page not found · MetalSci</title>
+<style>
+  body { font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+         margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: #f7f6f2; color: #1b1d22; }
+  main { max-width: 34rem; padding: 2rem; }
+  h1 { font: 600 2rem/1.2 "Iowan Old Style", Charter, Georgia, serif; margin: 0 0 .5rem; }
+  a { color: #2346b8; }
+  code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  @media (prefers-color-scheme: dark) { body { background: #0f1115; color: #e7e8ea; } a { color: #8fb0ff; } }
+</style>
+</head>
+<body>
+<main>
+  <p><code>404</code></p>
+  <h1>That page does not exist</h1>
+  <p>It may have moved when the documentation was reorganised.</p>
+  <p><a id="home" href="/">Go to the MetalSci documentation home</a></p>
+</main>
+<script>
+  // Project pages live at /<repo>/; elsewhere the site is at the domain root.
+  var seg = location.pathname.split("/")[1];
+  if (/\.github\.io$/.test(location.hostname) && seg) document.getElementById("home").href = "/" + seg + "/";
+</script>
+</body>
+</html>

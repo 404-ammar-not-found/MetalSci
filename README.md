@@ -18,7 +18,7 @@ versus 70.1 ms for NumPy float64 (**31× faster**). In a separate accuracy test 
 The speedup applies to large batches of small systems. For a single dense positive-definite
 system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU.
 
-[Install](#installation) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [Documentation](docs/README.md)
+[Install](#installation) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [Documentation](https://404-ammar-not-found.github.io/MetalSci/) · [Runnable examples](https://404-ammar-not-found.github.io/MetalSci/examples/) · [Technical notes](docs/README.md)
 
 ## Fit 100,000 curves on a Mac
 

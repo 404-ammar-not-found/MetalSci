@@ -1,0 +1,65 @@
+<!--meta {"title": "Installation", "section": "Get started",
+"description": "Build MetalSci from source on Apple Silicon, or install a locally built wheel."} -->
+<p class="lede">MetalSci is not published on PyPI. Build it from a source checkout, or build a
+self-contained wheel and install that wheel on other Macs.</p>
+
+<h2 id="requirements">Requirements</h2>
+<ul>
+  <li>macOS on Apple Silicon (arm64). The precompiled wheel targets macOS 14 or later.</li>
+  <li>Xcode Command Line Tools. Full Xcode is not needed: Metal Shading Language is compiled at runtime.</li>
+  <li>Homebrew, <a href="https://docs.astral.sh/uv/"><code>uv</code></a>, CMake and Ninja for a source build.</li>
+  <li>Python 3.10–3.12. jaxlib publishes macOS arm64 wheels only for those versions.</li>
+</ul>
+<div class="callout warn"><strong>Virtual machines have no Metal GPU.</strong> Hosted macOS CI runners
+are virtualized, so <code>MTLCreateSystemDefaultDevice()</code> returns null and the GPU tests skip.
+Run MetalSci on physical Apple Silicon.</div>
+
+<h2 id="from-source">Build from source</h2>
+<pre><code class="language-bash">git clone https://github.com/404-ammar-not-found/MetalSci.git
+cd MetalSci
+brew install cmake ninja
+uv venv --python 3.12 .venv
+uv pip install --python .venv -e ".[dev]"
+
+cmake -S . -B build -G Ninja \
+  -DJAX_FFI_INCLUDE_DIR=$(.venv/bin/python -c "import jax.ffi; print(jax.ffi.include_dir())")
+cmake --build build</code></pre>
+<p>A source checkout finds <code>build/libmetalsci.dylib</code> automatically. If the library is elsewhere, set
+<code>METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib</code>. Kernels in <code>kernels/*.metal</code> are embedded at
+build time, so rebuild after editing them.</p>
+<p>The <code>JAX_FFI_INCLUDE_DIR</code> flag enables the XLA FFI handlers that <code>metalsci.bsolve</code> and
+<code>metalsci.ffi</code> need. It requires the <code>jax</code> extra, which <code>dev</code> includes. Omit the flag for a NumPy-only build.</p>
+
+<h2 id="wheel">Build a binary wheel</h2>
+<p><code>tools/build_wheel.py</code> builds a <code>macosx_14_0_arm64</code> wheel that bundles the dylib.
+You can install that wheel without CMake or a compiler. Plain <code>uv build</code> does not bundle the native library.</p>
+<pre><code class="language-bash">python3 tools/build_wheel.py --out-dir /tmp/wheels             # NumPy-only wheel, then a test
+python3 tools/build_wheel.py --jax-ffi --out-dir /tmp/wheels   # adds the XLA FFI handlers
+
+python -m pip install /tmp/wheels/metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl</code></pre>
+<p>The script refuses output paths inside the checkout. See
+<a href="{{gh:docs/features/WHEELS.md}}">WHEELS.md</a> for the inspection steps it runs.</p>
+
+<h2 id="extras">Optional extras</h2>
+<table aria-label="Optional extras">
+<thead><tr><th>Extra</th><th>Adds</th><th>Needed for</th></tr></thead>
+<tbody>
+<tr><td><code>fit</code></td><td>SciPy</td><td>Custom models, robust losses, and CPU float64 reference fits</td></tr>
+<tr><td><code>mlx</code></td><td>MLX</td><td>GPU-resident fitting on MLX arrays</td></tr>
+<tr><td><code>jax</code></td><td><code>jax[cpu]</code></td><td><code>metalsci.bsolve</code>, <code>metalsci.ffi</code>, <code>matmul</code>, reference checks</td></tr>
+<tr><td><code>bench</code></td><td>SciPy, Matplotlib</td><td>Scripts in <code>benchmarks/</code></td></tr>
+<tr><td><code>dev</code></td><td>pytest, plus the above</td><td>The test suite</td></tr>
+</tbody>
+</table>
+<pre><code class="language-bash">uv pip install --python .venv -e ".[fit,mlx]"</code></pre>
+
+<h2 id="verify">Verify the install</h2>
+<pre><code class="language-bash">.venv/bin/python -c "import metalsci; print(metalsci.__version__, metalsci.device_name())"
+ctest --test-dir build --output-on-failure    # native tests: the authoritative GPU gate
+.venv/bin/python -m pytest tests/python -ra
+bash tools/verify_numerics.sh                 # clean build, three correctness runs, timings</code></pre>
+<p>On a working M4 Pro, the first command printed <code>0.8.0 Apple M4 Pro</code>.</p>
+
+<h2 id="upgrading">Upgrading from jaxmetal</h2>
+<p>Rebuild and reinstall with the commands above. Then change <code>import jaxmetal</code> to
+<code>import metalsci</code> and rename <code>JAXMETAL_*</code> environment variables to <code>METALSCI_*</code>.</p>

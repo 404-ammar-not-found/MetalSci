@@ -1,0 +1,8 @@
+100,000 systems of size 6x6
+solver                      median fwd err   max fwd err       ms
+f32 GPU batched_solve             7.73e-08      6.63e-07     3.48
+refined GPU (3 limbs)             9.17e-17      9.30e-16     2.68
+numpy f64 LAPACK                  1.49e-16      1.37e-15    40.73
+
+refined systems converged: 100,000 / 100,000
+singular systems flagged (pivmin == 0): 0

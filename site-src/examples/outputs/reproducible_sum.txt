@@ -1,0 +1,14 @@
+n = 1,048,576   float64 reference = 624504907
+
+Plain float32 sums under reordering (numpy.sum, pairwise):
+  permutation 0: 624504960  bits 0x4e14e4c2
+  permutation 1: 624505088  bits 0x4e14e4c4
+  permutation 2: 624504832  bits 0x4e14e4c0
+  permutation 3: 624504832  bits 0x4e14e4c0
+  permutation 4: 624504832  bits 0x4e14e4c0
+  -> 3 distinct bit patterns
+
+metalsci.repro.sum under reordering and launch shapes:
+  value 624504896  bits 0x4e14e4c1
+  -> 1 distinct bit pattern(s) across 5 permutations, 5 launch shapes and the CPU reference
+  float64 reference rounded to f32: bits 0x4e14e4c1

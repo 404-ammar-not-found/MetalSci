@@ -1,0 +1,58 @@
+<!--meta {"title": "Quickstart", "section": "Get started",
+"description": "Five minutes with MetalSci: reproducible sums, a refined GPU solve, batched curve fitting and a JAX gradient."} -->
+<p class="lede">Four short snippets, each followed by the output it printed on an Apple M4 Pro
+(MetalSci 0.8.0, NumPy 2.5.5, JAX 0.12.1). Run them with the <code>.venv/bin/python</code> of a
+<a href="{{link:install.html}}">source build</a>.</p>
+
+<h2 id="reproducible-sum">An exact, order-independent sum</h2>
+<p>A float32 tree sum loses the 1 here, depending on the order. <code>repro.sum</code> returns the
+correctly rounded exact sum for every order and launch shape.</p>
+<pre><code class="language-python">import numpy as np
+import metalsci
+
+values = np.array([1e8, 1, -1e8], dtype=np.float32)
+print(metalsci.repro.sum(values))           # exact: 1.0, in any order</code></pre>
+<pre><code class="language-text">1.0</code></pre>
+
+<h2 id="refined-solve">A dense solve, refined on the GPU</h2>
+<p><code>device="gpu"</code> factors in float32 on Metal and refines with float64 residuals.
+<code>reproducible=True</code> evaluates those residuals with the exact kernel. Check <code>info</code> before using <code>x</code>.</p>
+<pre><code class="language-python">A = np.array([[4., 1.], [1., 3.]])
+b = np.array([1., 2.])
+x, info = metalsci.solve(A, b, device="gpu", reproducible=True, return_info=True)
+if not info.converged:
+    raise RuntimeError(info)
+print(x, info.final_bwd_err)</code></pre>
+<pre><code class="language-text">[0.09090909 0.63636364] 5.3563391538932996e-18</code></pre>
+<p>The exact solution is (1/11, 7/11).</p>
+
+<h2 id="curve-fit">Batched curve fitting</h2>
+<p>Every row of <code>y</code> is an independent trace on the shared grid <code>x</code>. The parameter order for
+<code>"exponential"</code> is amplitude, lifetime τ, baseline.</p>
+<pre><code class="language-python">x = np.linspace(0, 5, 64)
+y = np.exp(-x / np.array([[0.7], [1.2]])) + 0.05
+fit = metalsci.optimize.curve_fit("exponential", x, y, initial=[1, 1, 0])
+print(np.where(fit.converged, fit.params[..., 1], np.nan))   # lifetimes</code></pre>
+<pre><code class="language-text">[0.6999997 1.1999998]</code></pre>
+
+<h2 id="jax-gradient">A gradient through a GPU solve</h2>
+<p>This requires the <code>jax</code> extra and a build configured with <code>-DJAX_FFI_INCLUDE_DIR</code>.</p>
+<pre><code class="language-python">import jax
+import jax.numpy as jnp
+
+A = jnp.float32([[[4., 1.], [1., 3.]]])     # a batch of one 2x2 system
+b = jnp.float32([[1., 2.]])
+
+def loss(rhs):
+    return jnp.sum(metalsci.bsolve.solve(A, rhs) ** 2)
+
+print(jax.jit(jax.grad(loss))(b))</code></pre>
+<pre><code class="language-text">[[-0.0661157  0.446281 ]]</code></pre>
+<p>The analytic gradient 2A⁻ᵀx is (−8/121, 54/121) = (−0.066116, 0.446281).</p>
+
+<h2 id="next">Next steps</h2>
+<ul>
+  <li><a href="{{link:examples/index.html}}">Examples</a>: complete scripts with known answers and captured output.</li>
+  <li><a href="{{link:api.html}}">Python API</a>: signatures, return values and the diagnostics to check.</li>
+  <li><a href="{{gh:docs/features/DEVICE_ROUTING.md}}">Device routing</a>: how <code>device="auto"</code> chooses between CPU and GPU.</li>
+</ul>

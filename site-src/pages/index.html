@@ -1,0 +1,68 @@
+<!--meta {"title": "Overview", "tagline": "Trustworthy numerics on the Apple GPU", "section": "Get started",
+"description": "MetalSci: float64-accurate batched solves, bitwise-reproducible reductions, batched curve fitting and differentiable JAX solvers on Apple Silicon GPUs."} -->
+<section class="hero" aria-labelledby="hero-title">
+  <p class="eyebrow">MetalSci 0.8 · macOS on Apple Silicon</p>
+  <h1 id="hero-title">Trustworthy numerics on the <span class="accent">Apple GPU</span>.</h1>
+  <p class="lede">Metal has no <code>float64</code>. MetalSci uses custom Metal kernels, exact
+  arithmetic and iterative refinement for high-accuracy small solves and reproducible reductions.
+  It also fits batches of curves in float32 and provides differentiable solvers for JAX. Each claim comes with a test and a command that reproduces it.</p>
+  <div class="actions">
+    <a class="btn primary" href="{{link:install.html}}">Install from source</a>
+    <a class="btn" href="{{link:examples/index.html}}">Runnable examples</a>
+    <a class="btn ghost" href="{{repo}}">GitHub repository</a>
+  </div>
+</section>
+
+<div class="stats" role="list">
+  <div class="stat" role="listitem"><span class="big">31×</span><span class="what">faster than NumPy float64 for 100,000 independent 6×6 solves (2.26 ms vs 70.1 ms)</span>
+    <a href="{{gh:docs/features/REFINED_BATCH.md}}">Benchmark</a></div>
+  <div class="stat" role="listitem"><span class="big">4.8e-17</span><span class="what">median forward error of refined GPU solves over 100,002 systems, n = 2…8</span>
+    <a href="{{link:examples/batched_refined_solve.html}}">Example</a></div>
+  <div class="stat" role="listitem"><span class="big">1 bit pattern</span><span class="what">for a sum across permutations, launch shapes, and GPU vs CPU</span>
+    <a href="{{link:examples/reproducible_sum.html}}">Example</a></div>
+  <div class="stat" role="listitem"><span class="big">17.4 ms</span><span class="what">to fit 100,000 Gaussian curves from resident MLX arrays</span>
+    <a href="{{gh:docs/features/CURVE_FITTING.md}}">Benchmark</a></div>
+</div>
+<p class="provenance">Headline numbers are from an Apple M4 Pro, as reported in the
+<a href="{{gh:README.md}}">project README</a> and feature documents. They have not been validated on other Apple Silicon.</p>
+
+<p>Try a real dataset: <a href="{{link:measurements.html}}">fit an optical spectrum from NIST</a> and inspect the residuals.</p>
+<h2 id="which-api">Which API should I use?</h2>
+<table aria-label="Choosing an API">
+<thead><tr><th>Task</th><th>Entry point</th><th>What to check</th></tr></thead>
+<tbody>
+<tr><td>Fit independent peaks or decays</td><td><a href="{{link:api.html}}#curve-fit"><code>optimize.curve_fit</code></a></td><td><code>result.converged</code> for every row</td></tr>
+<tr><td>Same float32 bits after reordering a sum or dot</td><td><a href="{{link:api.html}}#repro"><code>repro.sum</code>, <code>repro.dot</code>, <code>repro.gemv</code></a></td><td>Compare bit patterns, not tolerances</td></tr>
+<tr><td>Solve one dense SPD system</td><td><a href="{{link:api.html}}#solve"><code>solve</code></a></td><td><code>info.converged</code> and backward error</td></tr>
+<tr><td>Refine many tiny systems (n = 2…8)</td><td><a href="{{link:api.html}}#refine-batched-solve"><code>refine.batched_solve</code></a></td><td><code>info["converged"]</code>, <code>info["pivmin"]</code></td></tr>
+<tr><td>Differentiate through many small systems</td><td><a href="{{link:api.html}}#bsolve"><code>bsolve.solve</code></a></td><td>An FFI-enabled build; JAX reverse mode</td></tr>
+<tr><td>Fast, accurate sums with no bitwise guarantee</td><td><a href="{{link:api.html}}#reduce-sum"><code>reduce_sum</code></a></td><td>Error and throughput against the tree sum</td></tr>
+</tbody>
+</table>
+
+<h2 id="examples">Start with an example</h2>
+<p>Each example is a real script you can download, with the output it printed on an M4 Pro.
+None of them runs in your browser.</p>
+<div class="cards">
+  <article class="card"><h3><a href="{{link:examples/batched_refined_solve.html}}">100,000 tiny systems, refined</a></h3>
+    <p>Float64-level accuracy from an f32 LU in one GPU dispatch, against NumPy LAPACK.</p>
+    <p class="card-meta"><code>refine.batched_solve</code></p></article>
+  <article class="card"><h3><a href="{{link:examples/fit_gaussians.html}}">Fit 10,000 Gaussian peaks</a></h3>
+    <p>Batched Levenberg–Marquardt with automatic seeds and per-trace status.</p>
+    <p class="card-meta"><code>optimize.curve_fit</code></p></article>
+  <article class="card"><h3><a href="{{link:examples/differentiable_solve.html}}">Gradients through batched solves</a></h3>
+    <p><code>jax.grad</code> through Metal, checked against float64 and finite differences.</p>
+    <p class="card-meta"><code>bsolve.solve</code></p></article>
+</div>
+<p><a href="{{link:examples/index.html}}">See all six examples →</a></p>
+
+<h2 id="where-it-loses">Where it loses</h2>
+<p>The GPU is not faster for every problem size. MetalSci routes to the CPU when measurements show the CPU wins:</p>
+<ul>
+  <li><strong>A single dense SPD system:</strong> CPU LAPACK was faster through N = 8192, so <code>solve(device="auto")</code> uses the CPU. Request <code>device="gpu"</code> to use refinement.</li>
+  <li><strong>Curve fitting from NumPy arrays:</strong> a vectorised native CPU implementation of the same algorithm was 2.2–2.4× faster than the Metal fitter at 1k–1M traces. Metal wins only when the data already live on the GPU, as MLX arrays (<a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">CPU baseline</a>).</li>
+  <li><strong>Curve fitting:</strong> an <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">optimized CPU benchmark</a> beat host-backed Metal on peaks and decays. Built-in fits still use Metal by default, not this benchmark implementation.</li>
+  <li><strong>Ill-conditioned matrices:</strong> refinement needs a usable f32 factor. Use CPU LAPACK when cond(A)·2⁻²⁴ approaches 1.</li>
+  <li><strong>Two f32 limbs are not binary64.</strong> They do not extend the exponent range.</li>
+</ul>
+<p>See <a href="{{link:numerics.html}}">Numerics &amp; verification</a> for the reasoning and the tests.</p>

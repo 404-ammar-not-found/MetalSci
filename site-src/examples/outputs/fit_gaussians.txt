@@ -1,0 +1,10 @@
+10,000 traces x 64 samples, backend = metal, 7.4 ms
+converged: 10,000 / 10,000
+parameter    median |error|   p99 |error|
+amplitude          5.76e-03      2.38e-02
+center             4.14e-03      2.45e-02
+sigma              4.59e-03      2.97e-02
+baseline           2.21e-03      8.87e-03
+
+first trace  true: [ 0.6285 -0.8616  0.4952  0.0442]
+first trace  fit:  [ 0.6345 -0.8575  0.494   0.0477]

@@ -1,0 +1,6 @@
+4,096 systems of size 4x4
+gradient     MetalSci vs f64   jnp.linalg (f32) vs f64
+dL/dA               1.07e-07                  1.17e-07
+dL/db               7.12e-08                  7.60e-08
+
+directional derivative  autodiff 4.925728  finite diff 4.925728  rel diff 2.8e-08

@@ -1,0 +1,7 @@
+n = 16,777,216   float64 reference = 1.310721665e+13
+method                                   value    rel. error
+GPU compensated (Neumaier)     1.310721678e+13      1.00e-08
+GPU tree sum                       1.31072e+13      1.27e-06
+numpy f32 pairwise             1.310721573e+13      7.00e-08
+
+float32 machine epsilon: 1.19e-07

@@ -1,0 +1,62 @@
+[
+  {
+    "id": "reproducible_sum",
+    "title": "Bitwise-reproducible sums",
+    "summary": "Permute a million float32 values, change the GPU launch shape, switch to the CPU: metalsci.repro.sum returns one bit pattern, the correctly rounded exact sum.",
+    "api": "metalsci.repro.sum",
+    "requires": "Native build",
+    "doc": "docs/features/REPRODUCIBLE_REDUCTIONS.md",
+    "tags": ["reproducibility", "reduction", "float32", "bits"],
+    "read": "Plain float32 sums disagree in their last bits as the order changes. The reproducible sum computes the exact sum in an integer superaccumulator and rounds once, so every ordering, launch shape and the CPU reference agree bit for bit with the float64 reference rounded to float32."
+  },
+  {
+    "id": "compensated_sum",
+    "title": "Compensated float32 summation",
+    "summary": "Apple GPUs have no float64. Neumaier compensation keeps a 16.7M-element sum accurate to about one f32 ulp on an input that defeats a plain tree sum.",
+    "api": "metalsci.reduce_sum",
+    "requires": "Native build",
+    "doc": "docs/features/COMPENSATED_REDUCTIONS.md",
+    "tags": ["summation", "neumaier", "accuracy", "float32"],
+    "read": "Each GPU thread starts at 1e8 and then adds ones, which fall below the float32 spacing of 1e8 and round away in the tree sum (1.3e-6 relative error). The compensated kernel keeps them (1.0e-8) and also beats numpy's pairwise float32 sum."
+  },
+  {
+    "id": "refined_solve",
+    "title": "Dense SPD solve with GPU refinement",
+    "summary": "Factor a 512×512 SPD matrix in float32 on Metal, then refine with float64 residuals to reach float64-level forward error.",
+    "api": "metalsci.solve",
+    "requires": "Native build",
+    "doc": "docs/features/REFINED_SOLVE.md",
+    "tags": ["linear algebra", "cholesky", "iterative refinement", "spd"],
+    "read": "The float32 solution loses about six digits at condition number 1e3. Three refinement steps bring the GPU result to the same forward error as float64 LAPACK. For a single dense system CPU LAPACK is still faster on an M4 Pro, which is why device='auto' prefers it."
+  },
+  {
+    "id": "batched_refined_solve",
+    "title": "100,000 tiny systems, refined",
+    "summary": "Solve 100,000 independent 6×6 systems on the GPU with in-dispatch refinement, then compare accuracy and time against numpy float64 LAPACK.",
+    "api": "metalsci.refine.batched_solve",
+    "requires": "Native build",
+    "doc": "docs/features/REFINED_BATCH.md",
+    "tags": ["batched solve", "lu", "refinement", "small systems"],
+    "read": "Plain f32 sits near 1e-7. The refined GPU solve reaches about 1e-16, comparable to float64 LAPACK, and runs faster than numpy's batched float64 solve at this batch size. Your timings will differ; accuracy figures should not."
+  },
+  {
+    "id": "fit_gaussians",
+    "title": "Fit 10,000 Gaussian peaks",
+    "summary": "Batched Levenberg–Marquardt on Metal: automatic initial estimates, per-trace convergence status and parameter errors against known ground truth.",
+    "api": "metalsci.optimize.curve_fit",
+    "requires": "Native build",
+    "doc": "docs/features/CURVE_FITTING.md",
+    "tags": ["curve fitting", "least squares", "gaussian", "spectroscopy"],
+    "read": "Every trace converges. Parameter errors are set by the injected noise (σ = 0.02), not by float32 arithmetic. Always mask rows where result.converged is False before using them. On speed: the timing here is not a comparison. A vectorised native CPU implementation of the same algorithm was 2.2–2.4× faster than Metal for NumPy inputs (docs/features/CPU_FIT_BASELINE.md); the GPU pays off when the traces are already GPU-resident MLX arrays."
+  },
+  {
+    "id": "differentiable_solve",
+    "title": "Gradients through batched solves",
+    "summary": "jax.jit(jax.grad(...)) through metalsci.bsolve.solve on 4,096 systems, checked against a float64 analytic gradient and a finite difference.",
+    "api": "metalsci.bsolve.solve",
+    "requires": "Native build with JAX FFI, jax extra",
+    "doc": "docs/features/DIFFERENTIABLE_BATCHED_SOLVE.md",
+    "tags": ["jax", "autodiff", "ffi", "gradient", "control"],
+    "read": "The Metal gradient agrees with the float64 reference to float32 rounding, as closely as JAX's own float32 jnp.linalg.solve does. The directional derivative matches a float64 central difference."
+  }
+]

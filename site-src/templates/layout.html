@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{description}}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{description}}">
+<meta name="site-root" content="{{root}}">
+<script>
+  // Apply the stored theme before first paint to avoid a flash.
+  (function () {
+    try {
+      var t = localStorage.getItem("metalsci-theme");
+      if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  })();
+</script>
+<link rel="icon" href="{{root}}assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{root}}assets/style.css">
+<script src="{{root}}assets/app.js" defer></script>
+</head>
+<body class="{{body_class}}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <button class="icon-btn menu-btn" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+  <a class="brand" href="{{root}}index.html" aria-label="MetalSci documentation home">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="7"/><path d="M8 22V10l8 8 8-8v12"/></svg>
+    <span>MetalSci</span><span class="version">0.8</span>
+  </a>
+  <button class="search-btn" type="button" aria-haspopup="dialog" aria-controls="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <span class="search-label">Search docs</span><kbd>/</kbd>
+  </button>
+  <a class="icon-btn" href="{{repo}}" aria-label="MetalSci on GitHub">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="filled"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .8.1-.7.4-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2Z"/></svg>
+  </a>
+  <button class="icon-btn theme-btn" type="button" aria-label="Toggle color theme" title="Toggle color theme">
+    <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/></svg>
+  </button>
+</header>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    {{nav}}
+    <div class="side-foot">
+      <a href="{{repo}}">GitHub repository</a>
+      <a href="{{repo}}/blob/main/CHANGELOG.md">Changelog</a>
+    </div>
+  </aside>
+  <div class="scrim" hidden></div>
+  <main id="main" tabindex="-1">
+    <article class="prose">
+      {{header}}
+      {{content}}
+    </article>
+    {{prevnext}}
+    <footer class="pagefoot">
+      <p><a href="{{source}}">View this page's source on GitHub</a> · MIT licensed ·
+      Not affiliated with Apple. Benchmarks are single-machine results from one M4 Pro.</p>
+    </footer>
+  </main>
+  <aside class="toc-col">{{toc}}</aside>
+</div>
+<dialog id="search" class="search" aria-label="Search documentation">
+  <form method="dialog" class="search-form" role="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+    <input id="search-input" type="search" placeholder="Search APIs, examples, numerics…" autocomplete="off"
+      spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" aria-label="Search query">
+    <button class="esc" type="submit" aria-label="Close search"><kbd>Esc</kbd></button>
+  </form>
+  <ul id="search-results" role="listbox" aria-label="Search results"></ul>
+  <p class="search-status" role="status" aria-live="polite"></p>
+</dialog>
+</body>
+</html>
