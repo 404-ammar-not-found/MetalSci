@@ -1,20 +1,16 @@
-// C ABI for Track R (include/jaxmetal/capi/metal_capi_repro.h).
-#include "jaxmetal/capi/metal_capi_repro.h"
+// C ABI for Track R (include/metalsci/capi/metal_capi_repro.h).
+#include "metalsci/capi/metal_capi_repro.h"
 
-#include "jaxmetal/cpu/repro_cpu.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/repro.h"
+#include "metalsci/cpu/repro_cpu.h"
+#include "buffer_handle.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/repro.h"
 
-#include <memory>
 #include <stdexcept>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
-
-// Same handle type as metal_capi.mm's resident buffers.
-using BufferHandle = std::shared_ptr<MetalBuffer>;
 
 ReproLaunch launch(int groups, int tg) {
   ReproLaunch l;

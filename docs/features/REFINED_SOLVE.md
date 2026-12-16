@@ -11,7 +11,7 @@ be the first such solver. See [prior art](PRIOR_ART.md) and the separate
 .venv/bin/python benchmarks/bench_refine.py --plot
 .venv/bin/python -m pytest tests/python/test_refine.py -ra
 ctest --test-dir build -R RefineSolve --output-on-failure
-JAXMETAL_PERF=1 .venv/bin/python -m pytest tests/python/test_refine.py -m perf
+METALSCI_PERF=1 .venv/bin/python -m pytest tests/python/test_refine.py -m perf
 ```
 
 ![Forward error vs condition number](../images/refine_accuracy.png)
@@ -26,7 +26,7 @@ not imply that every result is within 10× LAPACK.
 ## API and convergence
 
 ```python
-from jaxmetal import solve
+from metalsci import solve
 
 x, info = solve(A, b, precision="f64", device="gpu", return_info=True)
 if not info.converged:
@@ -61,12 +61,12 @@ x_repro = solve(A, b, reproducible=True, groups=7, tg=64)
 
 Best of three warmed calls, milliseconds, host inputs, M4 Pro. The benchmark
 uses well-conditioned dense matrices and includes validation, conversions and
-backward-error checks for both jaxmetal arms. The factor column isolates the
+backward-error checks for both metalsci arms. The factor column isolates the
 native Cholesky call. TRSV is a separate SciPy BLAS estimate: time a pair of
 triangular solves on a preallocated dense factor of the same size and multiply
 by the observed number of solves. It is not instrumented time in the driver.
 
-| N | SciPy pos | dposv | jm CPU | jm GPU | factor | TRSV estimate |
+| N | SciPy pos | dposv | ms CPU | ms GPU | factor | TRSV estimate |
 |---:|---:|---:|---:|---:|---:|---:|
 | 512 | 1.242 | 0.856 | 1.253 | 20.155 | 15.265 | 0.116 |
 | 1024 | 6.001 | 3.897 | 5.500 | 21.264 | 8.701 | 0.379 |

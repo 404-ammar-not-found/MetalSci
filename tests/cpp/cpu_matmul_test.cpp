@@ -2,14 +2,14 @@
 
 #include "test_framework.h"
 
-#include "jaxmetal/cpu/cpu_matmul.h"
+#include "metalsci/cpu/cpu_matmul.h"
 
 #include <cmath>
 #include <cstdint>
 #include <random>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
 

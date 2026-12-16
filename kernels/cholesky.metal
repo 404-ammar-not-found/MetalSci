@@ -28,7 +28,7 @@
 // That inversion is the diagnosis — if the GEMM dominated, bigger NB would help. It
 // does not, because chol_panel is ONE threadgroup doing O(NB^3) work and
 // chol_trsm_right is one thread per row doing O(NB^2) SEQUENTIAL work, both of which
-// grow faster than the GEMM saving. Sweep it yourself with JAXMETAL_CHOL_NB.
+// grow faster than the GEMM saving. Sweep it yourself with METALSCI_CHOL_NB.
 //
 // The real fix is a blocked TRSM that expresses the panel solve as GEMMs too, i.e.
 // genuine two-level blocking. That is a different algorithm, not a tuning constant.
@@ -69,7 +69,7 @@ constant constexpr uint CHOL_TG = 256;  // threads per threadgroup for the panel
 //     cheaper barrier saves)
 //
 // Left operating directly on device memory: simplest, marginally fastest, and it does
-// not cap NB, which keeps JAXMETAL_CHOL_NB able to sweep.
+// not cap NB, which keeps METALSCI_CHOL_NB able to sweep.
 kernel void chol_panel(device float*       A [[buffer(0)]],
                        constant CholDims&  d [[buffer(1)]],
                        device uint*        status [[buffer(2)]],

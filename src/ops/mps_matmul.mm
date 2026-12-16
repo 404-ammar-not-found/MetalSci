@@ -1,12 +1,12 @@
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 
-#include "jaxmetal/ops/mps_matmul.h"
+#include "metalsci/ops/mps_matmul.h"
 
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 
-namespace jaxmetal {
+namespace metalsci {
 
 void mps_matmul_into(MetalContext& ctx, MetalBuffer& a, MetalBuffer& b, MetalBuffer& out,
                      int64_t M, int64_t K, int64_t N) {
@@ -47,4 +47,4 @@ void mps_matmul_into(MetalContext& ctx, MetalBuffer& a, MetalBuffer& b, MetalBuf
   [cmd waitUntilCompleted];
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

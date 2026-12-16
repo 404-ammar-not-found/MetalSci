@@ -82,7 +82,7 @@ its answer is wrong in the fourth digit.
 
 `.venv/bin/python benchmarks/bench_batched_solve.py` — M4 Pro, batch = 65,536,
 systems/second. Two GPU columns, because they answer different questions: **host**
-includes the round trip (what `jaxmetal.batched_solve(numpy_array)` costs), **resident**
+includes the round trip (what `metalsci.batched_solve(numpy_array)` costs), **resident**
 runs the same kernel on buffers already on the device.
 
 | n | GPU host | GPU resident | scalar C loop | `np.linalg.solve` | resident vs C | residual |

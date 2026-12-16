@@ -1,19 +1,19 @@
-#include "jaxmetal/ops/reduce.h"
+#include "metalsci/ops/reduce.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_reduce.h"   // generated: jaxmetal::kernels::reduce_msl
+#include "kernels_reduce.h"   // generated: metalsci::kernels::reduce_msl
 
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 // Byte-match ReduceDims in kernels/reduce.metal.
 struct ReduceDims { uint32_t n; uint32_t stride; };
@@ -80,4 +80,4 @@ void reduce_sum_axis0_comp_into(KernelLibrary& lib, Dispatcher& disp,
                              /*tg_x=*/kReduceTG, 1, 1, &d, sizeof(d));
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

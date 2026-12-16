@@ -1,14 +1,14 @@
 #import <Metal/Metal.h>
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 
-#include "jaxmetal/ops/cholesky.h"
+#include "metalsci/ops/cholesky.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 
-#include "kernels_cholesky.h"   // generated: jaxmetal::kernels::cholesky_msl
+#include "kernels_cholesky.h"   // generated: metalsci::kernels::cholesky_msl
 
 #include <algorithm>
 #include <cstdint>
@@ -16,13 +16,13 @@
 #include <string>
 #include <stdexcept>
 
-namespace jaxmetal {
+namespace metalsci {
 
 // Block size. Capped by THREADGROUP MEMORY, not by GEMM efficiency: the panel kernels
 // hold an NB x NB block in threadgroup memory, so NB=64 is 16 KB against the 32 KB
 // Apple GPUs provide. NB=128 would need 64 KB and does not fit. Must match CHOL_NB in
 // kernels/cholesky.metal.
-constexpr int64_t kCholNB = 64;   // default; JAXMETAL_CHOL_NB overrides for sweeps
+constexpr int64_t kCholNB = 64;   // default; METALSCI_CHOL_NB overrides for sweeps
 constexpr NSUInteger kCholTG = 256;         // must match CHOL_TG
 constexpr NSUInteger kCholPanelTG = 32;     // must match CHOL_PANEL_TG: exactly one
                                             // SIMD group, so the panel's per-column
@@ -34,7 +34,7 @@ constexpr NSUInteger kCholPanelTG = 32;     // must match CHOL_PANEL_TG: exactly
 // P=1 -> 46.1 ms, P=2 -> 46.1, P=4 -> 48.7, P=8 -> 57.6, P=16 -> 71.1. Halving the
 // FLOPs does not help because the trailing GEMM is not compute-bound at rank 64 (502
 // GFLOP/s at M=2048), so narrower strips land in an even less efficient regime and add
-// an MPS encode each. Kept at 1, with JAXMETAL_CHOL_STRIPS to reproduce the sweep.
+// an MPS encode each. Kept at 1, with METALSCI_CHOL_STRIPS to reproduce the sweep.
 constexpr int64_t kCholStrips = 1;
 
 namespace {
@@ -71,7 +71,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
   };
   id<MTLComputePipelineState> pso_panel = pso("chol_panel");
   static const bool kChunkedTrsm = [] {
-    if (const char* e = getenv("JAXMETAL_CHOL_TRSM_CHUNKED")) return atoi(e) != 0;
+    if (const char* e = getenv("METALSCI_CHOL_TRSM_CHUNKED")) return atoi(e) != 0;
     return false;
   }();
   id<MTLComputePipelineState> pso_trsm =
@@ -81,7 +81,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
   // TRSM strategy: "gemm" inverts the diagonal block and turns the panel solve into
   // an MPS GEMM; "kernel" uses the hand-written per-row substitution.
   static const bool kGemmTrsm = [] {
-    if (const char* e = getenv("JAXMETAL_CHOL_TRSM")) return std::string(e) == "gemm";
+    if (const char* e = getenv("METALSCI_CHOL_TRSM")) return std::string(e) == "gemm";
     return true;
   }();
   id<MTLComputePipelineState> pso_inv = pso("chol_invert_panel");
@@ -100,12 +100,12 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
 
   // Per-phase GPU-time attribution. Puts each phase in its own command buffer and
   // sums MTLCommandBuffer GPUStartTime/GPUEndTime, which is the GPU's own clock. This
-  // exists because the cheaper JAXMETAL_CHOL_PHASES approach (skip a phase, time the
+  // exists because the cheaper METALSCI_CHOL_PHASES approach (skip a phase, time the
   // rest) is NOT additive -- its numbers summed to more than the whole -- and six
   // optimisations were attempted against the wrong diagnosis as a result. Slower than
   // the real path because it adds a round trip per phase; only the ratios are useful.
   static const bool kProfilePhases = [] {
-    const char* e = getenv("JAXMETAL_CHOL_PROFILE");
+    const char* e = getenv("METALSCI_CHOL_PROFILE");
     return e && atoi(e) != 0;
   }();
   double g_panel = 0.0, g_trsm = 0.0, g_gemm = 0.0;
@@ -124,7 +124,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     // produces WRONG results; it exists solely to time where the runtime goes, after
     // two rounds of reasoning about the bottleneck turned out to be wrong.
     static const std::string kPhases = [] {
-      const char* e = getenv("JAXMETAL_CHOL_PHASES");
+      const char* e = getenv("METALSCI_CHOL_PHASES");
       return std::string(e ? e : "ptg");
     }();
     const bool do_panel = kPhases.find('p') != std::string::npos;
@@ -137,14 +137,14 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     // for the wrong regime, and a standalone probe at order=64 looked promising at
     // ~0.26 ms per call -- but that fixed ~0.25 ms is real GPU work, not command
     // buffer round trip, so 64 invocations cost more than the hand kernel total.
-    // Kept behind JAXMETAL_CHOL_MPS_TRSM=1 so the comparison is reproducible.
+    // Kept behind METALSCI_CHOL_MPS_TRSM=1 so the comparison is reproducible.
     static const bool kMpsTrsm = [] {
-      if (const char* e = getenv("JAXMETAL_CHOL_MPS_TRSM")) return atoi(e) != 0;
+      if (const char* e = getenv("METALSCI_CHOL_MPS_TRSM")) return atoi(e) != 0;
       return false;
     }();
 
     static const int64_t kNB = [] {
-      if (const char* e = getenv("JAXMETAL_CHOL_NB")) return (int64_t)atoi(e);
+      if (const char* e = getenv("METALSCI_CHOL_NB")) return (int64_t)atoi(e);
       return kCholNB;
     }();
     auto phase_end = [&](double* acc) {
@@ -274,7 +274,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
         // chol_zero_upper clears it at the end.
         flush();
         static const int64_t kStrips = [] {
-          if (const char* e = getenv("JAXMETAL_CHOL_STRIPS")) return (int64_t)atoi(e);
+          if (const char* e = getenv("METALSCI_CHOL_STRIPS")) return (int64_t)atoi(e);
           return kCholStrips;
         }();
         const int64_t strips = std::min<int64_t>(kStrips, std::max<int64_t>(1, m / nb));
@@ -321,4 +321,4 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
   return (int)*static_cast<const uint32_t*>(status->contents());
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

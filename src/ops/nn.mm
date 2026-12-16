@@ -1,16 +1,16 @@
-#include "jaxmetal/ops/nn.h"
+#include "metalsci/ops/nn.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_nn.h"   // generated: jaxmetal::kernels::nn_msl
+#include "kernels_nn.h"   // generated: metalsci::kernels::nn_msl
 
 #include <cstdint>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 // Byte-match the push-constant structs in kernels/nn.metal.
 struct NNDims2 { uint32_t M; uint32_t N; };
@@ -98,4 +98,4 @@ void argmax_axis1_into(KernelLibrary& lib, Dispatcher& disp,
   disp.dispatch_1d(pso, bufs, B, &d, sizeof(d));
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

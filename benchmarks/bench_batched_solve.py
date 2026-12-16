@@ -4,7 +4,7 @@ BASELINE CHOICE MATTERS MORE THAN USUAL HERE. Looping `numpy.linalg.solve` over 
 batch measures numpy's per-call overhead, not linear algebra, and would flatter the
 GPU by one to two orders of magnitude. Two fairer baselines are used instead:
 
-  * a plain scalar C loop (`jaxmetal.batched_solve_cpu`) -- the same LU with partial
+  * a plain scalar C loop (`metalsci.batched_solve_cpu`) -- the same LU with partial
     pivoting, single-threaded. This is what a competent C programmer would write, and
     it is several times faster than looping numpy.
   * `numpy.linalg.solve` on the STACKED array, which numpy genuinely batches inside
@@ -13,7 +13,7 @@ GPU by one to two orders of magnitude. Two fairer baselines are used instead:
 Both GPU paths are reported, because they answer different questions:
 
   * "GPU host" includes the round trip (allocate, upload, solve, download) -- what
-    `jaxmetal.batched_solve(numpy_array)` actually costs.
+    `metalsci.batched_solve(numpy_array)` actually costs.
   * "GPU resident" runs the same kernel on buffers already on the device. These
     kernels do well under one FLOP per byte moved, so the copies cost about as much
     as the solve; this column is what the op is capable of when data stays put.
@@ -28,8 +28,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-import jaxmetal
-from jaxmetal import _capi
+import metalsci
+from metalsci import _capi
 
 
 if __package__:
@@ -56,8 +56,8 @@ def time_resident(A, rhs, *, spd=False):
 
 
 def time_lu(A, rhs):
-    host = best(lambda: jaxmetal.batched_solve(A, rhs))
-    cpu = best(lambda: jaxmetal.batched_solve_cpu(A, rhs))
+    host = best(lambda: metalsci.batched_solve(A, rhs))
+    cpu = best(lambda: metalsci.batched_solve_cpu(A, rhs))
     return host, cpu, time_resident(A, rhs)
 
 
@@ -97,7 +97,7 @@ def crossover(n: int = 6) -> None:
 
 
 def main() -> None:
-    print("device:", jaxmetal.device_name())
+    print("device:", metalsci.device_name())
     throughput(1 << 16)
     crossover()
     print("\nResidency matters far more here than for matmul: these kernels do well")

@@ -12,9 +12,9 @@ import argparse, os, sys, time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-import jaxmetal
-from jaxmetal.data import load_mnist
-import jaxmetal.reference as ref
+import metalsci
+from metalsci.data import load_mnist
+import metalsci.reference as ref
 
 IN_DIM, OUT_DIM = 784, 10
 DEFAULTS = dict(batch=1024, hidden=1024, lr=0.5, epochs=40, seed=0)
@@ -27,21 +27,21 @@ CHUNK_STEPS = 128
 
 
 def build_model(params, hidden, max_batch, device="gpu", chunk_steps=1):
-    m = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, max_batch, chunk_steps=chunk_steps,
+    m = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, max_batch, chunk_steps=chunk_steps,
                      device=device, batch=max_batch)
     m.set_params(params["W1"], params["b1"], params["W2"], params["b2"])
     return m
 
 
 def calibrate(params, X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
-    """Sweep both arms and re-fit the jaxmetal.mlp cost-model constants.
+    """Sweep both arms and re-fit the metalsci.mlp cost-model constants.
 
-    The constants in jaxmetal/mlp.py are M4 Pro measurements; any other Mac moves
+    The constants in metalsci/mlp.py are M4 Pro measurements; any other Mac moves
     them. Prints a least-squares fit of  time_ms = fixed + marginal * work  for each
     arm, plus the batch size where they cross, so the numbers can be pasted back.
     """
     import jax.numpy as jnp
-    from jaxmetal.mlp import step_work
+    from metalsci.mlp import step_work
 
     rows = []
     print(f"{'hidden':>7} {'batch':>6} {'GPU ms':>9} {'CPU ms':>9} {'speedup':>8}")
@@ -76,14 +76,14 @@ def calibrate(params, X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
 
     # Fit the SPEEDUP ratio, not each arm's cost line: across this work range a
     # per-arm linear fit is dominated by the large end and mispredicts the crossover
-    # (see the module docstring in jaxmetal/mlp.py).
+    # (see the module docstring in metalsci/mlp.py).
     w = np.log(np.array([r[0] for r in rows]))
     sp = np.log(np.array([r[2] / r[1] for r in rows]))
     near = np.abs(sp) < np.log(2.5)          # weight the region around speedup == 1
     if near.sum() < 2:
         near = np.ones_like(sp, dtype=bool)
     b, a = np.polyfit(w[near], sp[near], 1)
-    print("\n[calibrate] paste into python/jaxmetal/mlp.py:")
+    print("\n[calibrate] paste into python/metalsci/mlp.py:")
     print(f"kSpeedupA = {a:.3f}\nkSpeedupB = {b:.3f}")
     cross = np.exp(-a / b)
     per_sample = IN_DIM * hiddens[0] + hiddens[0] * OUT_DIM
@@ -222,13 +222,13 @@ def main():
         ap.add_argument(f"--{k}", type=type(v), default=v)
     ap.add_argument("--gate-only", action="store_true")
     ap.add_argument("--bench-only", action="store_true")
-    ap.add_argument("--device", default="auto", choices=jaxmetal.MLP_DEVICES,
+    ap.add_argument("--device", default="auto", choices=metalsci.MLP_DEVICES,
                     help="MLP backend: auto (cost model), gpu, or cpu")
     ap.add_argument("--calibrate", action="store_true",
                     help="sweep GPU vs CPU and re-fit the device=auto cost model")
     a = ap.parse_args()
 
-    print("device:", jaxmetal.device_name())
+    print("device:", metalsci.device_name())
     Xtr, ytr, Xte, yte = load_mnist()
     params = ref.init_params(a.seed, IN_DIM, a.hidden, OUT_DIM)  # shared golden init
 

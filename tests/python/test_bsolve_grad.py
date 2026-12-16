@@ -3,7 +3,7 @@
 The forward reference is numpy's f64 LAPACK solve; the gradient references are
 finite differences (check_grads) and jax.grad through jnp.linalg.solve on the CPU.
 Every test is fixed-seed; none depends on timing except the `perf`-marked one,
-which is skipped unless JAXMETAL_PERF=1.
+which is skipped unless METALSCI_PERF=1.
 
 Run: .venv/bin/python -m pytest tests/python/test_bsolve_grad.py -q
 """
@@ -24,12 +24,12 @@ import jax
 import jax.numpy as jnp
 from jax.test_util import check_grads
 
-from jaxmetal import bsolve
+from metalsci import bsolve
 
 pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetal_capi built without the FFI handler")
+                                reason="libmetalsci built without the FFI handler")
 
-BSOLVE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "python", "jaxmetal",
+BSOLVE_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "python", "metalsci",
                            "bsolve.py")
 
 
@@ -160,7 +160,7 @@ def test_import_is_lazy():
         sys.modules['jax'] = None            # make `import jax` fail
         spec = importlib.util.spec_from_file_location('bsolve_standalone', {BSOLVE_PATH!r})
         m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-        assert 'jaxmetal._capi' not in sys.modules
+        assert 'metalsci._capi' not in sys.modules
         assert m.available() is False
         try:
             m.solve([[1.0]], [1.0])

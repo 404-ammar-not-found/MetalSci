@@ -33,8 +33,8 @@ sys.path.insert(0, os.path.join(ROOT, "examples", "control"))
 import jax
 import jax.numpy as jnp
 
-import jaxmetal
-from jaxmetal import bsolve
+import metalsci
+from metalsci import bsolve
 
 BATCHES = (1, 64, 1024, 4096, 16384, 65536)
 SIZES = (3, 6, 8)
@@ -71,7 +71,7 @@ def main():
     if args.mppi_only:
         return bench_mppi()
 
-    print(f"device: {jaxmetal.device_name()}   jax {jax.__version__}   "
+    print(f"device: {metalsci.device_name()}   jax {jax.__version__}   "
           f"times in ms per call (p50 / p99)")
     gfwd = jax.jit(lambda A, b: bsolve.solve(A, b))
     jfwd = jax.jit(lambda A, b: jnp.linalg.solve(A, b[..., None])[..., 0])
@@ -96,7 +96,7 @@ def main():
             t_gb = timeit(lambda: jax.block_until_ready(gvg(Aj, bj, w)), r)
             t_jf = timeit(lambda: jfwd(Aj, bj).block_until_ready(), r)
             t_jb = timeit(lambda: jax.block_until_ready(jvg(Aj, bj, w)), r)
-            t_c = timeit(lambda: jaxmetal.batched_solve_cpu(A, b), r)
+            t_c = timeit(lambda: metalsci.batched_solve_cpu(A, b), r)
             ratio = t_jf[0] / t_gf[0]
             rows.append((n, B, t_gf, t_gb, t_jf, t_jb, t_c))
             f = lambda t: f"{t[0]:7.3f}/{t[1]:7.3f}"      # noqa: E731

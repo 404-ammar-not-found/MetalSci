@@ -2,21 +2,21 @@
 #import <MetalPerformanceShaders/MetalPerformanceShaders.h>
 #import <CoreFoundation/CoreFoundation.h>
 
-#include "jaxmetal/ops/mlp.h"
+#include "metalsci/ops/mlp.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/matmul.h"  // register_matmul_kernel (fallback / A-vs-B)
-#include "jaxmetal/ops/nn.h"      // register_nn_kernels
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/matmul.h"  // register_matmul_kernel (fallback / A-vs-B)
+#include "metalsci/ops/nn.h"      // register_nn_kernels
 
 #include <cstring>
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 
 // Threadgroup width of nn_reduce_sum_axis0; must match RED_TG in kernels/nn.metal.
 constexpr NSUInteger kReduceTG = 256;
@@ -394,7 +394,7 @@ void MLP::train_steps(int64_t n_steps, int64_t b, float lr) {
     for (int64_t s = 0; s < n_steps; ++s) I.encode_step(co, b, s, lr);
     co.flush();
 
-    if (getenv("JAXMETAL_PROFILE")) {
+    if (getenv("METALSCI_PROFILE")) {
       double t_enc = CFAbsoluteTimeGetCurrent();
       [co.cmd commit];
       [co.cmd waitUntilCompleted];
@@ -426,4 +426,4 @@ float MLP::train_step(int64_t b, float lr) {
   return last_loss();
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

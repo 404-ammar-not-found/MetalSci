@@ -3,7 +3,7 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jaxmetal"
+name = "metalsci"
 dynamic = ["version"]
 description = "High-precision numerical computing on Apple Silicon GPUs: mixed-precision solves, bitwise-reproducible reductions, and differentiable Metal solvers for JAX."
 readme = "README.md"
@@ -34,18 +34,20 @@ classifiers = [
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
+fit = ["scipy>=1.10"]
+mlx = ["mlx>=0.32.5"]
 # jaxlib arm64 wheels for macOS exist for CPython 3.10-3.12.
 jax = ["jax[cpu]>=0.5"]
 bench = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7"]
 dev = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7", "pytest>=7"]
 
 [project.urls]
-Homepage = "https://github.com/404-ammar-not-found/jaxmetal"
-Documentation = "https://github.com/404-ammar-not-found/jaxmetal/tree/main/docs"
-Changelog = "https://github.com/404-ammar-not-found/jaxmetal/blob/main/CHANGELOG.md"
-Issues = "https://github.com/404-ammar-not-found/jaxmetal/issues"
+Homepage = "https://github.com/404-ammar-not-found/MetalSci"
+Documentation = "https://github.com/404-ammar-not-found/MetalSci/tree/main/docs"
+Changelog = "https://github.com/404-ammar-not-found/MetalSci/blob/main/CHANGELOG.md"
+Issues = "https://github.com/404-ammar-not-found/MetalSci/issues"
 
-# The native extension (libmetal_capi.dylib) is built with CMake/Ninja, not by
+# The native extension (libmetalsci.dylib) is built with CMake/Ninja, not by
 # setuptools — see README "Build". This package is the pure-Python front-end +
 # ctypes binding, which loads that dylib at import time.
 [tool.setuptools]
@@ -56,20 +58,20 @@ Issues = "https://github.com/404-ammar-not-found/jaxmetal/issues"
 package-dir = { "" = "python" }
 
 [tool.setuptools.dynamic]
-# Single source of truth: python/jaxmetal/__init__.py. setuptools reads it statically.
-version = { attr = "jaxmetal.__version__" }
+# Single source of truth: python/metalsci/__init__.py. setuptools reads it statically.
+version = { attr = "metalsci.__version__" }
 
 [tool.setuptools.package-data]
 # PEP 561 marker: the package ships inline type hints.
-jaxmetal = ["py.typed"]
+metalsci = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["python"]
-include = ["jaxmetal*"]
+include = ["metalsci*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]
 # These tests drive a real GPU and take seconds, not milliseconds. -q keeps the output
 # readable; the per-test prints carry the measurements.
 addopts = "-q"
-markers = ["perf: timing gate (requires JAXMETAL_PERF=1)", "slow: long simulation or cross-check"]
+markers = ["perf: timing gate (requires METALSCI_PERF=1)", "slow: long simulation or cross-check"]

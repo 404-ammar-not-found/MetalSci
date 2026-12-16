@@ -3,7 +3,7 @@
 The Riccati backward pass
 
     S_t   = R + B^T P_{t+1} B                     (SPD, nu x nu)
-    K_t   = S_t^{-1} B^T P_{t+1} A                 <- jaxmetal.bsolve.solve(S_t, ., spd=True)
+    K_t   = S_t^{-1} B^T P_{t+1} A                 <- metalsci.bsolve.solve(S_t, ., spd=True)
     P_t   = Q + K_t^T R K_t + (A - B K_t)^T P_{t+1} (A - B K_t)     (Joseph form)
 
 is written in JAX (lax.scan over the horizon) and every S_t^{-1} is a batched GPU
@@ -76,11 +76,11 @@ def riccati(A, B, Q, R, Qf, horizon: int, solver=None):
 
     A [S,nx,nx], B [S,nx,nu], Q [nx,nx], R [nu,nu], Qf [nx,nx].
     Returns (Ks [horizon,S,nu,nx] with Ks[0] = K_0, P0 [S,nx,nx]).
-    `solver(S, G)` defaults to jaxmetal.bsolve.solve(S, G, spd=True).
+    `solver(S, G)` defaults to metalsci.bsolve.solve(S, G, spd=True).
     """
     import jax
     import jax.numpy as jnp
-    from jaxmetal import bsolve
+    from metalsci import bsolve
 
     if solver is None:
         solver = lambda S, G: bsolve.solve(S, G, spd=True)       # noqa: E731

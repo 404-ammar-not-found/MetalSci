@@ -1,18 +1,18 @@
-#include "jaxmetal/ops/matmul.h"
+#include "metalsci/ops/matmul.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_matmul.h"  // generated: jaxmetal::kernels::matmul_msl
+#include "kernels_matmul.h"  // generated: metalsci::kernels::matmul_msl
 
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 
 // Must match matmul_blocked's BM/BN/TX/TY in kernels/matmul.metal.
 static constexpr int64_t kBlockM = 64;
@@ -65,4 +65,4 @@ std::shared_ptr<MetalBuffer> matmul(MetalContext& ctx, KernelLibrary& lib, Dispa
   return out;
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

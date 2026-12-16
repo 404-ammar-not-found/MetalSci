@@ -1,6 +1,6 @@
 #include "test_framework.h"
 
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/metal_context.h"
 
 #include <cmath>
 #include <cstdio>
@@ -37,7 +37,7 @@ Status run_one(const Case& c) {
     c.fn();
     std::printf("[ PASS ] %s\n", c.name.c_str());
     return Status::kPass;
-  } catch (const jaxmetal::MetalUnavailable& e) {
+  } catch (const metalsci::MetalUnavailable& e) {
     // No GPU on this host (e.g. a headless CI runner) — not a failure.
     std::printf("[ SKIP ] %s\n         %s\n", c.name.c_str(), e.what());
     return Status::kSkip;

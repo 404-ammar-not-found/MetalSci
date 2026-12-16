@@ -1,14 +1,14 @@
-#include "jaxmetal/ops/refine_batch.h"
+#include "metalsci/ops/refine_batch.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_df64.h"          // generated: jaxmetal::kernels::df64_msl
-#include "kernels_refine.h"        // generated: jaxmetal::kernels::refine_msl
-#include "kernels_refine_batch.h"  // generated: jaxmetal::kernels::refine_batch_msl
+#include "kernels_df64.h"          // generated: metalsci::kernels::df64_msl
+#include "kernels_refine.h"        // generated: metalsci::kernels::refine_msl
+#include "kernels_refine_batch.h"  // generated: metalsci::kernels::refine_batch_msl
 
 #include <dispatch/dispatch.h>
 
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 struct RBDims { uint32_t batch; uint32_t iters; };
 
@@ -181,4 +181,4 @@ void refine_batch_solve_f64(const double* A, const double* b, double* x, float* 
   if (corr) std::copy_n(static_cast<const float*>(dC->contents()), batch, corr);
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

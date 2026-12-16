@@ -3,14 +3,14 @@
 // with the elementwise kernels compiled once (MSL compilation is not free, so we
 // avoid recompiling per test).
 
-namespace jaxmetal {
+namespace metalsci {
 class MetalContext;
 class KernelLibrary;
-}  // namespace jaxmetal
+}  // namespace metalsci
 
 namespace testutil {
 
-jaxmetal::MetalContext& ctx();
-jaxmetal::KernelLibrary& lib();  // elementwise kernels pre-registered
+metalsci::MetalContext& ctx();
+metalsci::KernelLibrary& lib();  // elementwise kernels pre-registered
 
 }  // namespace testutil

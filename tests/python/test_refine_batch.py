@@ -1,4 +1,4 @@
-"""S6: refined batched tiny solves on the GPU (jaxmetal._refine_batch.batched_solve).
+"""S6: refined batched tiny solves on the GPU (metalsci._refine_batch.batched_solve).
 
 Reference: a double-double iterative refinement of LAPACK's f64 solve (exact products
 by Dekker splitting), itself checked against exact rational Gaussian elimination
@@ -10,9 +10,9 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-jaxmetal = pytest.importorskip("jaxmetal")
-from jaxmetal import _capi  # noqa: E402
-from jaxmetal._refine_batch import CONVERGED_CORR, batched_solve  # noqa: E402
+metalsci = pytest.importorskip("metalsci")
+from metalsci import _capi  # noqa: E402
+from metalsci._refine_batch import CONVERGED_CORR, batched_solve  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)

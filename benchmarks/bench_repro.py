@@ -7,7 +7,7 @@ command-buffer round trip that dominates small sizes.
 
     tree      reduce_sum(compensated=False)  uncompensated, NOT reproducible
     neumaier  reduce_sum(compensated=True)   accurate, NOT reproducible
-    repro     jaxmetal.repro.sum             exact integer superaccumulator:
+    repro     metalsci.repro.sum             exact integer superaccumulator:
                                              correctly rounded AND bitwise reproducible
 
 GB/s = 4 bytes * n / time (dot: 8 bytes * n). Also prints the repro dot rate and a
@@ -24,7 +24,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-from jaxmetal import _capi, repro  # noqa: E402
+from metalsci import _capi, repro  # noqa: E402
 
 
 if __package__:

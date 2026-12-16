@@ -1,16 +1,16 @@
 #include "gpu_test_util.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/ops/elementwise.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/ops/elementwise.h"
 
 namespace testutil {
 
-jaxmetal::MetalContext& ctx() { return jaxmetal::MetalContext::instance(); }
+metalsci::MetalContext& ctx() { return metalsci::MetalContext::instance(); }
 
-jaxmetal::KernelLibrary& lib() {
-  static jaxmetal::KernelLibrary l(jaxmetal::MetalContext::instance());
-  static int once = (jaxmetal::register_elementwise_kernels(l), 0);
+metalsci::KernelLibrary& lib() {
+  static metalsci::KernelLibrary l(metalsci::MetalContext::instance());
+  static int once = (metalsci::register_elementwise_kernels(l), 0);
   (void)once;
   return l;
 }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(jax_metal_prototype LANGUAGES CXX OBJCXX)
+project(MetalSci LANGUAGES CXX OBJCXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,7 +40,7 @@ embed_metal(${CMAKE_SOURCE_DIR}/kernels/df64.metal
 embed_metal(${CMAKE_SOURCE_DIR}/kernels/nn.metal
             ${GEN_DIR}/kernels_nn.h
             nn_msl)
-foreach(op repro refine refine_batch)
+foreach(op repro refine refine_batch curve_fit fit_peaks)
   embed_metal(${CMAKE_SOURCE_DIR}/kernels/${op}.metal ${GEN_DIR}/kernels_${op}.h ${op}_msl)
 endforeach()
 add_custom_target(embed_kernels DEPENDS ${EMBED_OUTPUTS})
@@ -71,6 +71,7 @@ add_library(metal_rt STATIC
   src/ops/repro.mm
   src/ops/refine.mm
   src/ops/refine_batch.mm
+  src/ops/curve_fit.mm
 )
 set_source_files_properties(src/cpu/repro_cpu.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 target_include_directories(metal_rt PUBLIC include ${GEN_DIR})
@@ -86,16 +87,26 @@ add_dependencies(metal_rt embed_kernels)  # ensure kernels are embedded first
 #   -DJAX_FFI_INCLUDE_DIR=$(python -c "import jax.ffi; print(jax.ffi.include_dir())")
 set(JAX_FFI_INCLUDE_DIR "" CACHE PATH "jaxlib include dir providing xla/ffi/api headers")
 
-set(CAPI_SOURCES src/capi/metal_capi.mm src/capi/capi_repro.mm
-    src/capi/capi_refine.mm src/capi/capi_refine_batch.mm)
+set(CAPI_SOURCES
+    src/capi/capi_buffers.mm
+    src/capi/capi_curve_fit.mm
+    src/capi/capi_matmul.mm
+    src/capi/capi_reduce.mm
+    src/capi/capi_cholesky.mm
+    src/capi/capi_batched_solve.mm
+    src/capi/capi_df64.mm
+    src/capi/capi_mlp.mm
+    src/capi/capi_repro.mm
+    src/capi/capi_refine.mm
+    src/capi/capi_refine_batch.mm)
 if(JAX_FFI_INCLUDE_DIR)
   list(APPEND CAPI_SOURCES src/ffi/metal_ffi.cpp src/ffi/batched_solve_ffi.cpp)
 endif()
 
-add_library(metal_capi SHARED ${CAPI_SOURCES})
-target_link_libraries(metal_capi PRIVATE metal_rt)
+add_library(metalsci SHARED ${CAPI_SOURCES})
+target_link_libraries(metalsci PRIVATE metal_rt)
 if(JAX_FFI_INCLUDE_DIR)
-  target_include_directories(metal_capi PRIVATE ${JAX_FFI_INCLUDE_DIR})
+  target_include_directories(metalsci PRIVATE ${JAX_FFI_INCLUDE_DIR})
   message(STATUS "XLA FFI handler enabled (jax.jit integration): ${JAX_FFI_INCLUDE_DIR}")
 endif()
 
@@ -110,6 +121,7 @@ set(TEST_SRCS
   tests/cpp/repro_test.cpp
   tests/cpp/refine_test.cpp
   tests/cpp/refine_batch_test.cpp
+  tests/cpp/curve_fit_test.cpp
   tests/cpp/runtime_test.cpp
   tests/cpp/elementwise_test.cpp
   tests/cpp/matmul_test.cpp

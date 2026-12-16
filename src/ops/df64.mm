@@ -1,15 +1,15 @@
-#include "jaxmetal/ops/df64.h"
+#include "metalsci/ops/df64.h"
 
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_df64.h"   // generated: jaxmetal::kernels::df64_msl
+#include "kernels_df64.h"   // generated: metalsci::kernels::df64_msl
 
 #include <cstdint>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 struct DFDims { uint32_t n; };
 }  // namespace
@@ -38,4 +38,4 @@ void df64_stencil3(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& x,
                    bufs, n, &d, sizeof(d));
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

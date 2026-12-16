@@ -11,13 +11,13 @@
 #include "test_framework.h"
 #include "gpu_test_util.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/cholesky.h"
-#include "jaxmetal/ops/refine.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/cholesky.h"
+#include "metalsci/ops/refine.h"
+#include "metalsci/runtime/dispatcher.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +30,7 @@
 #include <utility>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
 

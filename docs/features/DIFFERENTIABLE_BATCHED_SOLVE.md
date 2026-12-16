@@ -1,6 +1,6 @@
 # Differentiable batched solve
 
-**Since v0.8.0** · `src/ffi/batched_solve_ffi.cpp` · `python/jaxmetal/bsolve.py` ·
+**Since v0.8.0** · `src/ffi/batched_solve_ffi.cpp` · `python/metalsci/bsolve.py` ·
 `examples/control/{lqr,kalman,sysid,mppi}.py` · `tests/python/test_bsolve_grad.py`,
 `test_control.py`, `test_kalman.py` · `benchmarks/bench_bsolve.py`
 
@@ -11,11 +11,11 @@ n ≤ 8 solves, but only as an eager numpy function. A JAX program could not `ji
 `vmap` it or differentiate through it, so the control and estimation code that needs
 it (Riccati recursions, Kalman updates, integrators with a mass matrix) had to use
 `jnp.linalg.solve`. On the JAX CPU backend that is LAPACK `getrf`/`getrs` per system.
-At 65,536 systems of size 6 it takes **17.1 ms**. `jaxmetal.bsolve.solve` takes
+At 65,536 systems of size 6 it takes **17.1 ms**. `metalsci.bsolve.solve` takes
 **2.05 ms** (8.3×), and the GPU backward pass still beats `jnp`'s forward pass.
 
 ```python
-from jaxmetal import bsolve
+from metalsci import bsolve
 x = bsolve.solve(A, b)                 # A [..., n, n], b [..., n]      n in 1..8
 X = bsolve.solve(A, B)                 # B [..., n, k]  (k right-hand sides)
 x = bsolve.solve(S, b, spd=True)       # Cholesky; reads only the lower triangle
@@ -25,8 +25,8 @@ jax.jit(jax.grad(lambda A, b: loss(bsolve.solve(A, b))))   # all compose
 
 ## How it works
 
-**Forward.** An XLA FFI handler (`jaxmetal_batched_solve`, registered on the `cpu`
-platform like `jaxmetal.ffi.matmul`) gets host pointers from XLA and calls
+**Forward.** An XLA FFI handler (`metalsci_batched_solve`, registered on the `cpu`
+platform like `metalsci.ffi.matmul`) gets host pointers from XLA and calls
 `metal_batched_solve_f32`, which uses one GPU thread per system and keeps the matrix in
 registers. It returns `x` and `pivmin`. It takes two attributes:
 - `spd`: Cholesky instead of LU.
@@ -123,7 +123,7 @@ costs ~0.17–0.27 ms, which is the command-buffer round trip. `jnp.linalg.solve
 0.006 ms. The GPU forward pass beats `jnp` from **B ≈ 1k–4k**: 1,024 at n = 6, 4,096
 at n = 3 and n = 8. It beats the scalar C loop only from **B ≈ 4k–16k**: 4,096 at
 n = 8, 16,384 at n = 3 and n = 6. Forward plus backward beats `jnp` from B = 4,096 at
-every n. `test_perf_gpu_beats_jnp_at_64k` (`perf`, `JAXMETAL_PERF=1`) asserts the
+every n. `test_perf_gpu_beats_jnp_at_64k` (`perf`, `METALSCI_PERF=1`) asserts the
 large-batch end at B = 65,536, n = 6.
 
 **MPPI** (`--mppi-only`): 20 episodes × 4,096 rollouts × 30-step horizon, run in
@@ -158,7 +158,7 @@ lock-step, so each horizon step is one solve of 81,920 2×2 systems:
 - **n ≤ 8.** Above that, Apple's batched MPS LU beats a thread-per-system kernel
   (BATCHED_SOLVE.md). n > 8 raises `ValueError`.
 - **f32 only.** Forward error grows like `cond · 6e-8`. For cond ≳ 1e4, use the CPU,
-  or refinement (S6 / `jaxmetal.refine`).
+  or refinement (S6 / `metalsci.refine`).
 - **The CPU wins below B ≈ 1k–16k** (see the crossover above). There is no `auto`
   router on this path yet: under `jit`, the batch size is static, so a trace-time
   router would be possible, but it isn't built.
@@ -170,7 +170,7 @@ lock-step, so each horizon step is one solve of 81,920 2×2 systems:
 - **Host round trip on every call.** Inputs arrive as XLA CPU buffers and go
   memcpy → MTLBuffer → kernel → memcpy. Resident chaining across calls would need the
   PJRT device, which is not pursued.
-- **`import jaxmetal` still imports JAX**, through the shared `__init__.py`, which
+- **`import metalsci` still imports JAX**, through the shared `__init__.py`, which
   Track B does not own. Only `bsolve.py` itself is lazy. Making the package import
   JAX-free is an INT-1 item.
 - **The LQR scenario set is screened.** Scenarios whose optimal closed loop decays

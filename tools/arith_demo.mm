@@ -1,18 +1,18 @@
 // Stage 0/1 smoke test: send arithmetic instructions to the GPU and verify the
 // results against a CPU reference. Exits non-zero on any mismatch.
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/runtime/dispatcher.h"
-#include "jaxmetal/ops/elementwise.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/runtime/dispatcher.h"
+#include "metalsci/ops/elementwise.h"
 
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 int main() {
   MetalContext& ctx = MetalContext::instance();

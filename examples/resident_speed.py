@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
 
 import numpy as np
 
-import jaxmetal._capi as metalmm
+import metalsci._capi as metalmm
 
 
 def timed(fn, iters):

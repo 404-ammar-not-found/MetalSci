@@ -1,0 +1,21 @@
+#pragma once
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Row-major y[batch,samples], initial/params[batch,n], diagnostics[batch].
+// n=4 Gaussian, n=3 exponential. Return 0 on dispatch success; inspect status
+// per row: 0 converged, 1 limit, 2 invalid, 3 rank deficient, 4 stalled.
+int metal_curve_fit_f32(const float* x, const float* y, const float* initial,
+                        float* params, float* rss, int32_t* status, int32_t* iterations,
+                        int64_t batch, int64_t samples, int n, int limit);
+// Same layout for Lorentzian (n=4), Gaussian images (n=6, x[2,samples]).
+int metal_fit_peaks_f32(const float* x, const float* y, const float* initial,
+                        float* params, float* rss, int32_t* status, int32_t* iterations,
+                        int64_t batch, int64_t samples, int n, int limit);
+// Borrowed process-lifetime MSL for the optional MLX adapter.
+const char* metal_curve_fit_source(void);
+#ifdef __cplusplus
+}
+#endif

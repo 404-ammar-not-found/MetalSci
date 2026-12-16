@@ -1,6 +1,6 @@
 // Bitwise-reproducible reductions: exact integer superaccumulator (Track R).
 //
-// Same algorithm and constants as the CPU reference, include/jaxmetal/cpu/
+// Same algorithm and constants as the CPU reference, include/metalsci/cpu/
 // repro_cpu.h — read that header for the design. Summary:
 //   * every f32 term (and every exact f32*f32 product) is an integer multiple of
 //     2^-298; it is added EXACTLY into NL=20 signed 64-bit limbs of radix 2^32;
@@ -13,7 +13,7 @@
 // arithmetic happens anywhere in this file: fast math and FMA contraction cannot
 // alter the result (ReproGpuFastMathImmune checks this).
 //
-// CONSTANTS shared with src/cpu/repro_cpu.cpp, python/jaxmetal/repro_ref.py and
+// CONSTANTS shared with src/cpu/repro_cpu.cpp, python/metalsci/repro_ref.py and
 // src/ops/repro.mm: NL=20, BIAS=298, RENORM=2^24, flag bits, MAX_SG=32.
 
 #include <metal_stdlib>

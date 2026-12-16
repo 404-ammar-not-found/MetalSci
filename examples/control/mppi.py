@@ -3,7 +3,7 @@
 Model-predictive path integral control: every tick, K = 4096 perturbed control
 sequences are rolled out over a short horizon through the cart-pole dynamics of
 `sysid.py` (theta = 0 upright here), each integrator step solving the 2x2 mass
-matrix system with `jaxmetal.bsolve.solve(..., spd=True)`. The sequences are
+matrix system with `metalsci.bsolve.solve(..., spd=True)`. The sequences are
 averaged with weights softmax(-cost / lambda), the first control is applied to
 the plant, and the plan is shifted.
 

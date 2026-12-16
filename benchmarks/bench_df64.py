@@ -15,7 +15,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-import jaxmetal
+import metalsci
 
 
 if __package__:
@@ -37,7 +37,7 @@ def accuracy() -> None:
     a = rng.uniform(1.0, 2.0, 1 << 20)
     b = -(a - 1e-5 * a)
     want = a + b
-    got = jaxmetal.df64_binop(a, b, "add")
+    got = metalsci.df64_binop(a, b, "add")
     f32 = (a.astype(np.float32) + b.astype(np.float32)).astype(np.float64)
     e_df = np.abs(got - want).max() / np.abs(want).max()
     e_32 = np.abs(f32 - want).max() / np.abs(want).max()
@@ -48,7 +48,7 @@ def accuracy() -> None:
     x = rng.uniform(0.5, 2.0, 1 << 20)
     y = rng.uniform(0.5, 2.0, 1 << 20)
     want = x * y
-    got = jaxmetal.df64_binop(x, y, "mul")
+    got = metalsci.df64_binop(x, y, "mul")
     f32 = (x.astype(np.float32) * y.astype(np.float32)).astype(np.float64)
     e_df = np.abs(got - want).max() / np.abs(want).max()
     e_32 = np.abs(f32 - want).max() / np.abs(want).max()
@@ -60,8 +60,8 @@ def accuracy() -> None:
     fld = 1.0 + np.sin(0.01 * np.arange(n))
     want = np.zeros(n)
     want[1:-1] = fld[:-2] - 2.0 * fld[1:-1] + fld[2:]
-    g_df = jaxmetal.df64_stencil3(fld, use_df64=True)
-    g_32 = jaxmetal.df64_stencil3(fld, use_df64=False)
+    g_df = metalsci.df64_stencil3(fld, use_df64=True)
+    g_32 = metalsci.df64_stencil3(fld, use_df64=False)
     scale = np.abs(want[1:-1]).max()
     e_df = np.abs(g_df[1:-1] - want[1:-1]).max() / scale
     e_32 = np.abs(g_32[1:-1] - want[1:-1]).max() / scale
@@ -78,18 +78,18 @@ def cost() -> None:
            f"{'GPU f32':>10} {'res vs CPU':>11}")
     print(hdr)
     print("-" * len(hdr))
-    from jaxmetal import _capi
+    from metalsci import _capi
     for n in (1 << 20, 1 << 22, 1 << 24, 1 << 26):
         rng = np.random.default_rng(1)
         a = rng.random(n) + 1.0
         b = rng.random(n) + 1.0
         af, bf = a.astype(np.float32), b.astype(np.float32)
 
-        bA = _capi.DeviceBuffer.from_numpy(jaxmetal.to_df64(a).ravel())
-        bB = _capi.DeviceBuffer.from_numpy(jaxmetal.to_df64(b).ravel())
+        bA = _capi.DeviceBuffer.from_numpy(metalsci.to_df64(a).ravel())
+        bB = _capi.DeviceBuffer.from_numpy(metalsci.to_df64(b).ravel())
         bO = _capi.DeviceBuffer.from_numpy(np.zeros(2 * n, np.float32))
         t_res = best(lambda: _capi.df64_binop_resident(bA, bB, bO, n, "add"))
-        t_df = best(lambda: jaxmetal.df64_binop(a, b, "add"))
+        t_df = best(lambda: metalsci.df64_binop(a, b, "add"))
         t_cpu = best(lambda: a + b)
         t_f32 = best(lambda: af + bf)
         print(f"{n:>10,} {t_res*1e3:>12.2f}ms {t_df*1e3:>9.2f}ms {t_cpu*1e3:>8.2f}ms "
@@ -108,7 +108,7 @@ def cost() -> None:
 
 
 def main() -> None:
-    print("device:", jaxmetal.device_name())
+    print("device:", metalsci.device_name())
     accuracy()
     cost()
 

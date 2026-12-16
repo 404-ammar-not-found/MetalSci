@@ -1,16 +1,16 @@
-#include "jaxmetal/ops/refine.h"
+#include "metalsci/ops/refine.h"
 
-#include "jaxmetal/cpu/repro_cpu.h"
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/cholesky.h"
-#include "jaxmetal/ops/repro.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/cpu/repro_cpu.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/cholesky.h"
+#include "metalsci/ops/repro.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_df64.h"     // generated: jaxmetal::kernels::df64_msl
-#include "kernels_refine.h"   // generated: jaxmetal::kernels::refine_msl
+#include "kernels_df64.h"     // generated: metalsci::kernels::df64_msl
+#include "kernels_refine.h"   // generated: metalsci::kernels::refine_msl
 
 #include <Accelerate/Accelerate.h>
 #include <dispatch/dispatch.h>
@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 struct RefDims { uint32_t n; };
 constexpr int64_t kRefineTG = 256;   // must match REFINE_TG in kernels/refine.metal
@@ -355,4 +355,4 @@ int refine_solve_spd(const double* A, const double* b, double* x, int64_t n,
   return 0;
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

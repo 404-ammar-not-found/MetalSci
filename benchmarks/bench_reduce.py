@@ -26,8 +26,8 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-import jaxmetal
-from jaxmetal import _capi
+import metalsci
+from metalsci import _capi
 
 GRID_STRIDE = 512 * 256   # kReduceGroups * kReduceTG in src/ops/reduce.mm
 
@@ -69,8 +69,8 @@ def accuracy(n: int) -> None:
         def rel(got: float) -> float:
             return abs(got - want) / abs(want) if want != 0 else abs(got)
 
-        e_comp = rel(jaxmetal.reduce_sum(x, compensated=True))
-        e_tree = rel(jaxmetal.reduce_sum(x, compensated=False))
+        e_comp = rel(metalsci.reduce_sum(x, compensated=True))
+        e_tree = rel(metalsci.reduce_sum(x, compensated=False))
         e_np = rel(float(np.sum(x, dtype=np.float32)))
         print(f"{name:<24} {e_comp:>16.2e} {e_tree:>12.2e} {e_np:>12.2e}")
 
@@ -131,7 +131,7 @@ def throughput(sizes) -> None:
 
 
 def main() -> None:
-    print("device:", jaxmetal.device_name())
+    print("device:", metalsci.device_name())
     accuracy(1 << 24)
     throughput([1 << 20, 1 << 22, 1 << 24, 1 << 26])
 

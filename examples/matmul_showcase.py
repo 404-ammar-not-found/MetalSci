@@ -1,9 +1,9 @@
-"""Showcase: jaxmetal.matmul(a, b, device=...) validated against JAX.
+"""Showcase: metalsci.matmul(a, b, device=...) validated against JAX.
 
     python python/showcase.py
 
 Requires a Python env with jax + numpy (see python/README.md) and the built
-libmetal_capi.dylib (cmake --build build).
+libmetalsci.dylib (cmake --build build).
 """
 
 import os
@@ -16,7 +16,7 @@ import numpy as np
 import jax
 import jax.numpy as jnp
 
-import jaxmetal
+import metalsci
 
 
 def check(device: str, m: int, k: int, n: int, seed: int) -> float:
@@ -24,7 +24,7 @@ def check(device: str, m: int, k: int, n: int, seed: int) -> float:
     a = jnp.asarray(rng.standard_normal((m, k), dtype=np.float32))  # jax arrays in
     b = jnp.asarray(rng.standard_normal((k, n), dtype=np.float32))
 
-    out = jaxmetal.matmul(a, b, device=device)      # our front-end (returns jax array)
+    out = metalsci.matmul(a, b, device=device)      # our front-end (returns jax array)
     ref = jnp.matmul(a, b)                           # native JAX (CPU) reference
 
     err = float(np.max(np.abs(np.asarray(out) - np.asarray(ref))))
@@ -35,11 +35,11 @@ def check(device: str, m: int, k: int, n: int, seed: int) -> float:
 
 
 def main() -> int:
-    print(f"Metal GPU  : {jaxmetal.device_name()}")
+    print(f"Metal GPU  : {metalsci.device_name()}")
     print(f"JAX backend: {jax.default_backend()}  (reference: jnp.matmul on CPU)")
-    print(f"devices    : {jaxmetal.devices()}\n")
+    print(f"devices    : {metalsci.devices()}\n")
 
-    print("jaxmetal.matmul(a, b, device=...) vs jnp.matmul:")
+    print("metalsci.matmul(a, b, device=...) vs jnp.matmul:")
     worst = 0.0
     for device in ("mps", "metal", "cpu", "auto"):
         worst = max(worst, check(device, 256, 384, 128, 0))

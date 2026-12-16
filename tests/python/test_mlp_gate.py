@@ -10,8 +10,8 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "python"))
 
 import numpy as np
-import jaxmetal
-import jaxmetal.reference as ref
+import metalsci
+import metalsci.reference as ref
 
 IN_DIM, OUT_DIM = 784, 10
 
@@ -25,7 +25,7 @@ def _gate(seed: int, batch: int, hidden: int, lr: float = 0.1) -> None:
     # device="gpu" explicitly: this gate exists to check the Metal path against the
     # NumPy reference, and device="auto" would hand back the reference itself at
     # small batch, making the comparison vacuous.
-    m = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, batch, device="gpu")
+    m = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, device="gpu")
     m.set_params(params["W1"], params["b1"], params["W2"], params["b2"])
     m.upload_batch(X, y)
 

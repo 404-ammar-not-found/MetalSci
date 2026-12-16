@@ -1,0 +1,173 @@
+"""Batched, GPU-resident nonlinear least squares for shared sample grids."""
+from __future__ import annotations
+
+from ctypes import POINTER, c_float, c_int, c_int32, c_int64
+from dataclasses import dataclass
+from functools import cache
+import math
+import operator
+from typing import Any
+
+import numpy as np
+
+from .._capi._runtime import lib, _ptr, _ptr_i32
+from ._models import MODELS, estimate, layout, real
+
+__all__ = ["curve_fit", "FitResult"]
+
+
+@dataclass(frozen=True)
+class FitResult:
+    """Per-curve arrays in the input backend. Only use rows with converged=True.
+
+    rss is the residual sum of squares. iterations counts accepted and rejected
+    proposals. status: 0 converged, 1 iteration limit, 2 invalid input/arithmetic,
+    3 flat data or rank loss, 4 stalled. Failed rows may retain initial parameters.
+    """
+    params: Any
+    rss: Any
+    status: Any
+    iterations: Any
+    backend: str = 'metal'
+    covariance: Any = None
+
+    @property
+    def stderr(self):
+        if self.covariance is None:
+            return None
+        return np.sqrt(np.diagonal(self.covariance, axis1=-2, axis2=-1))
+
+    @property
+    def converged(self):
+        return self.status == 0
+
+
+def _dimensions(model, x, y, initial, max_iter):
+    if model not in ('gaussian', 'exponential'):
+        raise ValueError("model must be 'gaussian' or 'exponential'")
+    n = 4 if model == 'gaussian' else 3
+    limit = operator.index(max_iter)
+    if not 1 <= limit <= 256:
+        raise ValueError('max_iter must be in [1, 256]')
+    if x.ndim != 1 or x.size < n or y.ndim < 1 or y.shape[-1] != x.size:
+        raise ValueError(f'x must be [samples] and y [..., samples], with samples >= {n}')
+    shape = y.shape[:-1]
+    if not initial.ndim or initial.shape[-1] != n:
+        raise ValueError(f'initial must have {n} parameters per curve')
+    batch = math.prod(shape)
+    if batch < 1 or batch*max(x.size, 32) > 2**31-1:
+        raise ValueError('empty or oversized batch')
+    return shape, batch, n, limit
+
+
+@cache
+def _native(peaks):
+    fn = lib.metal_fit_peaks_f32 if peaks else lib.metal_curve_fit_f32
+    fn.argtypes = [POINTER(c_float)]*5 + [POINTER(c_int32)]*2 + [c_int64, c_int64, c_int, c_int]
+    fn.restype = c_int
+    return fn
+
+
+def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precision=None,
+              weights=None, loss='linear', f_scale=1., bounds=None,
+              covariance=False, absolute_sigma=False):
+    """Fit independent traces. See docs/features/CURVE_FITTING.md for model conventions.
+
+    A single shared grid x and y[..., samples], or (x_axis, y_axis) and
+    y[..., height, width] for gaussian2d. Omit initial for built-in estimates.
+    Custom model(x, *params) needs initial. Weights are inverse variances.
+    Auto selects Metal for unweighted Gaussian, Gaussian2D, Lorentzian and decay fits, SciPy for advanced
+    options, or hybrid for precision='refined'. Explicit backends never fall back.
+    """
+    if backend not in ('auto', 'metal', 'scipy', 'hybrid'):
+        raise ValueError('unknown backend')
+    if precision not in (None, 'f32', 'f64', 'refined'):
+        raise ValueError('precision must be f32, f64 or refined')
+    max_iter = operator.index(max_iter)
+    if not 1 <= max_iter <= 256:
+        raise ValueError('max_iter must be in [1, 256]')
+    custom = callable(model)
+    if not custom and model not in MODELS:
+        raise ValueError(f'unknown model: {model}')
+    if custom and initial is None:
+        raise ValueError('custom models require initial parameters')
+    raw_y = real(y)
+    x, y = layout(model, x, raw_y)
+    automatic = initial is None
+    if not automatic:
+        initial = real(initial)
+        if not initial.ndim or not initial.shape[-1]:
+            raise ValueError('expected a parameter vector')
+    n, positive = (initial.shape[-1], ()) if custom else MODELS[model]
+    if y.size == 0 or x.shape[-1] < n:
+        raise ValueError('not enough samples')
+    if not np.isfinite(x).all():
+        raise ValueError('x must be finite')
+    if backend == 'metal' and model == 'voigt':
+        raise ValueError('Voigt requires backend="scipy"')
+    if automatic:
+        # Limit temporary sample-sized arrays for large stacks of images/traces.
+        rows = y.reshape(-1, y.shape[-1])
+        chunk = max(1, 1_000_000 // y.shape[-1])
+        initial = np.empty((len(rows), n))
+        for i in range(0, len(rows), chunk):
+            initial[i:i+chunk] = estimate(model, x, rows[i:i+chunk])
+        initial = initial.reshape(y.shape[:-1]+(n,))
+    if initial.shape[-1] != n:
+        raise ValueError(f'expected {n} parameters')
+    initial = np.broadcast_to(initial, y.shape[:-1]+(n,))
+    advanced = (custom or model == 'voigt' or covariance
+                or loss != 'linear' or weights is not None or bounds is not None)
+    if absolute_sigma and not covariance:
+        raise ValueError('absolute_sigma requires covariance=True')
+    if covariance and loss != 'linear':
+        raise ValueError('ordinary least-squares covariance is not valid for robust losses')
+    if loss not in ('linear', 'soft_l1', 'huber', 'cauchy', 'arctan') or not 0 < f_scale < np.inf:
+        raise ValueError('invalid loss or f_scale')
+    requested = {'f32': 'metal', 'f64': 'scipy', 'refined': 'hybrid'}.get(precision)
+    if backend == 'auto':
+        backend = requested or ('scipy' if advanced else 'metal')
+    if requested and backend != requested:
+        raise ValueError('backend and precision disagree')
+    if advanced and backend != 'scipy':
+        raise ValueError('this model or option requires backend="scipy"')
+    if backend == 'scipy':
+        from ._advanced import scipy_fit
+        if weights is None:
+            weights = 1.
+        w = np.broadcast_to(real(weights).astype(float), raw_y.shape).reshape(y.shape)
+        if not np.isfinite(w).all() or np.any(w < 0):
+            raise ValueError('weights must be finite and nonnegative')
+        lower, upper = bounds if bounds is not None else (-np.inf, np.inf)
+        lo, hi = [np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)]
+        if positive:
+            lo[list(positive)] = np.maximum(lo[list(positive)], np.finfo(float).tiny)
+        if not np.all(lo < hi):
+            raise ValueError('each lower bound must be less than its upper bound')
+        return scipy_fit(model, x, y, initial, max_iter, w, loss, f_scale, (lo, hi),
+                         covariance, absolute_sigma, automatic)
+    if backend == 'hybrid' and model not in ('gaussian', 'exponential'):
+        raise ValueError('hybrid supports gaussian and exponential only')
+    result = _metal(model, x, y, initial, max_iter)
+    if backend == 'hybrid':
+        from ._advanced import polish
+        return polish(model, x, y, result)
+    return result
+
+
+def _metal(model, x, y, initial, max_iter):
+    shape, n, limit = y.shape[:-1], initial.shape[-1], max_iter
+    batch, samples = math.prod(shape), y.shape[-1]
+    if batch*max(samples, 32) > 2**31-1:
+        raise ValueError('oversized batch')
+    x, y, initial = (np.ascontiguousarray(a, dtype=np.float32) for a in (x, y, initial))
+    params = np.empty_like(initial)
+    rss = np.empty(shape, np.float32)
+    status = np.empty(shape, np.int32)
+    iterations = np.empty_like(status)
+    fn = _native(model in ('lorentzian', 'gaussian2d'))
+    rc = fn(_ptr(x), _ptr(y), _ptr(initial), _ptr(params), _ptr(rss),
+            _ptr_i32(status), _ptr_i32(iterations), batch, samples, n, limit)
+    if rc:
+        raise RuntimeError(f'Metal curve fitting failed (rc={rc})')
+    return FitResult(params, rss, status, iterations)

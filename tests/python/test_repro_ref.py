@@ -1,4 +1,4 @@
-"""R2: the pure-Python repro oracle (python/jaxmetal/repro_ref.py). CPU-only."""
+"""R2: the pure-Python repro oracle (python/metalsci/repro_ref.py). CPU-only."""
 import importlib.util
 import math
 import pathlib
@@ -7,11 +7,11 @@ import sys
 import numpy as np
 import pytest
 
-_PKG = pathlib.Path(__file__).resolve().parents[2] / "python" / "jaxmetal"
+_PKG = pathlib.Path(__file__).resolve().parents[2] / "python" / "metalsci"
 
 
 def _load(name):
-    # Load by path so this test never needs the dylib (jaxmetal/__init__ loads it).
+    # Load by path so this test never needs the dylib (metalsci/__init__ loads it).
     spec = importlib.util.spec_from_file_location(f"_jm_{name}", _PKG / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod

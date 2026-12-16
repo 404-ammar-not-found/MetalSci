@@ -8,7 +8,7 @@ and then refines it within that dispatch. It achieves **4.8e-17 median, 1.2e-16 
 The refined errors are the size of rounding the output to f64.
 
 ```bash
-JAXMETAL_DYLIB=$PWD/build/libmetal_capi.dylib \
+METALSCI_DYLIB=$PWD/build/libmetalsci.dylib \
   .venv/bin/python -m pytest tests/python/test_refine_batch.py -s     # accuracy table
 ctest --test-dir build -R RefineBatched -V                          # per-n numbers
 ```
@@ -83,7 +83,7 @@ The table shows end-to-end time with f64 input and output. It is the best of fiv
 on an M4 Pro.
 
 ```bash
-JAXMETAL_PERF=1 JAXMETAL_DYLIB=$PWD/build/libmetal_capi.dylib \
+METALSCI_PERF=1 METALSCI_DYLIB=$PWD/build/libmetalsci.dylib \
   .venv/bin/python -m pytest tests/python/test_refine_batch.py -m perf -s
 ```
 
@@ -109,7 +109,7 @@ JAXMETAL_PERF=1 JAXMETAL_DYLIB=$PWD/build/libmetal_capi.dylib \
 ## Limits
 
 - n ∈ [2, 8], with general LU only. There is no SPD variant and no gradient. Use
-  `jaxmetal.bsolve` for differentiable f32 solves.
+  `metalsci.bsolve` for differentiable f32 solves.
 - **Convergence requires roughly cond·2⁻²⁴ ≪ 1.**
   - At cond ≤ 1e9, 691 of 2,048 systems report not converged.
   - At cond ≤ 1e12, 1,018 of 2,048 systems report not converged.

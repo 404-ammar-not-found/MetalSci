@@ -20,9 +20,9 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
-import jaxmetal
-import jaxmetal.reference as ref
-from jaxmetal.mlp import crossover_work, prefer_gpu, step_work
+import metalsci
+import metalsci.reference as ref
+from metalsci.mlp import crossover_work, prefer_gpu, step_work
 
 IN_DIM, OUT_DIM = 784, 10
 
@@ -35,12 +35,12 @@ def test_chunked_matches_per_step():
     X = rng.standard_normal((n * batch, IN_DIM)).astype(np.float32)
     y = rng.integers(0, OUT_DIM, n * batch).astype(np.int32)
 
-    chunked = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=n, device="gpu")
+    chunked = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=n, device="gpu")
     chunked.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
     chunked.upload_chunk(X, y)
     chunked.train_steps(n, batch, 0.1)
 
-    stepped = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, batch, device="gpu")
+    stepped = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, device="gpu")
     stepped.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
     for s in range(n):
         stepped.upload_batch(X[s * batch:(s + 1) * batch], y[s * batch:(s + 1) * batch])
@@ -63,7 +63,7 @@ def test_cpu_arm_matches_gpu_arm():
 
     out = {}
     for dev in ("gpu", "cpu"):
-        m = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, batch, device=dev)
+        m = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, device=dev)
         assert m.device == dev
         m.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
         m.upload_batch(X, y)
@@ -91,12 +91,12 @@ def test_router_is_monotonic_and_forceable():
     assert crossover_work(1) > crossover_work(128)
 
     for forced in ("gpu", "cpu"):
-        os.environ["JAXMETAL_MLP_DEVICE"] = forced
+        os.environ["METALSCI_MLP_DEVICE"] = forced
         try:
             assert prefer_gpu(IN_DIM, 128, OUT_DIM, 1) == (forced == "gpu")
         finally:
-            del os.environ["JAXMETAL_MLP_DEVICE"]
-    print("[ok] router is monotonic in work, and JAXMETAL_MLP_DEVICE forces an arm")
+            del os.environ["METALSCI_MLP_DEVICE"]
+    print("[ok] router is monotonic in work, and METALSCI_MLP_DEVICE forces an arm")
 
 
 @pytest.mark.perf
@@ -112,7 +112,7 @@ def test_router_picks_the_faster_arm():
 
         timed = {}
         for dev in ("gpu", "cpu"):
-            m = jaxmetal.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=chunk,
+            m = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=chunk,
                              device=dev)
             m.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
             m.upload_chunk(X, y)

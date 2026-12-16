@@ -1,4 +1,4 @@
-"""Tests for the shared numerical oracles (`jaxmetal.oracles`, plan task T2).
+"""Tests for the shared numerical oracles (`metalsci.oracles`, plan task T2).
 
 Every accuracy claim in Tracks R/S/B is judged against these oracles, so they get
 tested first. They are CPU-only and pure Python/NumPy: the module is loaded straight
@@ -16,8 +16,8 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "python", "jaxmetal", "oracles.py")
-_spec = importlib.util.spec_from_file_location("jaxmetal_oracles_under_test", _PATH)
+_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "python", "metalsci", "oracles.py")
+_spec = importlib.util.spec_from_file_location("metalsci_oracles_under_test", _PATH)
 oracles = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(oracles)
 

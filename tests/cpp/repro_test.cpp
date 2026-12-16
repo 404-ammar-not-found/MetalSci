@@ -12,14 +12,14 @@
 #include "test_framework.h"
 #include "gpu_test_util.h"
 
-#include "jaxmetal/cpu/repro_cpu.h"
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/reduce.h"
-#include "jaxmetal/ops/repro.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/cpu/repro_cpu.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/reduce.h"
+#include "metalsci/ops/repro.h"
+#include "metalsci/runtime/dispatcher.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -32,8 +32,8 @@
 #include <string>
 #include <vector>
 
-using namespace jaxmetal;
-using namespace jaxmetal::repro;
+using namespace metalsci;
+using namespace metalsci::repro;
 
 namespace {
 
@@ -48,7 +48,7 @@ float from_bits(uint32_t u) {
   return f;
 }
 
-// Mirrors python/jaxmetal/oracles.py::adversarial_sum: n/4 pairs (h, -h) with |h|
+// Mirrors python/metalsci/oracles.py::adversarial_sum: n/4 pairs (h, -h) with |h|
 // log-uniform in [2^20, 2^40), the rest tiny in [2^-20, 1) with 3:1 positive bias,
 // shuffled. Exact sum = sum of the tiny values; naive f32 summation loses them.
 std::vector<float> adversarial(int64_t n, uint32_t seed) {

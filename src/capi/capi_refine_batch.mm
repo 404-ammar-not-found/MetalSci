@@ -1,12 +1,12 @@
-// C ABI for S6 (include/jaxmetal/capi/metal_capi_refine_batch.h).
-#include "jaxmetal/capi/metal_capi_refine_batch.h"
+// C ABI for S6 (include/metalsci/capi/metal_capi_refine_batch.h).
+#include "metalsci/capi/metal_capi_refine_batch.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/refine_batch.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/refine_batch.h"
 
 #include <stdexcept>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 extern "C" int metal_refine_batch_f64(const double* A, const double* b, double* x,
                                       float* pivmin, float* corr, int64_t batch, int64_t n,

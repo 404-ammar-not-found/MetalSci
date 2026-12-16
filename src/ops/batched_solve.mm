@@ -1,11 +1,11 @@
-#include "jaxmetal/ops/batched_solve.h"
+#include "metalsci/ops/batched_solve.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_batched_solve.h"   // generated: jaxmetal::kernels::batched_solve_msl
+#include "kernels_batched_solve.h"   // generated: metalsci::kernels::batched_solve_msl
 
 #include <cmath>
 #include <cstdint>
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 struct BSolveDims { uint32_t batch; };
 }  // namespace
@@ -75,4 +75,4 @@ void batched_solve_cpu_f32(const float* A, const float* rhs, float* x,
   }
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

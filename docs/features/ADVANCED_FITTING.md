@@ -1,0 +1,110 @@
+# Fitting images, spectra and custom models
+
+`metalsci.optimize.curve_fit` preserves the leading batch dimensions. Each row is
+an independent fit. Check `result.converged` before using fitted parameters. The
+[original API](CURVE_FITTING.md) explains status codes, MLX and trace file I/O.
+
+## Models and routing
+
+| Model | Parameters in order | Default backend |
+|---|---|---|
+| `gaussian` | peak height, center, sigma, offset | Metal |
+| `exponential` | amplitude at x=0, tau, offset | Metal |
+| `lorentzian` | peak height, center, half-width at half maximum, offset | Metal |
+| `gaussian2d` | peak height, cx, cy, sigma_x, sigma_y, offset | Metal |
+| `voigt` | **area**, center, Gaussian sigma, Lorentzian half-width, offset | SciPy |
+| `model(x, *params)` | explicit `initial` required; return a 1D sample vector | SciPy |
+
+The Voigt profile uses `scipy.special.voigt_profile`, not a pseudo-Voigt
+approximation. Widths and lifetimes are positive. For peaks or dips the NumPy
+initializer uses an edge baseline, the largest absolute deviation and the
+half-height extent. For decays it estimates the time to fall to 1/e above the
+last sample. These are guesses: clipped peaks, weak signals, overlapping peaks or
+very short time windows often need an explicit starting point.
+
+```python
+import numpy as np
+from metalsci.optimize import curve_fit
+
+x = np.linspace(-4, 4, 41)
+y = np.linspace(-3, 3, 27)
+image = 2*np.exp(-0.5*(((x-.61)/.5)**2 + ((y[:, None]+.3)/.9)**2)) + .25
+r = curve_fit('gaussian2d', (x, y), np.stack([image, image*2]), backend='metal')
+print(r.params[r.converged, 1:3])  # (cx, cy) for each successful image
+```
+
+Images have shape `[..., len(y), len(x)]`, not transposed. There is no rotation
+parameter. All traces/images use one shared grid. The Metal kernel computes
+analytic derivatives, normalized normal equations and damped Cholesky steps
+within one SIMD group per fit. Normal equations can amplify conditioning issues.
+A converged local fit is not proof of a physically meaningful model.
+
+## Weights, uncertainty, bounds and robust losses
+
+Install the `fit` extra for SciPy. These options select **CPU float64** fits,
+looping over rows. `backend='metal'` rejects incompatible options rather than
+running on CPU. `result.backend` is `metal`, `scipy` or `hybrid` on the NumPy API.
+
+```python
+x = np.linspace(0, 5, 51)
+sigma = .02 + .01*x
+measurements = 1.5*x + 2 + np.random.default_rng(5).normal(0, sigma)
+
+def line(x, slope, intercept):
+    return slope*x + intercept
+
+r = curve_fit(line, x, measurements, [1, 1], weights=1/sigma**2,
+              covariance=True, absolute_sigma=True)
+print(r.params, r.stderr, r.covariance)
+robust = curve_fit(line, x, measurements, [1, 1], bounds=([0, -np.inf], [2, np.inf]),
+                   loss='huber', f_scale=.05)
+```
+
+- Weights broadcast to the observations. Use finite, nonnegative inverse
+  variances. Zero weights remove residuals from the objective, not from the
+  initializer or input validation. `rss` always reports the **unweighted**
+  squared error on all observations. `f_scale` is in weighted residual units.
+- Bounds are scalar or per parameter, shared across fits. Automatic guesses
+  are clipped; infeasible explicit guesses give status 2. Loss choices are
+  `linear`, `soft_l1`, `huber`, `cauchy`, `arctan`.
+- Covariance is a local linear approximation from the SVD of the weighted
+  Jacobian. By default it is scaled by weighted RSS / (positive-weight sample
+  count − parameter count). Set `absolute_sigma=True` for known variances.
+  `stderr` is the square root of its diagonal. Failed fits, active constraints
+  and undefined relative scaling yield NaNs. Robust losses reject covariance.
+- `max_iter` limits Metal proposals or SciPy function evaluations (`nfev`),
+  not Jacobian evaluations. `iterations` uses those same conventions.
+
+## Precision
+
+`precision='f32'` forces Metal. `precision='f64'` forces SciPy.
+`precision='refined'` starts from successful Metal Gaussian or exponential fits,
+then forms residuals and analytic Jacobians in host float64 and solves scaled
+Gauss–Newton corrections using [three-limb Metal arithmetic](REFINED_BATCH.md).
+Up to eight extra corrections count toward `iterations`; a small correction is
+required even if RSS no longer changes measurably. This is **not** native Metal
+float64, a guarantee of accurate parameters, or a speed claim. Use float64
+measurements to retain precision. Original failed rows are not retried on CPU.
+[JAX and MLX gradients](FIT_GRAD.md) are separate from this refinement path.
+
+## Measurements and reproduction
+
+M4 Pro, seed 42, noise standard deviation 0.003, 10,000 synthetic fits with
+automatic guesses, median of seven warmed host-to-host calls. The independent
+SciPy comparison covers the **first 100** fits, not the full batch.
+
+| Model | Samples | Time | Converged | Max absolute parameter difference vs SciPy |
+|---|---:|---:|---:|---:|
+| Lorentzian | 65 | 4.53 ms | 10,000 | 2.17e-5 |
+| Gaussian image | 21 × 21 | 36.52 ms | 10,000 | 5.95e-6 |
+
+Subtracting rounded predicted heights stalled 8 of 10,000 Lorentzians. Computing
+the difference of the two rational profiles directly removed those stalls without
+relaxing convergence. Tests also compare covariance to analytic weighted linear
+regression and require refined noiseless parameter error below 2e-12 on fixed cases.
+
+```bash
+.venv/bin/python benchmarks/bench_fit_peaks.py
+.venv/bin/python examples/fit_curves.py --batch 1000 --auto --precision refined
+.venv/bin/python -m pytest tests/python/test_advanced_fit.py -ra
+```

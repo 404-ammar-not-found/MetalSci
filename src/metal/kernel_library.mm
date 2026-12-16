@@ -1,12 +1,12 @@
 #import <Metal/Metal.h>
 
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_context.h"
 
 #include <stdexcept>
 #include <unordered_map>
 
-namespace jaxmetal {
+namespace metalsci {
 
 struct KernelLibrary::Impl {
   MetalContext* ctx;
@@ -70,4 +70,4 @@ void* KernelLibrary::pipeline(const std::string& fn_name) {
   throw std::runtime_error("Kernel function not found: " + fn_name);
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

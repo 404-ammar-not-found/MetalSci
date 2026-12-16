@@ -1,4 +1,4 @@
-"""Verify jaxmetal.matmul matches jnp.matmul across shapes, ranks, and backends.
+"""Verify metalsci.matmul matches jnp.matmul across shapes, ranks, and backends.
 
     pytest tests/python/test_frontend.py
     .venv/bin/python tests/python/test_frontend.py    # standalone, prints a summary
@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import numpy as np
 import jax.numpy as jnp
 
-import jaxmetal
+import metalsci
 
 
 CASES = [
@@ -36,7 +36,7 @@ def main() -> int:
         for ashape, bshape in CASES:
             a = rng.standard_normal(ashape).astype(np.float32)
             b = rng.standard_normal(bshape).astype(np.float32)
-            got = np.asarray(jaxmetal.matmul(a, b, device=device))
+            got = np.asarray(metalsci.matmul(a, b, device=device))
             ref = np.asarray(jnp.matmul(jnp.asarray(a), jnp.asarray(b)))
             ok = got.shape == ref.shape and np.allclose(got, ref, rtol=1e-3, atol=1e-3)
             if not ok:
@@ -47,13 +47,13 @@ def main() -> int:
     total = len(CASES) * 4
     print(f"\n{total - fails}/{total} passed")
     if fails == 0:
-        print("SUCCESS: jaxmetal.matmul matches jnp.matmul (all shapes, all backends).")
+        print("SUCCESS: metalsci.matmul matches jnp.matmul (all shapes, all backends).")
     return 1 if fails else 0
 
 
 def test_matmul_matches_jnp():
     """pytest entry point: the same sweep, asserting rather than counting."""
-    assert main() == 0, "jaxmetal.matmul disagreed with jnp.matmul (see output above)"
+    assert main() == 0, "metalsci.matmul disagreed with jnp.matmul (see output above)"
 
 
 if __name__ == "__main__":

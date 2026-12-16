@@ -1,14 +1,14 @@
 // CPU reference for the exact integer superaccumulator (see repro_cpu.h).
 // Compiled with -ffp-contract=off (CMakeLists.txt); it does no FP arithmetic in
 // accumulation or rounding anyway — floats are read and written as bits.
-#include "jaxmetal/cpu/repro_cpu.h"
+#include "metalsci/cpu/repro_cpu.h"
 
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace repro {
 namespace {
 
@@ -271,4 +271,4 @@ void repro_residual_cpu_f64(const double* A, const double* x, const double* b,
   for (int64_t i = 0; i < n; ++i) out[i] = static_cast<double>(rh[i]) + static_cast<double>(rl[i]);
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

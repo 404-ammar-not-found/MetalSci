@@ -1,8 +1,8 @@
 # Reproducible reductions (Track R)
 
 **Code:** `kernels/repro.metal`, `src/ops/repro.mm`,
-`src/cpu/repro_cpu.cpp`, `src/capi/capi_repro.mm`, `python/jaxmetal/repro.py`,
-`python/jaxmetal/repro_ref.py` · **Tests:** `ctest -R Repro` (28 cases),
+`src/cpu/repro_cpu.cpp`, `src/capi/capi_repro.mm`, `python/metalsci/repro.py`,
+`python/metalsci/repro_ref.py` · **Tests:** `ctest -R Repro` (28 cases),
 `tests/python/test_repro.py`, `tests/python/test_repro_ref.py`
 
 ## The problem, measured
@@ -16,7 +16,7 @@ small ones):
 | plain f32 loop, 50 permutations of a 100k array | **50 / 50** | `ctest -R ReproCpuNaiveIsNotReproducible -V` |
 | GPU tree sum (`reduce_sum_f32(compensated=false)`), 20 permutations of 2^18 elements | **12 / 20** | `ctest -R ReproGpuTreeSumIsNotReproducible -V` |
 | naive f32 dot of a vector pair whose exact dot is 0 | result **0.0168** | `ctest -R ReproDotCancellation -V` |
-| `jaxmetal.repro.sum` / `.dot`, any permutation or launch shape | **1**, and it is the correctly rounded exact value | the tests below |
+| `metalsci.repro.sum` / `.dot`, any permutation or launch shape | **1**, and it is the correctly rounded exact value | the tests below |
 
 After this feature, `sum`, `dot`, `gemv`, the axis-0 sum and the df64 residual
 `r = b - A x` return **the same bits** whatever the thread count, threadgroup size,
@@ -115,7 +115,7 @@ repro dot  2^24: 108.4 GB/s, 1.238 ms, 13.55 Gelem/s
 ```
 
 The repro sum costs **about 1.6–2.9× the tree sum**, inside the plan's 4× sanity bound
-(`JAXMETAL_PERF=1 pytest tests/python/test_repro.py -m perf`). The tree and Neumaier
+(`METALSCI_PERF=1 pytest tests/python/test_repro.py -m perf`). The tree and Neumaier
 sums are bandwidth-bound. The repro sum is compute-bound at roughly 20–30 Gelem/s,
 because each element costs a decode plus two read-modify-writes into a dynamically
 indexed private array. That array lives in stack memory, not registers.
@@ -132,7 +132,7 @@ the default is `tg=256` and `groups = min(160, ceil(n / (256·64)))`.
 ## API
 
 ```python
-import jaxmetal.repro as R           # loads the dylib on first call, not at import
+import metalsci.repro as R           # loads the dylib on first call, not at import
 R.sum(x)                             # np.float32, x must be float32 (or exactly representable)
 R.dot(x, y)
 R.gemv(A, x)                         # A [M,N] float32
@@ -142,12 +142,12 @@ R.sum(x, device="cpu")               # C++ reference; identical bits
 R.sum(x, groups=7, tg=64)            # launch shape; never changes the result
 ```
 
-C++: `jaxmetal::repro_sum/dot/gemv/sum_axis0` (host pointers), the `*_f32` resident
-forms and `reduce_sum_axis0_repro` in `include/jaxmetal/ops/repro.h`; CPU reference in
-`include/jaxmetal/cpu/repro_cpu.h`. C ABI in `include/jaxmetal/capi/metal_capi_repro.h`.
+C++: `metalsci::repro_sum/dot/gemv/sum_axis0` (host pointers), the `*_f32` resident
+forms and `reduce_sum_axis0_repro` in `include/metalsci/ops/repro.h`; CPU reference in
+`include/metalsci/cpu/repro_cpu.h`. C ABI in `include/metalsci/capi/metal_capi_repro.h`.
 
 The **R7 bridge for Track S** is
-`void jaxmetal::repro_residual(const double* A, const double* x, const double* b, double* out, int n, int groups, int tg)`.
+`void metalsci::repro_residual(const double* A, const double* x, const double* b, double* out, int n, int groups, int tg)`.
 
 - It splits A, x and b to df64 (`hi = f32(v)`, `lo = f32(v - hi)`) and forms all four
   limb products exactly.

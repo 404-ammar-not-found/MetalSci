@@ -6,7 +6,7 @@
 
 #include "xla/ffi/api/ffi.h"
 
-#include "jaxmetal/capi/metal_capi.h"
+#include "metalsci/capi/metal_capi.h"
 
 #include <cstdint>
 

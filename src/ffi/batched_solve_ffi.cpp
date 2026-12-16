@@ -2,7 +2,7 @@
 //
 // Makes `metal_batched_solve_f32` callable from inside a jitted JAX program via
 // jax.ffi.ffi_call, so the solve composes with jnp code, jax.grad (through the
-// custom_vjp in python/jaxmetal/bsolve.py) and jax.vmap. Like metal_ffi.cpp it is
+// custom_vjp in python/metalsci/bsolve.py) and jax.vmap. Like metal_ffi.cpp it is
 // registered on the CPU platform: XLA hands us host pointers and we round-trip
 // through the GPU (unified memory, so the "copy" is a memcpy into an MTLBuffer).
 //
@@ -28,7 +28,7 @@
 
 #include "xla/ffi/api/ffi.h"
 
-#include "jaxmetal/capi/metal_capi.h"
+#include "metalsci/capi/metal_capi.h"
 
 #include <cmath>
 #include <cstdint>
@@ -49,7 +49,7 @@ static ffi::Error BatchedSolveImpl(ffi::Buffer<ffi::F32> A, ffi::Buffer<ffi::F32
   if (bd.size() < 1 || bd[bd.size() - 1] != n)
     return ffi::Error::InvalidArgument("b must be [..., n] with n matching A");
   if (n < 1 || n > 8)
-    return ffi::Error::InvalidArgument("jaxmetal batched solve supports 1 <= n <= 8, got n=" +
+    return ffi::Error::InvalidArgument("metalsci batched solve supports 1 <= n <= 8, got n=" +
                                        std::to_string(n));
 
   const int64_t batch = n ? (int64_t)(A.element_count() / (size_t)(n * n)) : 0;

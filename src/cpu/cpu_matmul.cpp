@@ -1,8 +1,8 @@
-#include "jaxmetal/cpu/cpu_matmul.h"
+#include "metalsci/cpu/cpu_matmul.h"
 
 #include <Accelerate/Accelerate.h>
 
-namespace jaxmetal {
+namespace metalsci {
 
 void cpu_matmul_f32(const float* A, const float* B, float* C,
                     int64_t M, int64_t K, int64_t N) {
@@ -14,4 +14,4 @@ void cpu_matmul_f32(const float* A, const float* B, float* C,
               0.0f, C, static_cast<int>(N));
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

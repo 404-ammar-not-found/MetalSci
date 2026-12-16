@@ -1,6 +1,8 @@
-# jaxmetal — High-precision numerical computing on Apple Silicon GPUs
+# MetalSci — High-precision numerical computing on Apple Silicon GPUs
 
-Metal has no native `float64`. **jaxmetal** uses custom Metal kernels and iterative
+**Built for scientists, engineers and developers who want to use the GPU they already own.**
+
+Metal has no native `float64`. **MetalSci** uses custom Metal kernels and iterative
 refinement to solve small linear systems with near-float64 accuracy. It also provides
 bitwise-reproducible reductions and differentiable GPU solvers for JAX.
 
@@ -8,7 +10,7 @@ bitwise-reproducible reductions and differentiable GPU solvers for JAX.
 ![stack](https://img.shields.io/badge/C%2B%2B17%20·%20Metal%20·%20MPS%20·%20Python-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-On an **Apple M4 Pro**, jaxmetal solved **100,000 independent 6×6 systems in 2.26 ms**
+On an **Apple M4 Pro**, MetalSci solved **100,000 independent 6×6 systems in 2.26 ms**
 versus 70.1 ms for NumPy float64 (**31× faster**). In a separate accuracy test across
 100,002 systems of size 2×2 through 8×8, median relative forward error was **4.8e-17**.
 [See the benchmark, accuracy tests, and limits](docs/features/REFINED_BATCH.md).
@@ -18,10 +20,33 @@ system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU
 
 [Install](#installation) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [Documentation](docs/README.md)
 
+## Fit 100,000 curves on a Mac
+
+Fit Gaussian peaks or exponential decays with one GPU dispatch. On an M4 Pro,
+100,000 noisy Gaussian curves with 64 samples each took **38.6 ms** from NumPy
+arrays or **17.4 ms** from resident MLX arrays (warmed medians). This solver uses
+float32. It returns parameters, residual sums of squares and a status for every fit.
+
+After [installation](#installation), run the demo or [fit your own data](docs/features/CURVE_FITTING.md):
+
+```bash
+.venv/bin/python examples/fit_curves.py --batch 100000 --output fits.npz --plot fits.png
+```
+
+Omit `initial` to estimate starting parameters. Metal also fits **Lorentzian spectra**
+and **axis-aligned 2D Gaussian images**. The [advanced API](docs/features/ADVANCED_FITTING.md)
+adds Voigt and custom models, weighted and bounded fits, robust losses and uncertainty
+estimates via SciPy. For Gaussian peaks and decays, use `precision="refined"` for
+hybrid float64/Metal corrections or [differentiate a fit](docs/features/FIT_GRAD.md)
+with JAX or MLX. Check `result.backend` and `result.converged`.
+
+![Four noisy Gaussian traces and their fitted peaks](docs/images/curve_fit.png)
+
 ## Which API should I use?
 
 | Task | Entry point | What to check |
 |---|---|---|
+| Fit independent peaks or decays | [`optimize.curve_fit`, `mlx.curve_fit`](docs/features/CURVE_FITTING.md) | Check `result.converged` before using each row. |
 | The same f32 bits after reordering a sum or dot | [`repro.sum`, `repro.dot`, `repro.gemv`](docs/features/REPRODUCIBLE_REDUCTIONS.md) | Compare CPU and GPU bit patterns, not tolerances. |
 | Solve one dense SPD system | [`solve`](docs/features/REFINED_SOLVE.md) | Check convergence and backward error; request `device="gpu"` to measure refinement. |
 | Refine many tiny systems | [`refine.batched_solve`](docs/features/REFINED_BATCH.md) | Check the pivot diagnostics before using solutions. |
@@ -30,8 +55,8 @@ system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU
 
 ## What the tests establish
 
-On an M4 Pro, 134 native tests and 242 Python correctness tests passed on three
-consecutive runs. Six timing tests passed separately. Reproduce with `bash tools/verify_numerics.sh`.
+Run `bash tools/verify_numerics.sh` for three correctness passes, separate timing tests
+and benchmarks. Install the `mlx` extra to include MLX curve-fitting tests.
 The optional MuJoCo cross-check requires a separate install.
 
 - At 2²⁴ resident inputs, `benchmarks/bench_repro.py` measured **0.834 ms** for the
@@ -54,7 +79,7 @@ The optional MuJoCo cross-check requires a separate install.
 - **End-to-end GPU training.** Resident forward pass, backward pass, and SGD update, with many
   steps submitted per command buffer. Final accuracy matches the CPU reference implementation
   to within ±0.5%.
-- **Backend routing.** `jaxmetal.Mlp(device="auto")` picks the GPU or CPU arm from a measured
+- **Backend routing.** `metalsci.Mlp(device="auto")` picks the GPU or CPU arm from a measured
   crossover model, because the GPU is not faster at every size. The CPU arm delegates to the
   NumPy golden reference, so it introduces no second implementation of the numerics.
 - **Verified numerics.** A pure-NumPy golden reference agrees with `jax.grad` to approximately
@@ -71,7 +96,7 @@ The optional MuJoCo cross-check requires a separate install.
   double" fix for large-sum error cannot run on-device. Neumaier compensated summation recovers
   it in f32 — **127× more accurate than a tree sum on adversarial input, at no measurable cost**
   (both are bandwidth-bound). See [Numerics](#numerics).
-- **JAX integration.** `jaxmetal.ffi.matmul` lowers to an XLA FFI custom call and composes with
+- **JAX integration.** `metalsci.ffi.matmul` lowers to an XLA FFI custom call and composes with
   native JAX operations inside `jax.jit`. The surrounding JAX program runs on CPU.
 
 ## Requirements
@@ -82,9 +107,19 @@ wheels only for those).
 
 ## Installation
 
-The Python package is a front end over a native library that must be built first. The wheel is
-deliberately pure Python (`py3-none-any`) and does **not** bundle `libmetal_capi.dylib`: it links
-Metal, MetalPerformanceShaders and Accelerate, and only builds on macOS.
+Upgrading from jaxmetal? Rebuild and reinstall using the commands below, then use
+`import metalsci` and rename any `JAXMETAL_*` environment settings to `METALSCI_*`.
+
+**Binary install:** with a [precompiled Apple Silicon wheel](docs/features/WHEELS.md),
+install the local file without CMake or a separate native build:
+
+```bash
+python -m pip install ./metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl
+```
+
+**From source:** build the native library alongside the editable Python package.
+Use `tools/build_wheel.py --jax-ffi` to package a platform wheel; plain `uv build`
+alone does not bundle the native library.
 
 ```bash
 brew install cmake ninja
@@ -96,14 +131,16 @@ cmake -S . -B build -G Ninja \
 cmake --build build
 ```
 
-`import jaxmetal` then finds the library automatically from a source checkout. If it lives
-elsewhere, point at it with `JAXMETAL_DYLIB=/abs/path/to/libmetal_capi.dylib`.
+`import metalsci` then finds the library automatically from a source checkout. If it lives
+elsewhere, point at it with `METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib`.
 
 ### Extras
 
 | Extra | Pulls in | For |
 |---|---|---|
-| `jax` | `jax[cpu]` | `jaxmetal.bsolve`, `jaxmetal.ffi`, `matmul` and reference checks |
+| `fit` | SciPy | Voigt, user functions, weights, robust losses, bounds and covariance |
+| `mlx` | `mlx` | GPU-resident fitting on MLX arrays |
+| `jax` | `jax[cpu]` | `metalsci.bsolve`, `metalsci.ffi`, `matmul` and reference checks |
 | `bench` | `+ scipy, matplotlib` | `benchmarks/` (LAPACK `spotrf` called directly) |
 | `dev` | `+ pytest` | the test suite |
 
@@ -111,14 +148,14 @@ elsewhere, point at it with `JAXMETAL_DYLIB=/abs/path/to/libmetal_capi.dylib`.
 
 ```python
 import numpy as np
-import jaxmetal
+import metalsci
 
 values = np.array([1e8, 1, -1e8], dtype=np.float32)
-print(jaxmetal.repro.sum(values))  # 1.0, even after permutation
+print(metalsci.repro.sum(values))  # 1.0, even after permutation
 
 A = np.array([[4., 1.], [1., 3.]])
 b = np.array([1., 2.])
-x, info = jaxmetal.solve(A, b, device="gpu", reproducible=True, return_info=True)
+x, info = metalsci.solve(A, b, device="gpu", reproducible=True, return_info=True)
 if not info.converged:
     raise RuntimeError(info)
 print(x, info.final_bwd_err)
@@ -126,7 +163,7 @@ print(x, info.final_bwd_err)
 # Optional JAX integration: batch of one 2-by-2 system.
 import jax
 import jax.numpy as jnp
-loss = lambda rhs: jnp.sum(jaxmetal.bsolve.solve(jnp.float32(A[None]), rhs) ** 2)
+loss = lambda rhs: jnp.sum(metalsci.bsolve.solve(jnp.float32(A[None]), rhs) ** 2)
 print(jax.jit(jax.grad(loss))(jnp.float32(b[None])))
 ```
 
@@ -141,7 +178,7 @@ For CPU/GPU selection see [device routing](docs/features/DEVICE_ROUTING.md).
 # Test suites. The C++ tests are the authoritative GPU gate.
 ctest --test-dir build --output-on-failure
 .venv/bin/python -m pytest tests/python
-JAXMETAL_PERF=1 .venv/bin/python -m pytest tests/python -m perf
+METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 
 .venv/bin/python benchmarks/bench_repro.py
 .venv/bin/python benchmarks/bench_refine.py --plot
@@ -183,7 +220,7 @@ Measured on an M4 Pro. Reproduce with
 | 2048  | 0.496 ms | 1.382 ms | 2.79× | 2.023 ms | 6.400 ms | 3.16× |
 
 The binding constraint was submission overhead, not arithmetic intensity. Profiling a single
-step (`JAXMETAL_PROFILE=1`) decomposes its 0.446 ms into roughly 140 µs of driver round trip,
+step (`METALSCI_PROFILE=1`) decomposes its 0.446 ms into roughly 140 µs of driver round trip,
 100 µs of CPU-side encoding, and 124 µs of GPU execution — a fixed floor that dominated the
 compute and kept the GPU behind the CPU until batch 1000 or so at `hidden=128`. Batching many
 SGD steps into one command buffer, caching the MPS kernel and matrix objects, using the MPS
@@ -194,9 +231,9 @@ the crossover to roughly batch 60 at `hidden=128`. Full details in
 
 Below that crossover the CPU still wins, and that is a hard limit rather than a missing
 optimisation: a Metal command buffer round trip does not go below about 95 µs, while the whole
-CPU step at batch 1 takes about 20 µs. `jaxmetal.Mlp(device="auto")` therefore routes to
+CPU step at batch 1 takes about 20 µs. `metalsci.Mlp(device="auto")` therefore routes to
 whichever backend a measured cost model favours, reports the choice on `.device`, and can be
-re-fitted on other hardware with `--calibrate` or overridden with `JAXMETAL_MLP_DEVICE`; see
+re-fitted on other hardware with `--calibrate` or overridden with `METALSCI_MLP_DEVICE`; see
 [docs/features/DEVICE_ROUTING.md](docs/features/DEVICE_ROUTING.md).
 
 ### Numerics
@@ -242,7 +279,7 @@ Three backends sit behind one API. Compute-only measurements from
 | 2048 | 3739 | 2105 | 2553 | 1.46× |
 | 4096 | 5358 | 2112 | 3092 | 1.73× |
 
-`jaxmetal.matmul(a, b, device="mps"|"metal"|"cpu"|"auto")` provides `jnp.matmul` semantics
+`metalsci.matmul(a, b, device="mps"|"metal"|"cpu"|"auto")` provides `jnp.matmul` semantics
 (1-D, 2-D, batched, and broadcast cases) with explicit backend selection. The hand-written
 kernel reaches roughly 40% of MPS throughput. Occupancy-aware 4×4 register blocking and
 `float4` vectorisation produced the largest gains; `simdgroup_matrix` produced none, as Apple
@@ -251,7 +288,7 @@ GPUs have no f32 matrix unit.
 ## Design
 
 ```
-jaxmetal (Python: repro, bsolve, matmul, Mlp) -> ctypes or XLA FFI -> flat C ABI
+metalsci (Python: repro, bsolve, matmul, Mlp) -> ctypes or XLA FFI -> flat C ABI
    ->  C++ ops (repro / batched_solve / mlp / matmul / nn / reduce)  ->  Metal runtime
    ->  kernels/*.metal and MPS
 ```
@@ -274,11 +311,11 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 ## Using it from JAX
 
-- **`jaxmetal.ffi.matmul`** is jittable. It lowers to an XLA FFI custom call and composes with
+- **`metalsci.ffi.matmul`** is jittable. It lowers to an XLA FFI custom call and composes with
   native JAX operations inside `jax.jit`. Note the limitation: the surrounding computation runs
   on the CPU backend, so operands are copied to the GPU on each call. Demonstrated in
   `examples/ffi_jit.py`.
-- **`jaxmetal.bsolve.solve`** uses a custom reverse rule. For `Ax=b` and output cotangent
+- **`metalsci.bsolve.solve`** uses a custom reverse rule. For `Ax=b` and output cotangent
   `g`, solve `Aᵀv=g`; the input cotangents are `−vxᵀ` and `v`. See [simulation examples](examples/control/).
 - A native Metal PJRT device is **not pursued**. The [design notes](docs/PJRT_PLUGIN.md) are archived.
 
@@ -297,11 +334,11 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 ## Repository layout
 
 ```
-pyproject.toml      PEP 621 metadata; version single-sourced from jaxmetal.__version__
-python/jaxmetal/    The package: __init__ (public API), _capi (ctypes), routing, mlp,
+pyproject.toml      PEP 621 metadata; version single-sourced from metalsci.__version__
+python/metalsci/    The package: __init__ (public API), _capi (ctypes), routing, mlp,
                     repro, refine, bsolve, oracles, ffi, data, reference, plugin
 kernels/            Hand-written MSL, embedded at build time and compiled at runtime
-include/jaxmetal/   Public C++ headers (metal/, runtime/, ops/, cpu/, capi/)
+include/metalsci/   Public C++ headers (metal/, runtime/, ops/, cpu/, capi/)
 src/                C++ / Objective-C++ implementation: metal/, runtime/, ops/, capi/, ffi/
 tests/cpp/          native unit tests, each exposed as an individual CTest case
 tests/python/       accuracy, reproducibility, gradients, simulations and routing

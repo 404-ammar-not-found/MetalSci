@@ -57,7 +57,7 @@ def forces(q, v, u, gravity_sign=-1.0):
 
 def step(m_cart, q, v, u, solver=None, gravity_sign=-1.0, dt=DT):
     """One semi-implicit Euler step for a batch. q, v [..., 2]; m_cart, u [...]."""
-    from jaxmetal import bsolve
+    from metalsci import bsolve
     if solver is None:
         solver = lambda M, f: bsolve.solve(M, f, spd=True)       # noqa: E731
     qdd = solver(mass_matrix(m_cart, q[..., 1]), forces(q, v, u, gravity_sign))

@@ -1,17 +1,17 @@
 // Tests for the resident MLP (src/ops/mlp): forward parity, loss value, gradient
 // parity (recovered from the SGD update), and a tiny-batch overfit smoke test.
-// Constructs jaxmetal::MLP directly (it owns its own KernelLibrary).
+// Constructs metalsci::MLP directly (it owns its own KernelLibrary).
 
 #include "test_framework.h"
 
-#include "jaxmetal/ops/mlp.h"
+#include "metalsci/ops/mlp.h"
 
 #include <cmath>
 #include <cstdint>
 #include <random>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
 

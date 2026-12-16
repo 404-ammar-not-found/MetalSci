@@ -7,20 +7,20 @@ kind, and it's worth being precise about what each gives you.
 
 ## 1. XLA FFI custom call — DONE (works today)
 
-`jaxmetal.ffi.matmul(a, b)` lowers to an **XLA FFI custom call** that dispatches
+`metalsci.ffi.matmul(a, b)` lowers to an **XLA FFI custom call** that dispatches
 to our Metal/MPS matmul. It is **jittable** and composes with native JAX ops:
 
 ```python
 @jax.jit
 def f(a, b):
-    c = jaxmetal.ffi.matmul(a, b)   # runs on Metal (MPS), inside jit
+    c = metalsci.ffi.matmul(a, b)   # runs on Metal (MPS), inside jit
     return jnp.tanh(c) + 1.0        # native JAX ops around it
 ```
 
 - Mechanism: `jax.ffi.register_ffi_target` + `jax.ffi.ffi_call` (jaxlib ships the
   headers at `jax.ffi.include_dir()/xla/ffi/api/ffi.h`).
 - Handler: `src/ffi/metal_ffi.cpp` (`XLA_FFI_DEFINE_HANDLER_SYMBOL`), built into
-  `libmetal_capi.dylib` when configured with `-DJAX_FFI_INCLUDE_DIR=...`.
+  `libmetalsci.dylib` when configured with `-DJAX_FFI_INCLUDE_DIR=...`.
 - Runs on the **CPU backend's** custom-call path: JAX hands the handler *host*
   pointers; we copy to the GPU, run MPS, copy back. So it's native *integration*
   (tracing/jit/composition) but not a distinct device — data lives on CPU and we
@@ -39,7 +39,7 @@ benchmark, where resident MPS beats CPU 1.5–1.8×).
 ### Status & why it's larger
 - **Registration APIs are present** in this jaxlib (verified):
   `jax._src.xla_bridge.register_plugin`, `jaxlib.xla_client.load_pjrt_plugin_dynamically`,
-  `jaxlib.xla_client.make_c_api_client`. Scaffold: `python/jax_metal_plugin/`.
+  `jaxlib.xla_client.make_c_api_client`. Scaffold: `python/metalsci/plugin/`.
 - **Blocker:** jaxlib does **not** bundle `pjrt_c_api.h`. It must be vendored from
   `openxla/xla` (`xla/pjrt/c/pjrt_c_api.h`) at the commit matching this jaxlib, and
   the plugin's `PJRT_Api.pjrt_api_version` must match or JAX refuses to load it.
@@ -60,7 +60,7 @@ benchmark, where resident MPS beats CPU 1.5–1.8×).
    `jax.devices("metal")` enumerate one device.
 3. `Compile`: parse a minimal StableHLO subset (`dot_general`, elementwise) and
    build a schedule over our existing kernels (`ops/`, `ops/mps_matmul`).
-4. Enable `python/jax_metal_plugin/initialize()` and ship the `jax_plugins` entry point.
+4. Enable `python/metalsci/plugin/initialize()` and ship the `jax_plugins` entry point.
 
-Until step 4, `jaxmetal.matmul(..., device="mps")` and `jaxmetal.ffi.matmul` are
+Until step 4, `metalsci.matmul(..., device="mps")` and `metalsci.ffi.matmul` are
 the working entry points.

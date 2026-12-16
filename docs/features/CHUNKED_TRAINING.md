@@ -1,6 +1,6 @@
 # Chunked training steps (many SGD steps per command buffer)
 
-**Since v0.2.0** · `src/ops/mlp.mm` · `include/jaxmetal/ops/mlp.h` ·
+**Since v0.2.0** · `src/ops/mlp.mm` · `include/metalsci/ops/mlp.h` ·
 `tests/python/test_mlp_auto.py`
 
 ## The problem
@@ -26,7 +26,7 @@ took 0.446 ms. So the problem was not compute.
 
 ## Where the half-millisecond went
 
-Profiling a batch=1 step (`JAXMETAL_PROFILE=1`, still available) decomposed it:
+Profiling a batch=1 step (`METALSCI_PROFILE=1`, still available) decomposed it:
 
 ```
 ~95 µs   command buffer round trip  (irreducible with a per-step sync)
@@ -88,7 +88,7 @@ batch after each step.
   `chunk_steps` for no benefit.
 - `upload_chunk` must supply `n_steps × batch` rows. The C side memcpys exactly that
   many, so a short upload reads past the end of the host array — this segfaulted
-  during development and is now checked in `_capi.py`.
+  during development and is now checked in `_capi/mlp.py`.
 
 ## Measurements
 

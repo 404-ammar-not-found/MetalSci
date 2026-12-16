@@ -3,7 +3,7 @@
 2-D constant-velocity tracker: state [px, py, vx, vy], measurement [px, py]. Many
 independent tracks are filtered in lock-step with lax.scan; at every step the
 innovation covariance S = H P H^T + R (2x2, SPD) is inverted through
-`jaxmetal.bsolve.solve(S, ., spd=True)` -- both for the gain (matrix RHS H P) and
+`metalsci.bsolve.solve(S, ., spd=True)` -- both for the gain (matrix RHS H P) and
 for the normalised innovation squared (NIS, vector RHS).
 
 Synthetic ground truth is generated with a fixed seed from the *same* model the
@@ -62,7 +62,7 @@ def kf_jax(zs, x0, P0, F, Q, H, R, solver=None):
     """
     import jax
     import jax.numpy as jnp
-    from jaxmetal import bsolve
+    from metalsci import bsolve
     if solver is None:
         solver = lambda S, B: bsolve.solve(S, B, spd=True)      # noqa: E731
 
@@ -115,7 +115,7 @@ def kf_numpy(zs, x0, P0, F, Q, H, R):
 def nees(xs_true, xhat, P, solver=None):
     """Normalised estimation error squared per (t, track): e^T P^-1 e, via the GPU."""
     import jax.numpy as jnp
-    from jaxmetal import bsolve
+    from metalsci import bsolve
     e = jnp.asarray(xs_true - np.asarray(xhat, np.float64), jnp.float32)
     if solver is None:
         solver = lambda P, e: bsolve.solve(P, e, spd=True)      # noqa: E731

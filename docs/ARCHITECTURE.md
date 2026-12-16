@@ -6,14 +6,34 @@ which operations can be traced:
 
 | Python | Native boundary | Execution |
 |---|---|---|
+| `optimize.curve_fit` (Metal) | `capi_curve_fit.mm` | Gaussian, exponential, Lorentzian and 2D Gaussian; one SIMD group per fit. |
+| `optimize.curve_fit` (advanced) | `optimize/_advanced.py` | SciPy CPU for Voigt, custom models, weights, covariance, bounds and robust losses; hybrid uses Metal corrections with host f64 residuals. |
+| `jax.fit_params`, `mlx.fit_params` | `jax.py`, `_mlx_grad.py` | Implicit reverse-mode gradients for Gaussian and exponential fits. |
+| `mlx.curve_fit` | `mx.fast.metal_kernel` | MLX binds its own buffers and stream to the same embedded MSL solver. |
 | `repro` | `capi_repro.mm` | Reproducible reductions; independent CPU implementation in `src/cpu/repro_cpu.cpp`. |
 | `solve` | `capi_refine.mm` | GPU Cholesky, Accelerate triangular corrections on shared storage, GPU residuals; CPU LAPACK alternative. |
 | `refine.batched_solve` | `capi_refine_batch.mm` | Independent tiny LU factorizations and refinements within Metal. |
 | `bsolve` | `batched_solve_ffi.cpp` | CPU XLA FFI target dispatches batched solves to Metal; JAX supplies the surrounding program. |
 | `ffi.matmul` | `metal_ffi.cpp` | Jittable Metal/MPS matmul. |
-| `_capi` | `metal_capi.mm` | Eager operations, explicit resident buffers, and the MLP trainer. |
+| `_capi.buffers` | `capi_buffers.mm` | Device discovery and resident buffer ownership. |
+| `_capi` feature modules | Matching `capi_<feature>.mm` | Matmul, reductions, Cholesky, batched solves, df64 and MLP training. |
 
-The C ABI is declared in `include/jaxmetal/capi/`. Objective-C++ wrappers in
+## Module boundaries
+
+MetalSci builds one shared library, not a separate GPU runtime for every operation.
+Each feature owns its ctypes signatures and wrappers in `python/metalsci/_capi/`
+and its C entry points in `src/capi/`. The Python package re-exports the flat API,
+so callers need not know which module implements an operation. The newer refinement
+and reproducibility APIs bind their own symbols lazily.
+
+- `_capi/_runtime.py` locates and loads the dylib and defines pointer conversions.
+  Feature bindings depend on this module, not on each other.
+- `src/capi/buffer_handle.h` defines the shared resident handle. A buffer allocated
+  by one module can be consumed by another without copying its contents.
+- Algorithms belong in `src/ops/` or `src/cpu/`, not in the bindings. JAX adapters
+  in `src/ffi/` are optional and use the same numerical operations.
+
+The C ABI is declared in `include/metalsci/capi/`. Objective-C++ wrappers in
 `src/ops/` encode operations from `kernels/*.metal`. Python never holds Objective-C
 objects directly. FFI targets are compiled only when `JAX_FFI_INCLUDE_DIR` is set.
 
@@ -62,7 +82,7 @@ drain the pool otherwise).
 
 1. **Kernel unit tests** (`tests/cpp/nn_test.cpp`, `mlp_test.cpp`) — each kernel and
    the full MLP step vs a double-precision CPU reference.
-2. **Golden reference** (`python/jaxmetal/reference.py`) — a pure-NumPy MLP that
+2. **Golden reference** (`python/metalsci/reference.py`) — a pure-NumPy MLP that
    matches `jax.grad` to ~1e-8; the GPU matches it to ~1e-7.
 3. **Correctness gate** (`tests/python/test_mlp_gate.py`) — GPU vs golden across
    seeds × batch × hidden, run before every training run locally.
@@ -72,4 +92,4 @@ drain the pool otherwise).
 CMake (Ninja, ObjC++). `kernels/*.metal` are embedded as C++ string headers at
 build time by `cmake/EmbedMetal.cmake`, then compiled from source **at runtime**
 (Command Line Tools have no `metal` compiler). Targets: `metal_rt` (static runtime),
-`libmetal_capi.dylib` (C ABI + optional FFI handler), `kernel_tests`, `arith_demo`.
+`libmetalsci.dylib` (C ABI + optional FFI handler), `kernel_tests`, `arith_demo`.

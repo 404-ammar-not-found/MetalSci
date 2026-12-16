@@ -3,14 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python=${PYTHON:-.venv/bin/python}
-build=$(mktemp -d "${TMPDIR:-/tmp}/jaxmetal-gate.XXXXXXXX")
+build=$(mktemp -d "${TMPDIR:-/tmp}/metalsci-gate.XXXXXXXX")
 trap 'rm -rf "$build"' EXIT
 cmake -S . -B "$build" -G Ninja \
   -DJAX_FFI_INCLUDE_DIR="$("$python" -c 'import jax.ffi; print(jax.ffi.include_dir())')"
 cmake --build "$build"
-export JAXMETAL_DYLIB="$build/libmetal_capi.dylib"
-unset JAXMETAL_PERF JAXMETAL_DEVICE JAXMETAL_MLP_DEVICE
-"$python" -c 'import jaxmetal as j; print(j.__version__, j.device_name(), j.library_path()); assert j.solve and j.refine.batched_solve and j.repro.sum and j.bsolve.solve'
+export METALSCI_DYLIB="$build/libmetalsci.dylib"
+unset METALSCI_PERF METALSCI_DEVICE METALSCI_MLP_DEVICE
+"$python" -c 'import metalsci as j; print(j.__version__, j.device_name(), j.library_path()); assert j.solve and j.refine.batched_solve and j.repro.sum and j.bsolve.solve'
 for run in 1 2 3; do
   echo "Correctness run $run/3"
   ctest --test-dir "$build" --output-on-failure --no-tests=error | tee "$build/ctest.log"
@@ -20,7 +20,8 @@ for run in 1 2 3; do
   fi
   "$python" -m pytest tests/python -ra
 done
-JAXMETAL_PERF=1 "$python" -m pytest tests/python -m perf -ra
+METALSCI_PERF=1 "$python" -m pytest tests/python -m perf -ra
+"$python" benchmarks/bench_curve_fit.py
 "$python" benchmarks/bench_repro.py
 "$python" benchmarks/bench_refine.py --plot
 "$python" benchmarks/bench_bsolve.py

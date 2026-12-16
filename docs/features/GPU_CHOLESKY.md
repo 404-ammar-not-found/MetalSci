@@ -50,7 +50,7 @@ nrhs=1**, scaling as O(N²). Our panel solve has order nb=64 with *m independent
 rows*, one thread each — the parallelism is m-wide, not order-wide.
 
 **NB=64 is a measured optimum, and the panel phases are the bottleneck** — see
-Refuted below. Both `JAXMETAL_CHOL_NB` and `JAXMETAL_CHOL_STRIPS` exist to reproduce
+Refuted below. Both `METALSCI_CHOL_NB` and `METALSCI_CHOL_STRIPS` exist to reproduce
 those sweeps.
 
 ## Load-bearing invariants
@@ -59,7 +59,7 @@ those sweeps.
 > `src/ops/cholesky.mm`.** The panel kernel strides its column loop by exactly that
 > width, so a mismatch silently skips rows rather than failing loudly. NB is no longer
 > a kernel-side constant — it is passed per dispatch in `CholDims.nb`, which is what
-> lets `JAXMETAL_CHOL_NB` sweep it.
+> lets `METALSCI_CHOL_NB` sweep it.
 
 > **Non-positive-definite must be reported, not silently returned.** The panel kernel
 > tests `!(s > 0.0f)` rather than `s <= 0.0f` — the latter is *false* for NaN and
@@ -80,7 +80,7 @@ those sweeps.
 
 `.venv/bin/python benchmarks/bench_cholesky.py` — Apple M4 Pro, f32, `n³/3` FLOPs:
 
-| N | jaxmetal | GF/s | `spotrf` | GF/s | vs spotrf | `np.linalg.cholesky` | vs numpy | residual |
+| N | metalsci | GF/s | `spotrf` | GF/s | vs spotrf | `np.linalg.cholesky` | vs numpy | residual |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 512 | 5.56 ms | 8 | 0.38 ms | 119 | 0.07× | 1.29 ms | 0.23× | 4.3e-07 |
 | 1024 | 9.48 ms | 38 | 1.90 ms | 189 | 0.20× | 6.22 ms | 0.66× | 5.4e-07 |
@@ -106,7 +106,7 @@ Residual is `max|L·Lᵀ − A| / max|A|`, at 4–8e-07 throughout, i.e. a few f
 
 ## Where the time actually goes
 
-Use `JAXMETAL_CHOL_PROFILE=1`, which puts each phase in its own command buffer and
+Use `METALSCI_CHOL_PROFILE=1`, which puts each phase in its own command buffer and
 sums the GPU's own clock (`MTLCommandBuffer.GPUStartTime`/`GPUEndTime`). At N=4096 the
 three phases are **roughly balanced**:
 
@@ -117,11 +117,11 @@ three phases are **roughly balanced**:
 | TRSM (`chol_trsm_right`) | ~15–18 ms | ~22% |
 
 > **An earlier attribution here was wrong, and six optimisations were attempted
-> against it.** `JAXMETAL_CHOL_PHASES` (skip a phase, time the rest) reported "TRSM
+> against it.** `METALSCI_CHOL_PHASES` (skip a phase, time the rest) reported "TRSM
 > 65%, GEMM 0.5%". That method is invalid: its numbers are not additive — the isolated
 > phases summed to *more* than the whole run — because skipping a phase leaves the
 > matrix holding different values, which changes what the remaining phases cost. The
-> flag is kept only as a rough cross-check; trust `JAXMETAL_CHOL_PROFILE`.
+> flag is kept only as a rough cross-check; trust `METALSCI_CHOL_PROFILE`.
 
 No phase dominates, which is why every single-phase optimisation below moved the total
 so little. The panel is the largest and does only ~2.8 MMAC over the whole
@@ -187,7 +187,7 @@ trip it was assumed to include — so it does not amortise inside a single comma
 buffer, and 64 invocations cost more than the hand kernel does in total. Note also
 that MPS TRSM's cost is nearly flat in m (0.405 ms at m=512, 0.264 ms at m=4096),
 which is the signature of a fixed overhead rather than useful work. Reverted;
-reproduce with `JAXMETAL_CHOL_MPS_TRSM=1`.
+reproduce with `METALSCI_CHOL_MPS_TRSM=1`.
 
 **5. One SIMD group for the panel** instead of a 256-thread threadgroup, so the
 per-column barrier becomes `simdgroup_barrier` (lanes already run in lockstep) rather
@@ -198,7 +198,7 @@ the cheaper barrier saves.
 **6. Threadgroup staging for the panel**, on the theory its dependent inner loop was
 device-memory-latency bound. Measured: panel 27.1 ms → **28.9 ms**, no better, and it
 caps NB at 64 (16 KB against Apple's 32 KB). Left operating on device memory, which is
-simpler and keeps `JAXMETAL_CHOL_NB` able to sweep.
+simpler and keeps `METALSCI_CHOL_NB` able to sweep.
 
 **7. Inverting the diagonal block so the panel solve becomes a GEMM.** The textbook fix
 and what MAGMA does: form `L11⁻¹` once per step (O(nb³/6), ~2.8 MMAC total) and the
@@ -206,7 +206,7 @@ solve becomes `L21 = A21 · (L11⁻¹)ᵀ`, a pure GEMM. Measured end to end: **
 against 44.9 ms**. The GEMM is `m×64 @ 64×64` — too narrow to be efficient — and the
 inverse and copy-back kernels add two more dispatches per step. Residual was unharmed
 (6.2e-07 vs 6.8e-07), so the stability trade was fine; it just was not faster. Kept
-behind `JAXMETAL_CHOL_TRSM=gemm`.
+behind `METALSCI_CHOL_TRSM=gemm`.
 
 **8. Chunking the TRSM row into 16 registers** instead of 64, to raise occupancy.
 Measured: TRSM 29.8 ms → **30.8 ms**. Register pressure is not the limit either.

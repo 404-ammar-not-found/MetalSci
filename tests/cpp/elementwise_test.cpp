@@ -5,11 +5,11 @@
 #include "test_framework.h"
 #include "gpu_test_util.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/runtime/dispatcher.h"
-#include "jaxmetal/ops/elementwise.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/runtime/dispatcher.h"
+#include "metalsci/ops/elementwise.h"
 
 #include <cmath>
 #include <cstdint>
@@ -17,7 +17,7 @@
 #include <random>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
 

@@ -19,10 +19,10 @@ HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "python"))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "examples", "control"))
 
-from jaxmetal import bsolve
+from metalsci import bsolve
 
 pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetal_capi built without the FFI handler")
+                                reason="libmetalsci built without the FFI handler")
 
 import kalman  # noqa: E402
 

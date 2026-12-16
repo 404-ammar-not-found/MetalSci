@@ -11,7 +11,7 @@ Three columns, because two of them answer different questions:
   * MPS (MPSMatrixDecompositionCholesky) is Apple's own GPU implementation. It is
     included because the obvious question is "why not just call MPS?", and the
     answer is a number.
-  * jaxmetal is the blocked factorisation: hand-written panel, MPS GEMM for the
+  * metalsci is the blocked factorisation: hand-written panel, MPS GEMM for the
     trailing update, the whole thing in one command buffer.
 
 Only the factorisation is measured. The triangular solves that would build
@@ -27,8 +27,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "python"))
-import jaxmetal
-from jaxmetal import _capi
+import metalsci
+from metalsci import _capi
 from scipy.linalg.lapack import spotrf
 
 
@@ -46,9 +46,9 @@ else:
 
 
 def main() -> None:
-    print("device:", jaxmetal.device_name())
+    print("device:", metalsci.device_name())
     print("\nCholesky factorisation, f32. n^3/3 FLOPs.\n")
-    hdr = (f"{'N':>6} {'jaxmetal':>10} {'GF/s':>7} {'spotrf':>10} {'GF/s':>7} "
+    hdr = (f"{'N':>6} {'metalsci':>10} {'GF/s':>7} {'spotrf':>10} {'GF/s':>7} "
            f"{'vs spotrf':>10} {'np.chol':>10} {'vs numpy':>9} {'resid':>8}")
     print(hdr)
     print("-" * len(hdr))

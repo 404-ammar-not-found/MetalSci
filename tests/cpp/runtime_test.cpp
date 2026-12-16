@@ -4,13 +4,13 @@
 #include "test_framework.h"
 #include "gpu_test_util.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/metal/metal_buffer.h"
 
 #include <cstdint>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 TEST(DeviceAvailable) {
   CHECK(!testutil::ctx().device_name().empty());

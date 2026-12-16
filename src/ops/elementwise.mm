@@ -1,18 +1,18 @@
-#include "jaxmetal/ops/elementwise.h"
+#include "metalsci/ops/elementwise.h"
 
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/runtime/dispatcher.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_elementwise.h"  // generated: jaxmetal::kernels::elementwise_msl
+#include "kernels_elementwise.h"  // generated: metalsci::kernels::elementwise_msl
 
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 
 void register_elementwise_kernels(KernelLibrary& lib) {
   lib.add_source("elementwise", kernels::elementwise_msl);
@@ -68,4 +68,4 @@ std::shared_ptr<MetalBuffer> elementwise_unary(MetalContext& ctx, KernelLibrary&
   return out;
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

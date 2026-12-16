@@ -11,11 +11,21 @@ measured worse, it is recorded rather than dropped — see
 
 ## 0.8.0 — Unreleased
 
-- Add reproducible reductions (`jaxmetal.repro`) with CPU/GPU bit-pattern tests.
-- Add `jaxmetal.solve` for SPD systems with explicit GPU refinement, optional reproducible
-  residuals and convergence diagnostics, plus `jaxmetal.refine.batched_solve` for tiny systems.
-- Add JAX batched solves (`jaxmetal.bsolve`), reverse-mode differentiation and control simulations.
-- Separate timing gates from correctness tests with `JAXMETAL_PERF=1`. See the
+- Rename jaxmetal to **MetalSci**. Rebuild the native library and reinstall the Python
+  package. Use `import metalsci`, `METALSCI_*` settings, `libmetalsci.dylib` and the
+  `metalsci::` C++ namespace. The C ABI retains its `metal_*` symbol names.
+- Split ctypes and native bindings by feature while retaining a shared Metal runtime.
+
+- Add automatic fitting seeds, Metal Lorentzian/2D Gaussian fits, hybrid polishing,
+  SciPy-backed Voigt and custom models, robust losses, weights, bounds and covariance.
+- Add JAX and MLX implicit fit gradients and a tested macOS arm64 wheel builder.
+- Add GPU-resident Gaussian and exponential fitting for NumPy and optional MLX arrays,
+  per-curve diagnostics, and an NPZ command-line example.
+- Add reproducible reductions (`metalsci.repro`) with CPU/GPU bit-pattern tests.
+- Add `metalsci.solve` for SPD systems with explicit GPU refinement, optional reproducible
+  residuals and convergence diagnostics, plus `metalsci.refine.batched_solve` for tiny systems.
+- Add JAX batched solves (`metalsci.bsolve`), reverse-mode differentiation and control simulations.
+- Separate timing gates from correctness tests with `METALSCI_PERF=1`. See the
   [feature notes](docs/README.md) for measurements and limitations.
 - Archive the PJRT proposal. Existing eager, resident and matmul FFI APIs remain available.
 
@@ -23,7 +33,7 @@ measured worse, it is recorded rather than dropped — see
 
 ### Added
 - `device="auto" | "gpu" | "cpu"` for `batched_solve`, `cholesky` and `df64_binop`,
-  with thresholds in `python/jaxmetal/routing.py` and a `JAXMETAL_DEVICE` override.
+  with thresholds in `python/metalsci/routing.py` and a `METALSCI_DEVICE` override.
   Routing accounts for **residency**, which moves the df64 threshold by ~50×: the same
   kernel is 1.93× faster than the CPU when resident and ~0.04× through the copy path.
 - `tests/python/test_routing.py`: asserts both arms agree numerically, that the router
@@ -31,7 +41,7 @@ measured worse, it is recorded rather than dropped — see
   monotonic in size, and that residency can only *lower* a threshold.
 
 ### Packaging
-- Version single-sourced from `jaxmetal.__version__`; `py.typed` marker (PEP 561);
+- Version single-sourced from `metalsci.__version__`; `py.typed` marker (PEP 561);
   corrected project URLs; expanded classifiers; `bench` extra for `scipy`.
 - All Python tests are now pytest-discoverable (`pytest` from the repo root).
 
@@ -117,9 +127,9 @@ hand-written MSL elementwise and matmul kernels, MPS and Accelerate matmul backe
 a resident MLP trainer reaching 98% on MNIST, and an XLA FFI custom call for
 `jax.jit` integration.
 
-[0.7.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.7.0
-[0.6.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.6.0
-[0.5.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.5.0
-[0.4.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.4.0
-[0.3.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.3.0
-[0.2.0]: https://github.com/404-ammar-not-found/jaxmetal/releases/tag/v0.2.0
+[0.7.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.7.0
+[0.6.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.6.0
+[0.5.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.5.0
+[0.4.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.4.0
+[0.3.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.3.0
+[0.2.0]: https://github.com/404-ammar-not-found/MetalSci/releases/tag/v0.2.0

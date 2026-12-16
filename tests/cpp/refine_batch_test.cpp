@@ -10,8 +10,8 @@
 #include "test_framework.h"
 #include "gpu_test_util.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/refine_batch.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/refine_batch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +22,7 @@
 #include <random>
 #include <vector>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 namespace {
 

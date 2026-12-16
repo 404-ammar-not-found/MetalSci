@@ -21,7 +21,7 @@ import numpy as np
 
 import jax
 
-import jaxmetal._capi as metalmm
+import metalsci._capi as metalmm
 
 # Keep JAX on CPU for a clean GPU-vs-CPU comparison.
 jax.config.update("jax_platform_name", "cpu")

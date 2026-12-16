@@ -1,14 +1,14 @@
-// C ABI for Track S (include/jaxmetal/capi/metal_capi_refine.h).
-#include "jaxmetal/capi/metal_capi_refine.h"
+// C ABI for Track S (include/metalsci/capi/metal_capi_refine.h).
+#include "metalsci/capi/metal_capi_refine.h"
 
-#include "jaxmetal/metal/metal_context.h"
-#include "jaxmetal/ops/refine.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/refine.h"
 
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 
-using namespace jaxmetal;
+using namespace metalsci;
 
 extern "C" {
 

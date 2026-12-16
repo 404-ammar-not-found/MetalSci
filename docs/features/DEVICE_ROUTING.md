@@ -1,14 +1,14 @@
 # `device="auto"` routing
 
-**Dense refinement (v0.8.0):** `jaxmetal.solve` defaults to CPU LAPACK. We did not
+**Dense refinement (v0.8.0):** `metalsci.solve` defaults to CPU LAPACK. We did not
 find a consistent end-to-end GPU crossover through N=8192. The standalone Cholesky
 threshold below does not include the residual passes or input conversion. Request
 `device="gpu"` to run Metal refinement. With `reproducible=True`, auto selects
 Metal for the integer-accumulated residual. An explicit CPU override conflicts with
 that request. [Measurements and reproduction commands](REFINED_SOLVE.md).
 
-**Since v0.2.0 (MLP), v0.7.0 (scientific ops)** · `python/jaxmetal/mlp.py` ·
-`python/jaxmetal/routing.py` · `tests/python/test_mlp_auto.py` ·
+**Since v0.2.0 (MLP), v0.7.0 (scientific ops)** · `python/metalsci/mlp.py` ·
+`python/metalsci/routing.py` · `tests/python/test_mlp_auto.py` ·
 `tests/python/test_routing.py`
 
 ## The problem
@@ -18,19 +18,19 @@ the crossover sits near batch 60 at `hidden=128`, and moves with `hidden` — at
 `hidden=1024` the GPU already wins at batch 32. Handing users a GPU trainer that is
 3× *slower* than NumPy on their problem size is worse than not having one.
 
-So `jaxmetal.Mlp` routes:
+So `metalsci.Mlp` routes:
 
 ```python
-m = jaxmetal.Mlp(784, 128, 10, max_batch=512)   # device="auto" by default
+m = metalsci.Mlp(784, 128, 10, max_batch=512)   # device="auto" by default
 m.device                                         # -> "gpu" or "cpu"
 
-jaxmetal.Mlp(..., device="gpu")                  # force an arm
-JAXMETAL_MLP_DEVICE=cpu python ...               # or force from the environment
+metalsci.Mlp(..., device="gpu")                  # force an arm
+METALSCI_MLP_DEVICE=cpu python ...               # or force from the environment
 ```
 
 ## The CPU arm introduces no new numerics
 
-It delegates to `jaxmetal.reference` — the pure-NumPy golden reference that is
+It delegates to `metalsci.reference` — the pure-NumPy golden reference that is
 already gate-verified against `jax.grad` to ~1e-8. Its matmuls are plain `@`, so they
 run on Accelerate/BLAS: this is a genuinely fast CPU path, not a teaching
 implementation. `test_cpu_arm_matches_gpu_arm` asserts both arms agree on the loss
@@ -91,7 +91,7 @@ The constants are M4 Pro measurements. Any other Mac moves them:
 ```
 
 sweeps both arms over `hidden × batch`, refits, and prints constants to paste into
-`python/jaxmetal/mlp.py`. Sample output:
+`python/metalsci/mlp.py`. Sample output:
 
 ```
  hidden  batch    GPU ms    CPU ms  speedup
@@ -116,7 +116,7 @@ crossover work=6.234e+06 (batch 61 at hidden=128, chunk_steps=128)
 
 - `test_router_is_monotonic_and_forceable` asserts the decision never flips back to
   CPU as `work` grows, that both outcomes are reachable, that a smaller
-  `chunk_steps` moves the crossover right, and that `JAXMETAL_MLP_DEVICE` overrides.
+  `chunk_steps` moves the crossover right, and that `METALSCI_MLP_DEVICE` overrides.
 - **`tests/python/test_mlp_gate.py` pins `device="gpu"` explicitly.** That gate exists
   to check the Metal path against the NumPy reference; under `device="auto"` at its
   small batch size it would be handed the reference itself and compare it to itself.
@@ -124,7 +124,7 @@ crossover work=6.234e+06 (batch 61 at hidden=128, chunk_steps=128)
 ## The scientific ops
 
 `batched_solve`, `cholesky` and `df64_binop` all take `device="auto" | "gpu" | "cpu"`
-too, with thresholds in `python/jaxmetal/routing.py`. `JAXMETAL_DEVICE=gpu|cpu`
+too, with thresholds in `python/metalsci/routing.py`. `METALSCI_DEVICE=gpu|cpu`
 overrides everything.
 
 > **Residency moves the crossover, and it moves it a lot.** These kernels do well under
@@ -166,7 +166,7 @@ checked against a clock is a hardcoded guess:
 - **The model is fitted, not derived.** It interpolates the measured grid; well
   outside it (very large `hidden`, tiny `in_dim`) it is extrapolating.
 - **The router lives in Python, not the C ABI.** The original plan put it beside
-  `auto_prefer_gpu` in `metal_capi.mm`, but the CPU arm is NumPy and there is no C++
+  `auto_prefer_gpu` in `capi_matmul.mm`, but the CPU arm is NumPy and there is no C++
   consumer, so a C-side policy would have had no callers.
 - **It routes at construction, on one batch size.** A trainer that varied batch size
   across its lifetime would want per-call routing; nothing needs that yet.

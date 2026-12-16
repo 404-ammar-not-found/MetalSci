@@ -1,10 +1,11 @@
 #import <Metal/Metal.h>
 
-#include "jaxmetal/runtime/dispatcher.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/runtime/dispatcher.h"
+#include <stdexcept>
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 
-namespace jaxmetal {
+namespace metalsci {
 
 struct Dispatcher::Impl {
   MetalContext* ctx;
@@ -93,7 +94,10 @@ void Dispatcher::dispatch_threadgroups(void* pipeline_state,
 }
 
 void Dispatcher::wait() {
-  if (impl_->last) [impl_->last waitUntilCompleted];
+  if (!impl_->last) return;
+  [impl_->last waitUntilCompleted];
+  if (impl_->last.status == MTLCommandBufferStatusError)
+    throw std::runtime_error(impl_->last.error.localizedDescription.UTF8String ?: "Metal dispatch failed");
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

@@ -1,4 +1,4 @@
-"""Track R: jaxmetal.repro on the GPU vs the independent Python oracle (repro_ref)
+"""Track R: metalsci.repro on the GPU vs the independent Python oracle (repro_ref)
 and the exact oracles (oracles.py). Every check is bitwise unless stated."""
 import time
 from fractions import Fraction
@@ -6,8 +6,8 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-jaxmetal = pytest.importorskip("jaxmetal")
-from jaxmetal import oracles, repro, repro_ref  # noqa: E402
+metalsci = pytest.importorskip("metalsci")
+from metalsci import oracles, repro, repro_ref  # noqa: E402
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -191,7 +191,7 @@ def test_input_validation():
 
 @pytest.mark.perf
 def test_perf_repro_at_most_4x_tree_at_2_24():
-    from jaxmetal import _capi
+    from metalsci import _capi
     n = 1 << 24
     x = np.random.default_rng(0).standard_normal(n).astype(np.float32)
     buf = _capi.DeviceBuffer.from_numpy(x)

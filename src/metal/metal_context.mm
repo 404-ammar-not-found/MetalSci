@@ -1,10 +1,10 @@
 #import <Metal/Metal.h>
 
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/metal_context.h"
 
 #include <stdexcept>
 
-namespace jaxmetal {
+namespace metalsci {
 
 struct MetalContext::Impl {
   id<MTLDevice> device;
@@ -35,4 +35,4 @@ void* MetalContext::queue_handle() const { return (__bridge void*)impl_->queue; 
 // NOTE: alloc()/from_host() are defined in metal_buffer.mm, which has the
 // definition of MetalBuffer::Impl.
 
-}  // namespace jaxmetal
+}  // namespace metalsci

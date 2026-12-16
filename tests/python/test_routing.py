@@ -22,8 +22,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
-import jaxmetal
-from jaxmetal import routing
+import metalsci
+from metalsci import routing
 
 
 def best(fn, reps: int = 5) -> float:
@@ -43,16 +43,16 @@ def test_arms_agree_numerically():
     A = np.ascontiguousarray(rng.standard_normal((4096, 5, 5)).astype(np.float32)
                              + 5 * np.eye(5, dtype=np.float32))
     r = np.ascontiguousarray(rng.standard_normal((4096, 5)).astype(np.float32))
-    g = jaxmetal.batched_solve(A, r, device="gpu")
-    c = jaxmetal.batched_solve(A, r, device="cpu")
+    g = metalsci.batched_solve(A, r, device="gpu")
+    c = metalsci.batched_solve(A, r, device="cpu")
     d = float(np.abs(g - c).max())
     assert d < 1e-4, f"batched_solve arms disagree by {d:.3e}"
 
     n = 512
     b = rng.standard_normal((n, n)).astype(np.float32)
     spd = np.ascontiguousarray(b @ b.T + n * np.eye(n, dtype=np.float32))
-    g = jaxmetal.cholesky(spd, device="gpu")
-    c = jaxmetal.cholesky(spd, device="cpu")
+    g = metalsci.cholesky(spd, device="gpu")
+    c = metalsci.cholesky(spd, device="cpu")
     # Both are valid factorisations; compare via the residual rather than elementwise,
     # since they are different algorithms.
     for name, L in (("gpu", g), ("cpu", c)):
@@ -61,8 +61,8 @@ def test_arms_agree_numerically():
 
     x = rng.random(1 << 16) + 1.0
     y = rng.random(1 << 16) + 1.0
-    g = jaxmetal.df64_binop(x, y, "mul", device="gpu")
-    c = jaxmetal.df64_binop(x, y, "mul", device="cpu")
+    g = metalsci.df64_binop(x, y, "mul", device="gpu")
+    c = metalsci.df64_binop(x, y, "mul", device="cpu")
     d = float(np.abs(g - c).max() / np.abs(c).max())
     assert d < 1e-12, f"df64 arms disagree by {d:.3e}"
     print("[ok] gpu and cpu arms agree for batched_solve, cholesky and df64")
@@ -98,13 +98,13 @@ def test_router_is_monotonic():
 
 def test_env_override():
     for forced in ("gpu", "cpu"):
-        os.environ["JAXMETAL_DEVICE"] = forced
+        os.environ["METALSCI_DEVICE"] = forced
         try:
             assert routing.resolve("auto", lambda: forced == "cpu") == forced
             assert routing.resolve("gpu", lambda: True) == forced
         finally:
-            del os.environ["JAXMETAL_DEVICE"]
-    print("[ok] JAXMETAL_DEVICE overrides both auto and explicit choices")
+            del os.environ["METALSCI_DEVICE"]
+    print("[ok] METALSCI_DEVICE overrides both auto and explicit choices")
 
 
 @pytest.mark.perf
@@ -118,8 +118,8 @@ def test_router_picks_the_faster_arm():
         A = np.ascontiguousarray(rng.standard_normal((batch, n, n)).astype(np.float32)
                                  + n * np.eye(n, dtype=np.float32))
         r = np.ascontiguousarray(rng.standard_normal((batch, n)).astype(np.float32))
-        t_g = best(lambda: jaxmetal.batched_solve(A, r, device="gpu"))
-        t_c = best(lambda: jaxmetal.batched_solve(A, r, device="cpu"))
+        t_g = best(lambda: metalsci.batched_solve(A, r, device="gpu"))
+        t_c = best(lambda: metalsci.batched_solve(A, r, device="cpu"))
         faster = "gpu" if t_g < t_c else "cpu"
         chose = "gpu" if routing.prefer_gpu_batched_solve(batch, n) else "cpu"
         ratio = (t_g if chose == "gpu" else t_c) / min(t_g, t_c)
@@ -130,8 +130,8 @@ def test_router_picks_the_faster_arm():
     for n in (256, 3072):
         b = rng.standard_normal((n, n)).astype(np.float32)
         spd = np.ascontiguousarray(b @ b.T + n * np.eye(n, dtype=np.float32))
-        t_g = best(lambda: jaxmetal.cholesky(spd, device="gpu"), reps=3)
-        t_c = best(lambda: jaxmetal.cholesky(spd, device="cpu"), reps=3)
+        t_g = best(lambda: metalsci.cholesky(spd, device="gpu"), reps=3)
+        t_c = best(lambda: metalsci.cholesky(spd, device="cpu"), reps=3)
         faster = "gpu" if t_g < t_c else "cpu"
         chose = "gpu" if routing.prefer_gpu_cholesky(n) else "cpu"
         ratio = (t_g if chose == "gpu" else t_c) / min(t_g, t_c)

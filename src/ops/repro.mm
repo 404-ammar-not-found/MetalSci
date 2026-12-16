@@ -1,17 +1,17 @@
 // Host side of the reproducible reductions (kernels/repro.metal). See
-// include/jaxmetal/ops/repro.h. Each op encodes all its passes into ONE command
+// include/metalsci/ops/repro.h. Each op encodes all its passes into ONE command
 // buffer (one encoder, serial dispatch => pass 2 sees pass 1's writes) and waits.
 #import <Metal/Metal.h>
 
-#include "jaxmetal/ops/repro.h"
+#include "metalsci/ops/repro.h"
 
-#include "jaxmetal/cpu/repro_cpu.h"
-#include "jaxmetal/metal/dtype.h"
-#include "jaxmetal/metal/kernel_library.h"
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/cpu/repro_cpu.h"
+#include "metalsci/metal/dtype.h"
+#include "metalsci/metal/kernel_library.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 
-#include "kernels_repro.h"  // generated: jaxmetal::kernels::repro_msl
+#include "kernels_repro.h"  // generated: metalsci::kernels::repro_msl
 
 #include <algorithm>
 #include <cstring>
@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace jaxmetal {
+namespace metalsci {
 namespace {
 
 constexpr int kNL = repro::kLimbs;      // must equal NL in kernels/repro.metal
@@ -318,4 +318,4 @@ float repro_sum_fastmath_for_test(const float* x, int64_t n, ReproLaunch l) {
   return as_float(run_reduce(p1, fin, *b, nullptr, n, l));
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

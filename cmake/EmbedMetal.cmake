@@ -1,6 +1,6 @@
 # embed_metal(SRC HDR VAR)
 #   Registers a *build-time* rule that regenerates HDR from the MSL file SRC
-#   whenever SRC changes, exposing its contents as jaxmetal::kernels::VAR. Appends
+#   whenever SRC changes, exposing its contents as metalsci::kernels::VAR. Appends
 #   HDR to EMBED_OUTPUTS in the caller's scope.
 set(_EMBED_SCRIPT ${CMAKE_CURRENT_LIST_DIR}/embed_one.cmake)
 

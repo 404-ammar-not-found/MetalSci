@@ -1,13 +1,13 @@
 #import <Metal/Metal.h>
 
-#include "jaxmetal/metal/metal_buffer.h"
-#include "jaxmetal/metal/metal_context.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
 
-namespace jaxmetal {
+namespace metalsci {
 
 struct MetalBuffer::Impl {
   id<MTLBuffer> buffer;
@@ -58,4 +58,4 @@ std::shared_ptr<MetalBuffer> MetalContext::from_host(const void* data,
   return buf;
 }
 
-}  // namespace jaxmetal
+}  // namespace metalsci

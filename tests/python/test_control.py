@@ -22,10 +22,10 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "examples", "control"))
 import jax
 import jax.numpy as jnp
 
-from jaxmetal import bsolve
+from metalsci import bsolve
 
 pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetal_capi built without the FFI handler")
+                                reason="libmetalsci built without the FFI handler")
 
 import lqr     # noqa: E402
 import mppi    # noqa: E402

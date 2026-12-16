@@ -9,8 +9,8 @@ from scipy.linalg import solve as scipy_solve
 from scipy.linalg.blas import strsv
 from scipy.linalg.lapack import dposv
 
-import jaxmetal as jm
-from jaxmetal.oracles import bwd_err, fwd_err, spd_with_cond
+import metalsci as ms
+from metalsci.oracles import bwd_err, fwd_err, spd_with_cond
 
 
 def accuracy(out):
@@ -26,8 +26,8 @@ def accuracy(out):
         a, cond = spd_with_cond(n, 10.**p, 17)
         b = a @ truth
         ref = scipy_solve(a, b, assume_a='pos')
-        plain = jm.solve(a, b, device='gpu', precision='f32')
-        x, info = jm.solve(a, b, device='gpu', return_info=True)
+        plain = ms.solve(a, b, device='gpu', precision='f32')
+        x, info = ms.solve(a, b, device='gpu', return_info=True)
         if info.device != 'gpu' or not info.converged:
             raise RuntimeError(info)
         row = dict(condition=cond, f32=fwd_err(plain, truth), refined=fwd_err(x, truth),
@@ -54,7 +54,7 @@ def accuracy(out):
 def timing(reps):
     print('Best elapsed ms, host operands. factor = native GPU Cholesky only')
     print('trsv* = isolated BLAS pair x (1 + iterations), estimate, not instrumented time')
-    print('     N    scipy.pos      dposv   jm.cpu    jm.gpu    factor   trsv*    auto   iters')
+    print('     N    scipy.pos      dposv   ms.cpu    ms.gpu    factor   trsv*    auto   iters')
     for n in [512, 1024, 2048, 4096, 8192]:
         # Symmetric, strictly diagonally dominant; no QR/SVD in this timing sweep.
         rng = np.random.default_rng(n)
@@ -81,8 +81,8 @@ def timing(reps):
             return x
 
         lapack_ms, _ = best(direct)
-        cpu_ms, (_, cpu) = best(lambda: jm.solve(a, b, device='cpu', return_info=True))
-        gpu_ms, (x, info) = best(lambda: jm.solve(a, b, device='gpu', return_info=True))
+        cpu_ms, (_, cpu) = best(lambda: ms.solve(a, b, device='cpu', return_info=True))
+        gpu_ms, (x, info) = best(lambda: ms.solve(a, b, device='gpu', return_info=True))
         if cpu.device != 'cpu' or info.device != 'gpu' or not info.converged or fwd_err(x, ref) > 1e-11:
             raise RuntimeError((cpu, info))
         # S7 go/no-go: estimate the triangular portion separately. Use a
@@ -95,7 +95,7 @@ def timing(reps):
         pair_ms, _ = best(correction)
         total_trsv = pair_ms * (1 + info.iters)
         del lower
-        auto = 'gpu' if jm.routing.prefer_gpu_refine(n) else 'cpu'
+        auto = 'gpu' if ms.routing.prefer_gpu_refine(n) else 'cpu'
         print(f'{n:6} {scipy_ms:11.3f} {lapack_ms:10.3f} {cpu_ms:8.3f} {gpu_ms:9.3f}'
               f' {info.factor_ms:9.3f} {total_trsv:7.3f} {auto:>7} {info.iters:7}', flush=True)
 
