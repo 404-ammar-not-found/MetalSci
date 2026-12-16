@@ -20,6 +20,7 @@ questions, because a feature that cannot answer them is not finished:
 
 | Feature | Since | Summary |
 |---|---|---|
+| [Native CPU fitting benchmark](features/CPU_FIT_BASELINE.md) | v0.8.0 | Matched C++/Accelerate and Metal performance and fit quality. |
 | [Observed measurements](features/MEASUREMENTS.md) | v0.8.0 | NIST spectroscopy and adsorption, ImageJ fluorescence microscopy. |
 | [Advanced fitting](features/ADVANCED_FITTING.md) | v0.8.0 | Image and spectral fits, automatic seeds, precision, uncertainty and robust options. |
 | [Fit gradients](features/FIT_GRAD.md) | v0.8.0 | JAX and MLX implicit reverse-mode differentiation. |

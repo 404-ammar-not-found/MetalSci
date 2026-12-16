@@ -27,6 +27,11 @@ Fit Gaussian peaks or exponential decays with one GPU dispatch. On an M4 Pro,
 arrays or **17.4 ms** from resident MLX arrays (warmed medians). This solver uses
 float32. It returns parameters, residual sums of squares and a status for every fit.
 
+For host arrays, an [optimized multicore C++ baseline](docs/features/CPU_FIT_BASELINE.md)
+was faster than Metal for these two models. With resident MLX inputs, Metal won
+on exponential traces. See [observed measurements](docs/features/MEASUREMENTS.md)
+for convergence on spectroscopy, adsorption and microscopy data.
+
 After [installation](#installation), run the demo or [fit your own data](docs/features/CURVE_FITTING.md):
 
 ```bash

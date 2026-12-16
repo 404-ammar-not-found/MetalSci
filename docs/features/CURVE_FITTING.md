@@ -85,6 +85,12 @@ exponential stalls in an early 100k-curve sweep. Instead, accumulate the decreas
 as Δmodel × (2 residual − Δmodel), using a short Taylor series for small exponent
 changes. This avoids subtracting nearly equal predictions. Keep Metal safe math on.
 
+## Choosing a baseline
+
+The Python-loop comparison below does **not** establish a hardware advantage.
+[Native C++ with Accelerate](CPU_FIT_BASELINE.md) beat host-backed Metal on both
+models, and resident Metal beat this CPU baseline on exponential fits.
+
 ## Reproduce
 
 ```bash
