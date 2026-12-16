@@ -1,4 +1,4 @@
-# MetalSci — High-precision numerical computing on Apple Silicon GPUs
+# MetalSci 
 
 **Built for scientists, engineers and developers who want to use the GPU they already own.**
 
