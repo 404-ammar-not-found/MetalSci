@@ -163,6 +163,8 @@ def add_heading_ids(content: str):
 
     def fix(m):
         tag, attrs, inner = m.groups()
+        if "no-toc" in attrs:  # e.g. card titles: no anchor, not in the TOC
+            return m.group(0)
         idm = re.search(r'id="([^"]+)"', attrs)
         hid = idm.group(1) if idm else slugify(inner)
         base, i = hid, 2
@@ -181,6 +183,9 @@ def add_heading_ids(content: str):
 def plain(htm: str) -> str:
     htm = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", htm, flags=re.S)
     htm = re.sub(r'<a class="anchor"[^>]*>#</a>', "", htm)
+    htm = re.sub(r'<div class="code-head">.*?</div>', " ", htm, flags=re.S)
+    # Inline tags join text; block tags separate it.
+    htm = re.sub(r"</?(span|code|a|strong|em|sub|sup|kbd|mark)\b[^>]*>", "", htm)
     return re.sub(r"\s+", " ", html.unescape(TAG_RE.sub(" ", htm))).strip()
 
 
@@ -277,7 +282,7 @@ def examples_index(exs: list[dict]) -> tuple[dict, str]:
     for ex in exs:
         tags = "".join(f"<li>{html.escape(t)}</li>" for t in ex["tags"][:3])
         cards.append(f"""<article class="card">
-  <h3><a href="{ex['id']}.html">{html.escape(ex['title'])}</a></h3>
+  <h3 class="no-toc"><a href="{ex['id']}.html">{html.escape(ex['title'])}</a></h3>
   <p>{html.escape(ex['summary'])}</p>
   <p class="card-meta"><code>{html.escape(ex['api'])}</code></p>
   <ul class="tags" aria-label="Topics">{tags}</ul>
