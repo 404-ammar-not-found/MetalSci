@@ -28,7 +28,7 @@ def test_auto_and_refined(model):
 def test_image_batch_axes():
     x, y = np.linspace(-4, 4, 41), np.linspace(-3, 3, 27)
     image = 2*np.exp(-.5*(((x-.61)/.5)**2 + ((y[:, None]+.3)/.9)**2))+.25
-    r = curve_fit('gaussian2d', (x, y), np.stack([image, image*2]), covariance=True)
+    r = curve_fit('gaussian2d', (x, y), np.stack([image, image*2]), covariance=True, backend='scipy')
     assert r.converged.all() and r.params.shape == (2, 6)
     np.testing.assert_allclose(r.params[1], [4, .61, -.3, .5, .9, .5], atol=1e-9)
     assert r.covariance.shape == (2, 6, 6)
@@ -45,7 +45,7 @@ def test_spectra(model):
     else:
         y, truth = 2*voigt_profile(x-.2, .45, .15) + .05, [2, .2, .45, .15, .05]
     r = curve_fit(model, x, y)
-    assert r.converged and r.backend == ('metal' if model == 'lorentzian' else 'scipy')
+    assert r.converged and r.backend == 'metal'
     ref = curve_fit(model, x, y, backend='scipy')
     np.testing.assert_allclose(ref.params, truth, atol=1e-9)
     np.testing.assert_allclose(r.params, ref.params, atol=5e-6)

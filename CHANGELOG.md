@@ -17,7 +17,7 @@ measured worse, it is recorded rather than dropped — see
 - Split ctypes and native bindings by feature while retaining a shared Metal runtime.
 
 - Add automatic fitting seeds, Metal Lorentzian/2D Gaussian fits, hybrid polishing,
-  SciPy-backed Voigt and custom models, robust losses, weights, bounds and covariance.
+  native Metal Voigt, weights, bounds and covariance, plus SciPy custom models and robust losses.
 - Add JAX and MLX implicit fit gradients and a tested macOS arm64 wheel builder.
 - Add GPU-resident Gaussian and exponential fitting for NumPy and optional MLX arrays,
   per-curve diagnostics, and an NPZ command-line example.

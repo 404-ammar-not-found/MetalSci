@@ -6,5 +6,7 @@ namespace metalsci {
 // for shapes (peaks=true selects Lorentzian/2D Gaussian) and per-row status. Invalid dimensions throw invalid_argument.
 void curve_fit_f32(const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,
-                        int64_t batch, int64_t samples, int n, int limit, bool peaks = false);
+                        int64_t batch, int64_t samples, int n, int limit, bool peaks = false,
+                        const float* weights = nullptr, const float* bounds = nullptr,
+                        float* cov = nullptr, bool absolute = false);
 }  // namespace metalsci

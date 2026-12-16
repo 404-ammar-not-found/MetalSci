@@ -76,8 +76,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     A single shared grid x and y[..., samples], or (x_axis, y_axis) and
     y[..., height, width] for gaussian2d. Omit initial for built-in estimates.
     Custom model(x, *params) needs initial. Weights are inverse variances.
-    Auto selects Metal for unweighted Gaussian, Gaussian2D, Lorentzian and decay fits, SciPy for advanced
-    options, or hybrid for precision='refined'. Explicit backends never fall back.
+    Auto selects Metal for built-in linear-loss fits, SciPy for custom models
+    or robust losses, and hybrid for precision='refined'. Explicit backends never fall back.
     """
     if backend not in ('auto', 'metal', 'scipy', 'hybrid'):
         raise ValueError('unknown backend')
@@ -103,8 +103,6 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
         raise ValueError('not enough samples')
     if not np.isfinite(x).all():
         raise ValueError('x must be finite')
-    if backend == 'metal' and model == 'voigt':
-        raise ValueError('Voigt requires backend="scipy"')
     if automatic:
         # Limit temporary sample-sized arrays for large stacks of images/traces.
         rows = y.reshape(-1, y.shape[-1])
@@ -116,8 +114,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     if initial.shape[-1] != n:
         raise ValueError(f'expected {n} parameters')
     initial = np.broadcast_to(initial, y.shape[:-1]+(n,))
-    advanced = (custom or model == 'voigt' or covariance
-                or loss != 'linear' or weights is not None or bounds is not None)
+    advanced = custom or loss != 'linear'
+    options = model == 'voigt' or covariance or weights is not None or bounds is not None
     if absolute_sigma and not covariance:
         raise ValueError('absolute_sigma requires covariance=True')
     if covariance and loss != 'linear':
@@ -131,12 +129,13 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
         raise ValueError('backend and precision disagree')
     if advanced and backend != 'scipy':
         raise ValueError('this model or option requires backend="scipy"')
-    if backend == 'scipy':
-        from ._advanced import scipy_fit
-        if weights is None:
-            weights = 1.
-        w = np.broadcast_to(real(weights).astype(float), raw_y.shape).reshape(y.shape)
-        if not np.isfinite(w).all() or np.any(w < 0):
+    if backend == 'hybrid' and (options or model not in ('gaussian', 'exponential')):
+        raise ValueError('hybrid supports plain gaussian and exponential only')
+    if backend == 'scipy' or options:
+        w = None
+        if weights is not None or backend == 'scipy':
+            w = np.broadcast_to(real(1. if weights is None else weights).astype(float), raw_y.shape).reshape(y.shape)
+        if w is not None and (not np.isfinite(w).all() or np.any(w < 0)):
             raise ValueError('weights must be finite and nonnegative')
         lower, upper = bounds if bounds is not None else (-np.inf, np.inf)
         lo, hi = [np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)]
@@ -144,10 +143,19 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
             lo[list(positive)] = np.maximum(lo[list(positive)], np.finfo(float).tiny)
         if not np.all(lo < hi):
             raise ValueError('each lower bound must be less than its upper bound')
+        if backend == 'metal':
+            box = np.array([lo, hi], dtype=np.float32)
+            box[0, list(positive)] = np.maximum(box[0, list(positive)], 1e-37)
+            if np.any(np.isfinite([lo, hi]) & ~np.isfinite(box)):
+                raise ValueError('bounds overflow float32')
+            if not np.all(box[0] < box[1]):
+                raise ValueError('bounds collapse at float32 precision')
+            if automatic:
+                initial = np.clip(initial, *box)
+            return _metal(model, x, y, initial, max_iter, w, box, covariance, absolute_sigma)
+        from ._advanced import scipy_fit
         return scipy_fit(model, x, y, initial, max_iter, w, loss, f_scale, (lo, hi),
                          covariance, absolute_sigma, automatic)
-    if backend == 'hybrid' and model not in ('gaussian', 'exponential'):
-        raise ValueError('hybrid supports gaussian and exponential only')
     result = _metal(model, x, y, initial, max_iter)
     if backend == 'hybrid':
         from ._advanced import polish
@@ -155,19 +163,33 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     return result
 
 
-def _metal(model, x, y, initial, max_iter):
+def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=False, absolute=False):
     shape, n, limit = y.shape[:-1], initial.shape[-1], max_iter
     batch, samples = math.prod(shape), y.shape[-1]
-    if batch*max(samples, 32) > 2**31-1:
+    if batch*max(samples, 36 if covariance else 32) > 2**31-1:
         raise ValueError('oversized batch')
     x, y, initial = (np.ascontiguousarray(a, dtype=np.float32) for a in (x, y, initial))
     params = np.empty_like(initial)
     rss = np.empty(shape, np.float32)
     status = np.empty(shape, np.int32)
     iterations = np.empty_like(status)
-    fn = _native(model in ('lorentzian', 'gaussian2d'))
-    rc = fn(_ptr(x), _ptr(y), _ptr(initial), _ptr(params), _ptr(rss),
+    args = (_ptr(x), _ptr(y), _ptr(initial), _ptr(params), _ptr(rss),
             _ptr_i32(status), _ptr_i32(iterations), batch, samples, n, limit)
+    cov = None
+    if box is None:
+        rc = _native(model in ('lorentzian', 'gaussian2d'))(*args)
+    else:
+        fn = lib.metal_fit_options_f32
+        fn.argtypes = _native(False).argtypes + [c_int] + [POINTER(c_float)]*3 + [c_int]
+        fn.restype = c_int
+        if weights is not None:
+            weights = np.ascontiguousarray(weights, np.float32)
+            if not np.isfinite(weights).all():
+                raise ValueError('weights overflow float32')
+        if covariance:
+            cov = np.empty(shape+(n,n), np.float32)
+        rc = fn(*args, model == 'lorentzian', None if weights is None else _ptr(weights),
+                _ptr(box), None if cov is None else _ptr(cov), absolute)
     if rc:
         raise RuntimeError(f'Metal curve fitting failed (rc={rc})')
-    return FitResult(params, rss, status, iterations)
+    return FitResult(params, rss, status, iterations, covariance=cov)

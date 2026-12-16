@@ -40,7 +40,7 @@ embed_metal(${CMAKE_SOURCE_DIR}/kernels/df64.metal
 embed_metal(${CMAKE_SOURCE_DIR}/kernels/nn.metal
             ${GEN_DIR}/kernels_nn.h
             nn_msl)
-foreach(op repro refine refine_batch curve_fit fit_peaks)
+foreach(op repro refine refine_batch curve_fit fit_peaks voigt)
   embed_metal(${CMAKE_SOURCE_DIR}/kernels/${op}.metal ${GEN_DIR}/kernels_${op}.h ${op}_msl)
 endforeach()
 add_custom_target(embed_kernels DEPENDS ${EMBED_OUTPUTS})

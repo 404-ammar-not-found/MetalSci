@@ -12,11 +12,11 @@ an independent fit. Check `result.converged` before using fitted parameters. The
 | `exponential` | amplitude at x=0, tau, offset | Metal |
 | `lorentzian` | peak height, center, half-width at half maximum, offset | Metal |
 | `gaussian2d` | peak height, cx, cy, sigma_x, sigma_y, offset | Metal |
-| `voigt` | **area**, center, Gaussian sigma, Lorentzian half-width, offset | SciPy |
+| `voigt` | **area**, center, Gaussian sigma, Lorentzian half-width, offset | Metal |
 | `model(x, *params)` | explicit `initial` required; return a 1D sample vector | SciPy |
 
-The Voigt profile uses `scipy.special.voigt_profile`, not a pseudo-Voigt
-approximation. Widths and lifetimes are positive. For peaks or dips the NumPy
+The [Metal Voigt function](VOIGT.md) evaluates a Faddeeva approximation,
+not a pseudo-Voigt mixture. The CPU reference uses `scipy.special.voigt_profile`. Widths and lifetimes are positive. For peaks or dips the NumPy
 initializer uses an edge baseline, the largest absolute deviation and the
 half-height extent. For decays it estimates the time to fall to 1/e above the
 last sample. These are guesses: clipped peaks, weak signals, overlapping peaks or
@@ -41,9 +41,15 @@ A converged local fit is not proof of a physically meaningful model.
 
 ## Weights, uncertainty, bounds and robust losses
 
-Install the `fit` extra for SciPy. These options select **CPU float64** fits,
-looping over rows. `backend='metal'` rejects incompatible options rather than
-running on CPU. `result.backend` is `metal`, `scipy` or `hybrid` on the NumPy API.
+All five built-in models support inverse-variance weights, box bounds and
+covariance directly on Metal with linear loss. Automatic initial guesses and
+input validation run on the host. A bound-active variable with an outward
+gradient is held fixed while solving in the free subspace. Proposals are
+projected into the box. At convergence, lanes solve for columns of the inverse
+scaled normal matrix. This float32 estimate is sensitive to ill conditioning;
+compare with `backend='scipy'` for difficult data. Use the `fit` extra for
+custom functions, robust losses or explicit float64 SciPy fits. An explicit
+`backend='metal'` rejects incompatible options rather than silently falling back.
 
 ```python
 x = np.linspace(0, 5, 51)
@@ -67,8 +73,8 @@ robust = curve_fit(line, x, measurements, [1, 1], bounds=([0, -np.inf], [2, np.i
 - Bounds are scalar or per parameter, shared across fits. Automatic guesses
   are clipped; infeasible explicit guesses give status 2. Loss choices are
   `linear`, `soft_l1`, `huber`, `cauchy`, `arctan`.
-- Covariance is a local linear approximation from the SVD of the weighted
-  Jacobian. By default it is scaled by weighted RSS / (positive-weight sample
+- Covariance is a local linear approximation (CPU uses the SVD of the weighted
+  Jacobian; Metal uses normalized Cholesky). By default it is scaled by weighted RSS / (positive-weight sample
   count − parameter count). Set `absolute_sigma=True` for known variances.
   `stderr` is the square root of its diagonal. Failed fits, active constraints
   and undefined relative scaling yield NaNs. Robust losses reject covariance.
@@ -98,6 +104,16 @@ SciPy comparison covers the **first 100** fits, not the full batch.
 | Lorentzian | 65 | 4.53 ms | 10,000 | 2.17e-5 |
 | Gaussian image | 21 × 21 | 36.52 ms | 10,000 | 5.95e-6 |
 
+For 10,000 synthetic Voigt spectra (97 samples, seed 15, noise σ=0.001),
+the weighted Metal fit with automatic initialization and covariance took 19.85 ms
+including host transfers. All fits converged. On the first 100 versus SciPy,
+maximum absolute parameter difference was 6.45e-6 and maximum relative standard
+error difference was 2.02e-5. This is a single peak shape with independent noise,
+not a guarantee across arbitrary width ratios. Subtracting rounded Voigt heights
+stalled 12 of 40 noisy fits in an early check. Near the minimum, the solver now
+uses the analytic tangent for tiny trial changes, then checks the actual undamped
+step at the new parameters. A predicted decrease alone never means convergence.
+
 Subtracting rounded predicted heights stalled 8 of 10,000 Lorentzians. Computing
 the difference of the two rational profiles directly removed those stalls without
 relaxing convergence. Tests also compare covariance to analytic weighted linear
@@ -105,6 +121,7 @@ regression and require refined noiseless parameter error below 2e-12 on fixed ca
 
 ```bash
 .venv/bin/python benchmarks/bench_fit_peaks.py
+.venv/bin/python benchmarks/bench_voigt.py
 .venv/bin/python examples/fit_curves.py --batch 1000 --auto --precision refined
-.venv/bin/python -m pytest tests/python/test_advanced_fit.py -ra
+.venv/bin/python -m pytest tests/python/test_advanced_fit.py tests/python/test_metal_fit_options.py -ra
 ```

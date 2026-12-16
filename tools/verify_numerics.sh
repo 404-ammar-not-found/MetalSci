@@ -22,6 +22,8 @@ for run in 1 2 3; do
 done
 METALSCI_PERF=1 "$python" -m pytest tests/python -m perf -ra
 "$python" benchmarks/bench_curve_fit.py
+"$python" benchmarks/bench_fit_cpu.py
+"$python" benchmarks/bench_fit_peaks.py
 "$python" benchmarks/bench_repro.py
 "$python" benchmarks/bench_refine.py --plot
 "$python" benchmarks/bench_bsolve.py

@@ -86,9 +86,9 @@ def estimate(model, x, y):
     if model == 'gaussian2d':
         params = (a, c, axes[1][peak], w/1.17741, widths[1]/1.17741, b)
     elif model == 'voigt':
-        from scipy.special import voigt_profile
+        # At this fixed gamma/sigma the peak density scales as 1/w.
         sigma, gamma = .6*w, .45*w
-        params = (a/voigt_profile(0, sigma, gamma), c, sigma, gamma, b)
+        params = (a*w*2.5, c, sigma, gamma, b)
     else:
         params = (a, c, w if model == 'lorentzian' else w/1.17741, b)
     return np.stack(params, axis=-1)

@@ -40,8 +40,8 @@ After [installation](#installation), run the demo or [fit your own data](docs/fe
 
 Omit `initial` to estimate starting parameters. Metal also fits **Lorentzian spectra**
 and **axis-aligned 2D Gaussian images**. The [advanced API](docs/features/ADVANCED_FITTING.md)
-adds Voigt and custom models, weighted and bounded fits, robust losses and uncertainty
-estimates via SciPy. For Gaussian peaks and decays, use `precision="refined"` for
+adds native Metal Voigt profiles, weights, bounds and covariance for built-in models.
+Custom functions and robust losses use SciPy. For Gaussian peaks and decays, use `precision="refined"` for
 hybrid float64/Metal corrections or [differentiate a fit](docs/features/FIT_GRAD.md)
 with JAX or MLX. Check `result.backend` and `result.converged`.
 
@@ -143,7 +143,7 @@ elsewhere, point at it with `METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib`.
 
 | Extra | Pulls in | For |
 |---|---|---|
-| `fit` | SciPy | Voigt, user functions, weights, robust losses, bounds and covariance |
+| `fit` | SciPy | User functions, robust losses and float64 reference fits |
 | `mlx` | `mlx` | GPU-resident fitting on MLX arrays |
 | `jax` | `jax[cpu]` | `metalsci.bsolve`, `metalsci.ffi`, `matmul` and reference checks |
 | `bench` | `+ scipy, matplotlib` | `benchmarks/` (LAPACK `spotrf` called directly) |

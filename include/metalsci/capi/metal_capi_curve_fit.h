@@ -14,6 +14,12 @@ int metal_curve_fit_f32(const float* x, const float* y, const float* initial,
 int metal_fit_peaks_f32(const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,
                         int64_t batch, int64_t samples, int n, int limit);
+// n=3 decay, 4 Gaussian (lorentz=1 selects Lorentzian), 5 Voigt, 6 image.
+// bounds[2,n] required. Optional weights[batch,samples], cov[batch,n,n].
+int metal_fit_options_f32(const float* x, const float* y, const float* initial,
+                          float* params, float* rss, int32_t* status, int32_t* iterations,
+                          int64_t batch, int64_t samples, int n, int limit, int lorentz,
+                          const float* weights, const float* bounds, float* cov, int absolute);
 // Borrowed process-lifetime MSL for the optional MLX adapter.
 const char* metal_curve_fit_source(void);
 #ifdef __cplusplus

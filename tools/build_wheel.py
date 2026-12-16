@@ -240,6 +240,17 @@ assert conv >= 0.99 and err < 2e-2, (conv, err)
 bad = metalsci.optimize.curve_fit("exponential", x, y, np.array([1, 1, 0], np.float32))
 assert np.median(bad.rss) > 100*np.median(fit.rss)
 
+# Exercise the bundled Voigt kernel without importing SciPy. Integrate the
+# Lorentzian over the Gaussian by Gauss-Hermite quadrature as an independent oracle.
+z, w = np.polynomial.hermite.hermgauss(96)
+d = x[:, None] - .3 - np.sqrt(2)*.4*z
+profile = (w * .8/(np.pi*(d*d+.8**2))).sum(axis=1)/np.sqrt(np.pi)
+r = metalsci.optimize.curve_fit('voigt', x, profile, weights=np.ones_like(x),
+                               covariance=True, absolute_sigma=True, backend='metal')
+assert r.converged and np.isfinite(r.stderr).all()
+np.testing.assert_allclose(r.params, [1, .3, .4, .8, 0], atol=1e-4)
+assert 'scipy' not in sys.modules
+
 # Compensated reduction vs exact sum.
 v = rng.standard_normal(1 << 20).astype(np.float32)
 got = float(metalsci.reduce_sum(v))
