@@ -1,4 +1,4 @@
-"""Scaffold for the PJRT-plugin registration (Stage 3 — the native `mps` device).
+"""Archived PJRT registration experiment. A native device is not being pursued.
 
 This is the wiring JAX uses to discover a C-API PJRT plugin. It is NOT functional
 yet: it needs `libpjrt_metal.dylib` exporting `GetPjrtApi()` (a full PJRT C API

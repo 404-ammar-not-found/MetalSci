@@ -3,7 +3,7 @@
 
 namespace jaxmetal {
 
-// Scalar element types. f32 is the only compute type for now (see CLAUDE.md);
+// Scalar element types. f32 is the only compute type for now;
 // i32/bool exist for future convert/compare/select support.
 enum class DType { F32, I32, Bool };
 

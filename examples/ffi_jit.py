@@ -1,10 +1,8 @@
 """Demo: our Metal matmul running natively inside jax.jit via XLA FFI.
 
-    python python/ffi_demo.py
+    python examples/ffi_jit.py
 
-Shows jaxmetal.ffi.matmul composing with native JAX ops under jax.jit, and
-grad flowing through the surrounding program. Requires libmetal_capi built with
-the FFI handler (see python/jaxmetal/ffi.py).
+Requires the XLA FFI handler (see python/jaxmetal/ffi.py).
 """
 
 import os
@@ -37,8 +35,8 @@ def main() -> int:
     print(f"jitted f(a,b) vs jnp: max|Δ| = {err:.2e}")
 
     # The custom call appears in the compiled program.
-    jaxpr = str(jax.make_jaxpr(f)(a, b))
-    print("custom call present in jaxpr:", ("ffi" in jaxpr.lower()) or ("metal" in jaxpr.lower()))
+    print("jaxpr (look for the FFI custom call):")
+    print(jax.make_jaxpr(f)(a, b))
 
     print("OK: Metal matmul runs natively inside jax.jit." if err < 1e-3 else "FAIL")
     return 0 if err < 1e-3 else 1

@@ -1,45 +1,21 @@
 # Architecture
 
-`jaxmetal` is a from-scratch backend that runs JAX-style workloads on the Apple
-GPU through hand-written **Metal Shading Language (MSL)** kernels. It has two
-independent execution surfaces — a **matmul** family and a **resident MLP
-trainer** — layered on one small Metal runtime, plus a thin Python front-end.
+The Python package exposes numerical operations rather than a JAX device. All GPU
+paths use the same Metal runtime. The interface determines where data lives and
+which operations can be traced:
 
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  Python (python/jaxmetal)                                                  │
-│    __init__.py   matmul(device=), device_name, Mlp, DeviceBuffer           │
-│    _capi.py      ctypes binding to libmetal_capi.dylib                      │
-│    ffi.py        jax.jit-native matmul via XLA FFI custom call              │
-│    data.py       MNIST download / parse       reference.py  NumPy golden    │
-│    plugin/       PJRT device scaffold (roadmap)                             │
-└───────────────┬──────────────────────────────────────────────────────────┘
-                │ ctypes (flat C ABI)
-┌───────────────▼──────────────────────────────────────────────────────────┐
-│  C ABI   include/jaxmetal/capi/metal_capi.h   (src/capi/metal_capi.mm)     │
-│    metal_matmul_* / metal_*_resident   ·   metal_mlp_*   ·   metal_buffer_* │
-└───────────────┬──────────────────────────────────────────────────────────┘
-                │ C++ (namespace jaxmetal)
-┌───────────────▼──────────────────────────────────────────────────────────┐
-│  Ops           src/ops/                                                    │
-│    mlp.mm        resident 784→H→10 MLP: whole train step in ONE cmd buffer │
-│    matmul.mm     register-tiled MSL GEMM      mps_matmul.mm   MPS GEMM      │
-│    nn.mm         bias_add · relu(+grad) · reduce · transpose · softmax-XE   │
-│    reduce.mm     compensated (Neumaier) f32 sum — no f64 on Apple GPUs      │
-│    elementwise.mm                             cpu/cpu_matmul.cpp (BLAS ref) │
-├────────────────────────────────────────────────────────────────────────── ┤
-│  Runtime       src/metal/ + src/runtime/                                    │
-│    MetalContext (device+queue, buffer factory)                             │
-│    MetalBuffer  (Shared storage → unified-memory, contents() is host ptr)  │
-│    KernelLibrary (runtime MSL compile + pipeline-state cache)              │
-│    Dispatcher   (1-D + threadgroup-grid encode/dispatch)                   │
-└───────────────┬──────────────────────────────────────────────────────────┘
-                │ Metal / MPS
-┌───────────────▼──────────────────────────────────────────────────────────┐
-│  kernels/*.metal   elementwise · matmul · nn · reduce  (embedded as strings │
-│                    build time, compiled at runtime with MTLMathModeSafe)   │
-└────────────────────────────────────────────────────────────────────────── ┘
-```
+| Python | Native boundary | Execution |
+|---|---|---|
+| `repro` | `capi_repro.mm` | Reproducible reductions; independent CPU implementation in `src/cpu/repro_cpu.cpp`. |
+| `solve` | `capi_refine.mm` | GPU Cholesky, Accelerate triangular corrections on shared storage, GPU residuals; CPU LAPACK alternative. |
+| `refine.batched_solve` | `capi_refine_batch.mm` | Independent tiny LU factorizations and refinements within Metal. |
+| `bsolve` | `batched_solve_ffi.cpp` | CPU XLA FFI target dispatches batched solves to Metal; JAX supplies the surrounding program. |
+| `ffi.matmul` | `metal_ffi.cpp` | Jittable Metal/MPS matmul. |
+| `_capi` | `metal_capi.mm` | Eager operations, explicit resident buffers, and the MLP trainer. |
+
+The C ABI is declared in `include/jaxmetal/capi/`. Objective-C++ wrappers in
+`src/ops/` encode operations from `kernels/*.metal`. Python never holds Objective-C
+objects directly. FFI targets are compiled only when `JAX_FFI_INCLUDE_DIR` is set.
 
 ## Runtime primitives (`src/metal`, `src/runtime`)
 
@@ -65,49 +41,35 @@ tensor — parameters, gradients, activations, and the current minibatch — res
 on the GPU across the whole training loop. Parameters are uploaded once via
 `set_params` so init matches the golden reference exactly.
 
-The load-bearing design decision is **one command buffer per training step**:
-
-- The naive approach — a separate command buffer per op, plus MPS's own internal
-  `waitUntilCompleted` — incurs ~15 commits and 5 host stalls per step and *loses*
-  to the CPU.
-- Instead, `train_step` encodes the full forward + backward + SGD sequence
-  (MPS `encodeToCommandBuffer:` for the GEMMs, compute encoders for the NN kernels)
-  into a **single command buffer**, commits once, and `waitUntilCompleted` once.
-  Metal's automatic intra-command-buffer hazard tracking orders the ~19 encoders
-  correctly (verified: 30× fixed-input runs are bit-identical). Only the scalar
-  loss is read back.
-
-Backward uses the "normalize to `[M,K]×[K,N]`" strategy: three explicit transpose
-kernels materialize `h1ᵀ`, `W2ᵀ`, `xᵀ` so every gradient is a plain GEMM. The
+The trainer submits one command buffer for a **chunk** of steps. Individual
+`train_step` calls use a chunk of one. MPS transpose flags avoid materializing
+`h1ᵀ`, `W2ᵀ`, and `xᵀ` for backward GEMMs. The
 `1/B` averaging is baked once into `dlogits` by the fused softmax-XE kernel.
 
 `@autoreleasepool` wraps each step's command-buffer body so the transient MPS /
 encoder objects don't accumulate when driven from a Python loop (no run loop to
 drain the pool otherwise).
 
-## Two JAX integration paths
-
-- **XLA FFI custom call** (`jaxmetal.ffi`) — `matmul` lowers to an FFI custom call
-  that dispatches to Metal/MPS, so it traces and composes inside `jax.jit`. Runs on
-  the CPU backend and copies to the GPU per call: native *integration*, not a native
-  *device*.
-- **PJRT plugin** (`jaxmetal.plugin`, roadmap) — a real `metal` device so
-  `jax.device_put(x, metal)` keeps arrays GPU-resident and `jax.jit(f,
-  backend='metal')` runs there. This is where residency (and the GPU win) would be
-  free for arbitrary JAX programs. See [PJRT_PLUGIN.md](PJRT_PLUGIN.md).
-
 ## Numerical verification strategy
+
+- Compare f32 bit patterns across devices, launch shapes and permutations. Use
+  rational sums and products to check accuracy independently of repeatability.
+- Check triangular corrections and residuals independently. Force GPU refinement for
+  the LAPACK accuracy sweep; auto routing is a separate timing test.
+- Check the batched solve reverse rule against JAX and finite differences. The
+  [control examples](../examples/control/) use synthetic data, not physical hardware.
+- For the MLP, the comparisons are:
 
 1. **Kernel unit tests** (`tests/cpp/nn_test.cpp`, `mlp_test.cpp`) — each kernel and
    the full MLP step vs a double-precision CPU reference.
 2. **Golden reference** (`python/jaxmetal/reference.py`) — a pure-NumPy MLP that
    matches `jax.grad` to ~1e-8; the GPU matches it to ~1e-7.
 3. **Correctness gate** (`tests/python/test_mlp_gate.py`) — GPU vs golden across
-   seeds × batch × hidden, run before every training run and in CI.
+   seeds × batch × hidden, run before every training run locally.
 
 ## Build
 
 CMake (Ninja, ObjC++). `kernels/*.metal` are embedded as C++ string headers at
-configure time by `cmake/EmbedMetal.cmake`, then compiled from source **at runtime**
+build time by `cmake/EmbedMetal.cmake`, then compiled from source **at runtime**
 (Command Line Tools have no `metal` compiler). Targets: `metal_rt` (static runtime),
 `libmetal_capi.dylib` (C ABI + optional FFI handler), `kernel_tests`, `arith_demo`.

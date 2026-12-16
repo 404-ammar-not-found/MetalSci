@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import os
 import sys
-import time
 
 import numpy as np
 
@@ -40,15 +39,10 @@ def spd(n: int, seed: int = 0) -> np.ndarray:
     return np.ascontiguousarray(b @ b.T + n * np.eye(n, dtype=np.float32), dtype=np.float32)
 
 
-def best(fn, reps: int = 3) -> float:
-    """Min over reps: the least-perturbed run, not an average of scheduling noise."""
-    fn()
-    t = float("inf")
-    for _ in range(reps):
-        t0 = time.perf_counter()
-        fn()
-        t = min(t, time.perf_counter() - t0)
-    return t
+if __package__:
+    from ._timing import best
+else:
+    from _timing import best
 
 
 def main() -> None:
@@ -71,20 +65,20 @@ def main() -> None:
             info = _capi.cholesky_resident(buf, n)
             if info:
                 raise RuntimeError(f"not positive definite at column {info}")
-        t_gpu = best(gpu)
+        t_gpu = best(gpu, reps=3)
 
         # Correctness alongside speed: a fast wrong answer is not a result.
         L = buf.download((n, n))
         res = float(np.abs(L @ L.T - a).max() / np.abs(a).max())
 
-        t_np = best(lambda: np.linalg.cholesky(a))
+        t_np = best(lambda: np.linalg.cholesky(a), reps=3)
 
         # The true CPU floor: Fortran order + overwrite, so LAPACK neither copies
         # nor reorders. A symmetric matrix in C-order lower IS Fortran-order upper.
         af = np.asfortranarray(a)
         def lap():
             spotrf(af, lower=1, overwrite_a=0)
-        t_lap = best(lap)
+        t_lap = best(lap, reps=3)
 
         print(f"{n:>6} {t_gpu*1e3:>8.2f}ms {flops/t_gpu/1e9:>7.0f} "
               f"{t_lap*1e3:>8.2f}ms {flops/t_lap/1e9:>7.0f} {t_lap/t_gpu:>9.2f}x "

@@ -1,28 +1,55 @@
-# jaxmetal
+# jaxmetal — High-precision numerical computing on Apple Silicon GPUs
 
-A from-scratch GPU backend for Apple Silicon, written in C++17 and Metal Shading Language. It
-executes general matrix multiplication and a complete neural-network training step (forward,
-backpropagation, and SGD update) on the Apple GPU, with a Python front end that integrates
-with `jax.jit` through an XLA FFI custom call.
+Metal has no native `float64`. **jaxmetal** uses custom Metal kernels and iterative
+refinement to solve small linear systems with near-float64 accuracy. It also provides
+bitwise-reproducible reductions and differentiable GPU solvers for JAX.
 
 ![platform](https://img.shields.io/badge/platform-macOS%20·%20Apple%20Silicon-black)
 ![stack](https://img.shields.io/badge/C%2B%2B17%20·%20Metal%20·%20MPS%20·%20Python-blue)
-![tests](https://img.shields.io/badge/tests-73%20C%2B%2B%20%2B%20Python%20gate-brightgreen)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
-Kernels are hand-written; the project does not use MPSGraph or any existing ML framework for
-codegen, scheduling, or autodiff. Every numerical result is validated against a NumPy reference
-implementation that is itself checked against `jax.grad`.
+On an **Apple M4 Pro**, jaxmetal solved **100,000 independent 6×6 systems in 2.26 ms**
+versus 70.1 ms for NumPy float64 (**31× faster**). In a separate accuracy test across
+100,002 systems of size 2×2 through 8×8, median relative forward error was **4.8e-17**.
+[See the benchmark, accuracy tests, and limits](docs/features/REFINED_BATCH.md).
 
-## Summary of results
+The speedup applies to large batches of small systems. For a single dense positive-definite
+system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU.
 
-A `784 → 1024 → 10` MLP trains on MNIST entirely on an M4 Pro GPU to **98.15% test accuracy**.
-Its GPU-resident training step is **1.6–3.2× faster than the equivalent `jax.jit` step on the
-CPU** (Accelerate/AMX). The speedup comes from two design decisions: all tensors remain
-GPU-resident across steps, and many consecutive SGD steps are encoded into a single Metal
-command buffer, so the driver round trip is paid once per chunk rather than once per step.
+[Install](#installation) · [Quickstart](#quickstart) · [Benchmarks](#benchmarks) · [Documentation](docs/README.md)
+
+## Which API should I use?
+
+| Task | Entry point | What to check |
+|---|---|---|
+| The same f32 bits after reordering a sum or dot | [`repro.sum`, `repro.dot`, `repro.gemv`](docs/features/REPRODUCIBLE_REDUCTIONS.md) | Compare CPU and GPU bit patterns, not tolerances. |
+| Solve one dense SPD system | [`solve`](docs/features/REFINED_SOLVE.md) | Check convergence and backward error; request `device="gpu"` to measure refinement. |
+| Refine many tiny systems | [`refine.batched_solve`](docs/features/REFINED_BATCH.md) | Check the pivot diagnostics before using solutions. |
+| Differentiate through many small systems | [`bsolve.solve`](docs/features/DIFFERENTIABLE_BATCHED_SOLVE.md) | Use JAX reverse mode and the FFI-enabled build. |
+| Fast, accurate sums without a bitwise guarantee | [`reduce_sum`](docs/features/COMPENSATED_REDUCTIONS.md) | Compare error and throughput with the uncompensated tree. |
+
+## What the tests establish
+
+On an M4 Pro, 134 native tests and 242 Python correctness tests passed on three
+consecutive runs. Six timing tests passed separately. Reproduce with `bash tools/verify_numerics.sh`.
+The optional MuJoCo cross-check requires a separate install.
+
+- At 2²⁴ resident inputs, `benchmarks/bench_repro.py` measured **0.834 ms** for the
+  reproducible sum versus **0.478 ms** for the tree. Nine launch shapes returned one bit pattern.
+  Exact integer bins preserve cancellation that a short floating-point accumulator can lose.
+- The [dense solver tests](tests/python/test_refine.py) compare against known solutions
+  and LAPACK using forced Metal execution. The [accuracy plot](docs/images/refine_accuracy.png)
+  separates plain f32, refinement, and CPU f64.
+- The [control tests](tests/python/test_control.py) check gains against SciPy, recover
+  simulated masses through gradients, and stabilize a cart-pole. The [Kalman tests](tests/python/test_kalman.py)
+  check confidence intervals and show that deliberately mistuned noise fails them.
 
 ## Capabilities
+
+- **Mixed-precision solves.** Dense SPD refinement on Metal uses a resident f32
+  factor and an optional reproducible residual. Ordinary auto routing favors CPU
+  LAPACK on this M4 Pro. Tiny general systems (n=2…8) instead run factorization and
+  refinement together on the GPU; request `return_info=True` to inspect individual failures.
 
 - **End-to-end GPU training.** Resident forward pass, backward pass, and SGD update, with many
   steps submitted per command buffer. Final accuracy matches the CPU reference implementation
@@ -35,7 +62,7 @@ command buffer, so the driver round trip is paid once per chunk rather than once
   as a gate before every training run.
 - **Hand-written MSL kernel set.** Register-tiled GEMM, axis reductions, transpose, fused
   numerically stable softmax cross-entropy, ReLU and its gradient, and the SGD update. Each is
-  unit-tested against a double-precision CPU implementation across 73 C++ tests.
+  unit-tested against a double-precision CPU implementation in CTest.
 - **Scientific-computing kernels.** Blocked Cholesky (parity with direct LAPACK at
   N=4096, 13x faster than Apple's own MPS decomposition), batched solves for thousands
   of tiny systems (2-3x a scalar C loop, 15-24x numpy batched), and double-single
@@ -45,8 +72,7 @@ command buffer, so the driver round trip is paid once per chunk rather than once
   it in f32 — **127× more accurate than a tree sum on adversarial input, at no measurable cost**
   (both are bandwidth-bound). See [Numerics](#numerics).
 - **JAX integration.** `jaxmetal.ffi.matmul` lowers to an XLA FFI custom call and composes with
-  native JAX operations inside `jax.jit`. A PJRT plugin exposing a real `metal` device is
-  specified but not yet implemented; see [Roadmap](#roadmap).
+  native JAX operations inside `jax.jit`. The surrounding JAX program runs on CPU.
 
 ## Requirements
 
@@ -77,8 +103,8 @@ elsewhere, point at it with `JAXMETAL_DYLIB=/abs/path/to/libmetal_capi.dylib`.
 
 | Extra | Pulls in | For |
 |---|---|---|
-| `jax` | `jax[cpu]` | `jaxmetal.ffi`, the MLP CPU arm, the golden reference |
-| `bench` | `+ scipy` | `benchmarks/` (LAPACK `spotrf` called directly) |
+| `jax` | `jax[cpu]` | `jaxmetal.bsolve`, `jaxmetal.ffi`, `matmul` and reference checks |
+| `bench` | `+ scipy, matplotlib` | `benchmarks/` (LAPACK `spotrf` called directly) |
 | `dev` | `+ pytest` | the test suite |
 
 ## Quickstart
@@ -87,18 +113,24 @@ elsewhere, point at it with `JAXMETAL_DYLIB=/abs/path/to/libmetal_capi.dylib`.
 import numpy as np
 import jaxmetal
 
-# Every op with a measured GPU/CPU crossover takes device="auto" | "gpu" | "cpu".
-L = jaxmetal.cholesky(spd_matrix)                    # blocked, one command buffer
-x = jaxmetal.batched_solve(A, rhs, spd=True)         # thousands of tiny systems
-s = jaxmetal.reduce_sum(big_array)                   # compensated: ~1 ulp, no extra cost
-y = jaxmetal.df64_binop(a, b, "mul")                 # ~48-bit, on a GPU with no float64
+values = np.array([1e8, 1, -1e8], dtype=np.float32)
+print(jaxmetal.repro.sum(values))  # 1.0, even after permutation
 
-m = jaxmetal.Mlp(784, 1024, 10, max_batch=512)       # resident trainer
-m.device                                             # -> "gpu" or "cpu"
+A = np.array([[4., 1.], [1., 3.]])
+b = np.array([1., 2.])
+x, info = jaxmetal.solve(A, b, device="gpu", reproducible=True, return_info=True)
+if not info.converged:
+    raise RuntimeError(info)
+print(x, info.final_bwd_err)
+
+# Optional JAX integration: batch of one 2-by-2 system.
+import jax
+import jax.numpy as jnp
+loss = lambda rhs: jnp.sum(jaxmetal.bsolve.solve(jnp.float32(A[None]), rhs) ** 2)
+print(jax.jit(jax.grad(loss))(jnp.float32(b[None])))
 ```
 
-`JAXMETAL_DEVICE=gpu|cpu` overrides every router. See
-[docs/features/DEVICE_ROUTING.md](docs/features/DEVICE_ROUTING.md).
+For CPU/GPU selection see [device routing](docs/features/DEVICE_ROUTING.md).
 
 ## Build and run
 
@@ -107,8 +139,13 @@ m.device                                             # -> "gpu" or "cpu"
 .venv/bin/python examples/train_mnist.py --batch 512 --hidden 1024 --lr 0.5 --epochs 25
 
 # Test suites. The C++ tests are the authoritative GPU gate.
-ctest --test-dir build --output-on-failure        # 73 C++ unit tests
-.venv/bin/python -m pytest                        # 10 Python gates
+ctest --test-dir build --output-on-failure
+.venv/bin/python -m pytest tests/python
+JAXMETAL_PERF=1 .venv/bin/python -m pytest tests/python -m perf
+
+.venv/bin/python benchmarks/bench_repro.py
+.venv/bin/python benchmarks/bench_refine.py --plot
+.venv/bin/python benchmarks/bench_bsolve.py
 
 # Benchmarks, each reproducing the tables below.
 .venv/bin/python benchmarks/bench_cholesky.py
@@ -214,9 +251,8 @@ GPUs have no f32 matrix unit.
 ## Design
 
 ```
-jaxmetal (Python: matmul(device=), Mlp, ffi)  ->  ctypes  ->  flat C ABI (metal_mlp_*, metal_matmul_*)
-   ->  C++ ops (mlp / matmul / mps_matmul / nn / elementwise)  ->  Metal runtime
-   (MetalContext, MetalBuffer [unified], KernelLibrary [runtime MSL compilation], Dispatcher)
+jaxmetal (Python: repro, bsolve, matmul, Mlp) -> ctypes or XLA FFI -> flat C ABI
+   ->  C++ ops (repro / batched_solve / mlp / matmul / nn / reduce)  ->  Metal runtime
    ->  kernels/*.metal and MPS
 ```
 
@@ -242,18 +278,19 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
   native JAX operations inside `jax.jit`. Note the limitation: the surrounding computation runs
   on the CPU backend, so operands are copied to the GPU on each call. Demonstrated in
   `examples/ffi_jit.py`.
-- **PJRT device (planned).** A real `metal` device would let `jax.device_put(x, metal)` keep
-  arrays resident and `jax.jit(f, backend='metal')` execute natively on the GPU, providing
-  residency, and therefore the performance win, without manual scheduling. A scaffold exists in
-  `jaxmetal.plugin`; the design is in [docs/PJRT_PLUGIN.md](docs/PJRT_PLUGIN.md).
+- **`jaxmetal.bsolve.solve`** uses a custom reverse rule. For `Ax=b` and output cotangent
+  `g`, solve `Aᵀv=g`; the input cotangents are `−vxᵀ` and `v`. See [simulation examples](examples/control/).
+- A native Metal PJRT device is **not pursued**. The [design notes](docs/PJRT_PLUGIN.md) are archived.
 
 ## Scope and limitations
 
-- f32 only. No mixed precision, and no f16 or bf16 paths.
-- SGD only. No momentum, Adam, or weight decay.
+- Metal arithmetic is f32 or emulated extended precision, not native f64. Dense GPU refinement
+  needs a usable f32 Cholesky factor. Prefer CPU LAPACK for ill-conditioned matrices.
+  See the [prior-art review](docs/features/PRIOR_ART.md) for alternative approaches.
+- The resident MLP uses plain SGD.
 - The MLP training step is hand-scheduled. Residency is a property of that specific
   implementation, not a general capability of the backend.
-- The FFI path does not keep data resident across calls; only the hand-written MLP path does.
+- The FFI path does not keep data resident across calls; use explicit resident APIs where available.
 - Benchmarks are single-machine results from one M4 Pro and have not been validated across
   other Apple Silicon configurations.
 
@@ -262,14 +299,14 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 ```
 pyproject.toml      PEP 621 metadata; version single-sourced from jaxmetal.__version__
 python/jaxmetal/    The package: __init__ (public API), _capi (ctypes), routing, mlp,
-                    ffi, data, reference, plugin, py.typed
+                    repro, refine, bsolve, oracles, ffi, data, reference, plugin
 kernels/            Hand-written MSL, embedded at build time and compiled at runtime
 include/jaxmetal/   Public C++ headers (metal/, runtime/, ops/, cpu/, capi/)
 src/                C++ / Objective-C++ implementation: metal/, runtime/, ops/, capi/, ffi/
-tests/cpp/          73 unit tests, each exposed as an individual ctest case
-tests/python/       10 pytest gates: front end, MLP correctness, chunking, routing
+tests/cpp/          native unit tests, each exposed as an individual CTest case
+tests/python/       accuracy, reproducibility, gradients, simulations and routing
 benchmarks/         One script per feature, reproducing every table in this README
-examples/           train_mnist and the matmul/FFI demos
+examples/           control simulations, train_mnist and matmul/FFI demos
 docs/               README.md (index), ARCHITECTURE.md, PJRT_PLUGIN.md, features/
 ```
 
@@ -277,18 +314,6 @@ The Python package sits in `python/` rather than `src/`, because `src/` is the C
 Objective-C++ implementation — the usual arrangement for a mixed native project. It gives the
 same isolation a src-layout does: the repository root is not importable, so tests exercise the
 installed package rather than a stray copy in the working directory.
-
-```
-```
-
-## Roadmap
-
-- **PJRT plugin.** A real `metal` device supporting `jax.jit(f, backend='metal')`, implemented
-  as a hand-written StableHLO-subset parser that lowers to a kernel schedule. This would extend
-  the residency the MLP currently achieves by hand to arbitrary JAX programs.
-- **Kernel fusion** for elementwise chains.
-- **Faster hand-written GEMM** via double-buffered shared-memory loads.
-- **Ahead-of-time `.metallib` compilation** when full Xcode is available.
 
 ## License
 

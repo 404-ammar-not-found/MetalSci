@@ -94,3 +94,8 @@ kCholeskyMinNVsNumpy = 1300
 
 def prefer_gpu_cholesky(n: int) -> bool:
     return n >= kCholeskyMinNVsNumpy
+
+
+def prefer_gpu_refine(n: int) -> bool:
+    """Host SPD solve: default to LAPACK unless a crossover is measured."""
+    return False

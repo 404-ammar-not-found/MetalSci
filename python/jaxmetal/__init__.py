@@ -1,8 +1,7 @@
-"""jaxmetal — run JAX workloads on the Apple GPU through hand-written Metal.
+"""jaxmetal — trustworthy numerics on the Apple GPU.
 
-A learning-focused, compiler-level backend that executes matmul and a full MLP
-training step (forward + backprop + SGD) on Apple Silicon via hand-written Metal
-Shading Language kernels plus MPS, with all state kept GPU-resident.
+Use repro for bitwise reductions and bsolve for JAX-differentiable tiny
+systems. The optional XLA FFI runs within JAX's CPU backend.
 
 Public surface
 --------------
@@ -22,16 +21,14 @@ Submodules
     jaxmetal.ffi          native jax.jit integration (XLA FFI custom call)
     jaxmetal.data         MNIST download / cache / parse
     jaxmetal.reference    NumPy golden reference (matches jax.grad)
-    jaxmetal.plugin       PJRT-device scaffold (roadmap; see docs/PJRT_PLUGIN.md)
+    jaxmetal.plugin       archived PJRT registration experiment
 
 `jaxmetal.matmul(device=...)` is an eager convenience bridge (JAX ops have no
-`device=` kwarg); `jaxmetal.ffi.matmul` is the jit-native path; a true `metal`
-*device* is the PJRT roadmap.
+`device=` kwarg); `jaxmetal.ffi.matmul` is the jit-native path; there is no PJRT device.
 """
 from __future__ import annotations
 
 import numpy as np
-import jax.numpy as jnp
 
 from . import _capi, mlp as _mlp
 from ._capi import (DeviceBuffer, device_name, library_path, reduce_sum,
@@ -39,18 +36,19 @@ from ._capi import (DeviceBuffer, device_name, library_path, reduce_sum,
                     batched_solve, batched_solve_cpu, batched_solve_resident,
                     df64_binop, df64_binop_resident, df64_stencil3,
                     to_df64, from_df64)
-from . import routing
+from . import bsolve, repro, routing, refine
+from .refine import solve
 from .mlp import CpuMlp, prefer_gpu
 
 # Single source of truth for the version; pyproject.toml reads this attribute.
-__version__ = "0.7.0"
+__version__ = "0.8.0"
 
 __all__ = [
     "__version__",
     "matmul", "device_name", "devices", "library_path",
     "DeviceBuffer", "Mlp", "CpuMlp", "prefer_gpu", "MLP_DEVICES",
     "reduce_sum", "reduce_sum_resident", "cholesky", "cholesky_resident",
-    "routing",
+    "routing", "repro", "bsolve", "refine", "solve",
     "batched_solve", "batched_solve_cpu", "batched_solve_resident",
     "df64_binop", "df64_binop_resident", "df64_stencil3", "to_df64", "from_df64",
 ]
@@ -101,6 +99,7 @@ def matmul(a, b, device: str = "auto"):
     device: one of "mps" | "metal" | "cpu" | "auto". Returns a jax.numpy f32 array.
     """
     import math
+    import jax.numpy as jnp
 
     if device not in _BACKENDS:
         raise ValueError(f"unknown device {device!r}; expected one of {DEVICES}")

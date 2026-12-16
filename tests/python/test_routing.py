@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import pytest
 
 import numpy as np
 
@@ -106,6 +107,7 @@ def test_env_override():
     print("[ok] JAXMETAL_DEVICE overrides both auto and explicit choices")
 
 
+@pytest.mark.perf
 def test_router_picks_the_faster_arm():
     """The decision must agree with the clock on both sides of each crossover."""
     rng = np.random.default_rng(1)

@@ -2,7 +2,7 @@
 //
 // These are compiled at runtime (newLibraryWithSource:) by KernelLibrary and
 // embedded into the binary as a string by cmake/EmbedMetal.cmake. All compute
-// is f32 for now (see CLAUDE.md). Buffer binding convention:
+// is f32 for now. Buffer binding convention:
 //   binary op:  a=[[buffer(0)]] b=[[buffer(1)]] out=[[buffer(2)]] n=[[buffer(3)]]
 //   unary op:   a=[[buffer(0)]] out=[[buffer(1)]] n=[[buffer(2)]]
 // The trailing `n` is the element count, passed as a push constant so kernels

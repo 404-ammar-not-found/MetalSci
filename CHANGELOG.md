@@ -9,6 +9,16 @@ the scripts in [`benchmarks/`](benchmarks/). Where a change was *reverted* becau
 measured worse, it is recorded rather than dropped — see
 [`docs/README.md`](docs/README.md) for why.
 
+## 0.8.0 — Unreleased
+
+- Add reproducible reductions (`jaxmetal.repro`) with CPU/GPU bit-pattern tests.
+- Add `jaxmetal.solve` for SPD systems with explicit GPU refinement, optional reproducible
+  residuals and convergence diagnostics, plus `jaxmetal.refine.batched_solve` for tiny systems.
+- Add JAX batched solves (`jaxmetal.bsolve`), reverse-mode differentiation and control simulations.
+- Separate timing gates from correctness tests with `JAXMETAL_PERF=1`. See the
+  [feature notes](docs/README.md) for measurements and limitations.
+- Archive the PJRT proposal. Existing eager, resident and matmul FFI APIs remain available.
+
 ## [0.7.0] — 2026-08-13
 
 ### Added

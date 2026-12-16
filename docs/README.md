@@ -5,7 +5,8 @@
 | Document | Contents |
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Layer diagram, runtime primitives, execution surfaces, verification strategy |
-| [PJRT_PLUGIN.md](PJRT_PLUGIN.md) | Roadmap for a real `metal` PJRT device (not yet built) |
+| [PJRT_PLUGIN.md](PJRT_PLUGIN.md) | Archived design; a native JAX device is not pursued |
+| [Prior art](features/PRIOR_ART.md) | Reproducibility, refinement and differentiable solver literature |
 
 ## Features
 
@@ -19,6 +20,10 @@ questions, because a feature that cannot answer them is not finished:
 
 | Feature | Since | Summary |
 |---|---|---|
+| [Reproducible reductions](features/REPRODUCIBLE_REDUCTIONS.md) | v0.8.0 | Order-independent f32 reductions and CPU/GPU bit checks. |
+| [Dense SPD refinement](features/REFINED_SOLVE.md) | v0.8.0 | Mixed-precision correction, reproducible residuals and comparisons with LAPACK. |
+| [Refined batches](features/REFINED_BATCH.md) | v0.8.0 | Per-system factorization and correction in a single GPU dispatch. |
+| [Differentiable batched solve](features/DIFFERENTIABLE_BATCHED_SOLVE.md) | v0.8.0 | JAX FFI, reverse-mode differentiation and control simulations. |
 | [features/DF64_PRECISION.md](features/DF64_PRECISION.md) | v0.6.0 | Double-single ~48-bit arithmetic on a GPU with no `double` type. 1e7x more accurate than f32 on cancelling work, and 1.65-1.88x FASTER than CPU float64 when resident above ~4M elements. |
 | [features/BATCHED_SOLVE.md](features/BATCHED_SOLVE.md) | v0.5.0 | Thousands of independent 3x3-8x8 solves, one GPU thread per system, LU with partial pivoting. Up to 14x a scalar C loop when resident, plus an SPD Cholesky path worth a further 2.7x (2-3x through the numpy-facing copy path), 15-24x over numpy batched. |
 | [features/GPU_CHOLESKY.md](features/GPU_CHOLESKY.md) | v0.4.0 | Blocked right-looking Cholesky, one command buffer, MPS GEMM for the trailing update. Parity with direct LAPACK at N=4096, 13× faster than Apple's own MPS Cholesky. Records two refuted optimisations. |

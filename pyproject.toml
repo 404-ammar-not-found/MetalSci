@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jaxmetal"
 dynamic = ["version"]
-description = "Hand-written Metal GPU kernels for Apple Silicon: dense/batched linear algebra, compensated and extended-precision arithmetic, and a resident MLP trainer, with a JAX-facing front end."
+description = "High-precision numerical computing on Apple Silicon GPUs: mixed-precision solves, bitwise-reproducible reductions, and differentiable Metal solvers for JAX."
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
 license = { file = "LICENSE" }
@@ -35,12 +35,9 @@ dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
 # jaxlib arm64 wheels for macOS exist for CPython 3.10-3.12.
-jax = ["jax[cpu]>=0.4"]
-# scipy is used only by benchmarks/bench_cholesky.py, to call LAPACK spotrf directly
-# (numpy's cholesky reorders a C-contiguous array and is ~4x slower, which would
-# overstate the GPU by the same factor).
-bench = ["jax[cpu]>=0.4", "scipy>=1.10"]
-dev = ["jax[cpu]>=0.4", "scipy>=1.10", "pytest>=7"]
+jax = ["jax[cpu]>=0.5"]
+bench = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7"]
+dev = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7", "pytest>=7"]
 
 [project.urls]
 Homepage = "https://github.com/404-ammar-not-found/jaxmetal"
@@ -75,3 +72,4 @@ testpaths = ["tests/python"]
 # These tests drive a real GPU and take seconds, not milliseconds. -q keeps the output
 # readable; the per-test prints carry the measurements.
 addopts = "-q"
+markers = ["perf: timing gate (requires JAXMETAL_PERF=1)", "slow: long simulation or cross-check"]

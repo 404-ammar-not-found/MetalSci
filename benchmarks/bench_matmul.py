@@ -20,7 +20,6 @@ sys.path.insert(0, os.path.join(_REPO, "python"))
 import numpy as np
 
 import jax
-import jax.numpy as jnp
 
 import jaxmetal._capi as metalmm
 

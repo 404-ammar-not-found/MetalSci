@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest. This is a learning-focused, compiler-level project, so
+Thanks for your interest. This is a learning-focused numerical computing project, so
 clarity and correctness matter more than feature count.
 
 ## Prerequisites
@@ -14,7 +14,7 @@ clarity and correctness matter more than feature count.
 ```bash
 brew install cmake ninja
 uv venv --python 3.12 .venv
-uv pip install --python .venv numpy "jax[cpu]"
+uv pip install --python .venv -e ".[dev]"
 
 cmake -S . -B build -G Ninja \
   -DJAX_FFI_INCLUDE_DIR=$(.venv/bin/python -c "import jax.ffi; print(jax.ffi.include_dir())")
@@ -25,12 +25,16 @@ cmake --build build
 
 ```bash
 ctest --test-dir build --output-on-failure     # C++ kernels + runtime + MLP
-.venv/bin/python tests/python/test_frontend.py  # matmul front-end vs jnp.matmul
-.venv/bin/python tests/python/test_mlp_gate.py  # resident MLP vs golden reference
+.venv/bin/python -m pytest tests/python
+JAXMETAL_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 .venv/bin/python python/jaxmetal/reference.py   # golden reference vs jax.grad
 ```
 
-CI (`.github/workflows/ci.yml`) runs exactly these on a macOS runner.
+Run `bash tools/verify_numerics.sh` for a clean out-of-tree build, three correctness
+runs, timing gates and the active numerics benchmarks. Run locally on a Metal GPU. CTest exit code 125 means skipped, not verified.
+Use fixed seeds and mark every timing assertion `@pytest.mark.perf`. Include a negative
+control for accuracy tests, e.g. a plain f32 sum that loses the low bits. Keep Metal
+safe math enabled and disable contraction for reproducible CPU reference arithmetic.
 
 ## Adding a kernel (the golden path)
 

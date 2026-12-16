@@ -1,5 +1,12 @@
 # `device="auto"` routing
 
+**Dense refinement (v0.8.0):** `jaxmetal.solve` defaults to CPU LAPACK. We did not
+find a consistent end-to-end GPU crossover through N=8192. The standalone Cholesky
+threshold below does not include the residual passes or input conversion. Request
+`device="gpu"` to run Metal refinement. With `reproducible=True`, auto selects
+Metal for the integer-accumulated residual. An explicit CPU override conflicts with
+that request. [Measurements and reproduction commands](REFINED_SOLVE.md).
+
 **Since v0.2.0 (MLP), v0.7.0 (scientific ops)** · `python/jaxmetal/mlp.py` ·
 `python/jaxmetal/routing.py` · `tests/python/test_mlp_auto.py` ·
 `tests/python/test_routing.py`

@@ -1,4 +1,6 @@
-# Native JAX on Metal — two integration paths
+# JAX on Metal — active FFI and archived PJRT design
+
+> Only FFI is supported. The PJRT proposal below is historical, not a roadmap.
 
 There are two ways to get JAX to run on our Metal backend. They are different in
 kind, and it's worth being precise about what each gives you.
@@ -26,7 +28,7 @@ def f(a, b):
 
 This is the pragmatic, supported "call native code from JAX" path, and it works.
 
-## 2. PJRT plugin — the native `mps` *device* (Stage 3, in progress)
+## 2. PJRT plugin — the native `mps` *device* (not pursued)
 
 A PJRT (Pluggable JAX RunTime) C-API plugin makes JAX expose a real `metal`
 device: `jax.devices("metal")`, `jax.device_put(x, dev)`, and then `jnp.matmul`
@@ -50,7 +52,7 @@ benchmark, where resident MPS beats CPU 1.5–1.8×).
   - Executable: `PJRT_LoadedExecutable_{Execute,Destroy}`, `PJRT_Executable_*`, `PJRT_Event_*`.
   - **`PJRT_Client_Compile`** receives a `PJRT_Program` = **StableHLO** (MLIR).
     Parsing StableHLO in C++ is the central task (hand-rolled subset parser for the
-    op set we support; see CLAUDE.md R1). For matmul the op is `stablehlo.dot_general`.
+    op set we support). For matmul the op is `stablehlo.dot_general`.
 
 ### Incremental plan
 1. Vendor `pjrt_c_api.h` (version-matched); add a `libpjrt_metal.dylib` CMake target.

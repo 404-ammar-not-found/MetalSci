@@ -40,6 +40,9 @@ embed_metal(${CMAKE_SOURCE_DIR}/kernels/df64.metal
 embed_metal(${CMAKE_SOURCE_DIR}/kernels/nn.metal
             ${GEN_DIR}/kernels_nn.h
             nn_msl)
+foreach(op repro refine refine_batch)
+  embed_metal(${CMAKE_SOURCE_DIR}/kernels/${op}.metal ${GEN_DIR}/kernels_${op}.h ${op}_msl)
+endforeach()
 add_custom_target(embed_kernels DEPENDS ${EMBED_OUTPUTS})
 
 # --- Apple frameworks --------------------------------------------------------
@@ -64,7 +67,12 @@ add_library(metal_rt STATIC
   src/ops/nn.mm
   src/ops/mlp.mm
   src/cpu/cpu_matmul.cpp
+  src/cpu/repro_cpu.cpp
+  src/ops/repro.mm
+  src/ops/refine.mm
+  src/ops/refine_batch.mm
 )
+set_source_files_properties(src/cpu/repro_cpu.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 target_include_directories(metal_rt PUBLIC include ${GEN_DIR})
 # Use Accelerate's current CBLAS headers (silences the cblas_sgemm deprecation).
 target_compile_definitions(metal_rt PRIVATE ACCELERATE_NEW_LAPACK)
@@ -78,9 +86,10 @@ add_dependencies(metal_rt embed_kernels)  # ensure kernels are embedded first
 #   -DJAX_FFI_INCLUDE_DIR=$(python -c "import jax.ffi; print(jax.ffi.include_dir())")
 set(JAX_FFI_INCLUDE_DIR "" CACHE PATH "jaxlib include dir providing xla/ffi/api headers")
 
-set(CAPI_SOURCES src/capi/metal_capi.mm)
+set(CAPI_SOURCES src/capi/metal_capi.mm src/capi/capi_repro.mm
+    src/capi/capi_refine.mm src/capi/capi_refine_batch.mm)
 if(JAX_FFI_INCLUDE_DIR)
-  list(APPEND CAPI_SOURCES src/ffi/metal_ffi.cpp)
+  list(APPEND CAPI_SOURCES src/ffi/metal_ffi.cpp src/ffi/batched_solve_ffi.cpp)
 endif()
 
 add_library(metal_capi SHARED ${CAPI_SOURCES})
@@ -98,6 +107,9 @@ target_link_libraries(arith_demo PRIVATE metal_rt)
 enable_testing()
 
 set(TEST_SRCS
+  tests/cpp/repro_test.cpp
+  tests/cpp/refine_test.cpp
+  tests/cpp/refine_batch_test.cpp
   tests/cpp/runtime_test.cpp
   tests/cpp/elementwise_test.cpp
   tests/cpp/matmul_test.cpp
@@ -121,6 +133,7 @@ target_link_libraries(kernel_tests PRIVATE metal_rt)
 
 # Register each TEST(Name) as its own CTest case (source of truth = the macros).
 foreach(_f ${TEST_SRCS})
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_f})
   file(STRINGS ${CMAKE_SOURCE_DIR}/${_f} _hits REGEX "^TEST\\(")
   foreach(_line ${_hits})
     string(REGEX REPLACE "^TEST\\(([A-Za-z0-9_]+)\\).*" "\\1" _name "${_line}")

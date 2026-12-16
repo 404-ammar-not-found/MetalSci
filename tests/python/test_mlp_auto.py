@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+import pytest
 
 import numpy as np
 
@@ -98,6 +99,7 @@ def test_router_is_monotonic_and_forceable():
     print("[ok] router is monotonic in work, and JAXMETAL_MLP_DEVICE forces an arm")
 
 
+@pytest.mark.perf
 def test_router_picks_the_faster_arm():
     """The cost model must agree with the clock, near and away from the crossover."""
     rng = np.random.default_rng(2)
