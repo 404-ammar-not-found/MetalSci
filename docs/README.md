@@ -20,6 +20,7 @@ questions, because a feature that cannot answer them is not finished:
 
 | Feature | Since | Summary |
 |---|---|---|
+| [Observed measurements](features/MEASUREMENTS.md) | v0.8.0 | NIST spectroscopy and adsorption, ImageJ fluorescence microscopy. |
 | [Advanced fitting](features/ADVANCED_FITTING.md) | v0.8.0 | Image and spectral fits, automatic seeds, precision, uncertainty and robust options. |
 | [Fit gradients](features/FIT_GRAD.md) | v0.8.0 | JAX and MLX implicit reverse-mode differentiation. |
 | [Binary wheels](features/WHEELS.md) | v0.8.0 | Build and verify a precompiled macOS arm64 wheel. |
