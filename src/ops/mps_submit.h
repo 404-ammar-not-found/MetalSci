@@ -1,0 +1,10 @@
+#pragma once
+#import <Metal/Metal.h>
+#include "metalsci/ops/mps_matmul.h"
+
+namespace metalsci {
+// Private ObjC++ primitive shared by blocking and asynchronous callers.
+// Returns a committed command buffer with retained resource references.
+id<MTLCommandBuffer> submit_mps_matmul(MetalContext& ctx, MetalBuffer& a, MetalBuffer& b,
+                                        MetalBuffer& out, int64_t M, int64_t K, int64_t N);
+}  // namespace metalsci
