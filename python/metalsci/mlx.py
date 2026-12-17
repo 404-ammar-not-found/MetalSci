@@ -4,7 +4,7 @@ from functools import cache
 
 import mlx.core as mx
 
-from ._capi._runtime import lib
+from ._capi._runtime import _bind
 from .optimize import FitResult, _dimensions
 from ._mlx_grad import fit_params
 
@@ -15,8 +15,7 @@ __all__ = ['curve_fit', 'fit_params']
 def _kernel():
     # Reuse the exact solver embedded in the native build. MLX supplies its
     # own entry point, buffers, dependencies and stream; no NumPy round trip.
-    lib.metal_curve_fit_source.restype = c_char_p
-    source = lib.metal_curve_fit_source().decode()
+    source = _bind('metal_curve_fit_source', c_char_p)().decode()
     return mx.fast.metal_kernel(
         name='metalsci_curve_fit', input_names=['x', 'y', 'initial'],
         output_names=['params', 'rss', 'status', 'iterations'],

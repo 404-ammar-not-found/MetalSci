@@ -42,17 +42,17 @@ new reproducibility guarantee for MPS across hardware or OS releases.
   host time. Bound the number of outstanding jobs; there is no promise that a
   command will still be pending on return. This is not an asyncio awaitable.
 
-## Provisional measurements
+## Measurements
 
-Apple M4 Pro, concurrent machine load, medians of seven warmed batches in
+Apple M4 Pro, sequential benchmarks, medians of seven warmed batches in
 µs/product, excluding transfers and buffer allocation. Speedup uses **all
 waits and job releases**, not just submission. The benchmark checks each
 asynchronous output bit-for-bit against blocking MPS before timing.
 
 | Square N | Depth | Blocking | Submit only | Async incl. waits | Speedup |
 |---:|---:|---:|---:|---:|---:|
-| 256 | 32 | 207.03 | 42.86 | 46.78 | 4.43× |
-| 1024 | 8 | 676.33 | 47.25 | 513.12 | 1.32× |
+| 256 | 32 | 184.59 | 44.80 | 48.24 | 3.83× |
+| 1024 | 8 | 573.60 | 48.51 | 413.82 | 1.39× |
 
 ```sh
 python benchmarks/bench_async_mps.py

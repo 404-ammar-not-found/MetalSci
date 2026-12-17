@@ -20,6 +20,13 @@ questions, because a feature that cannot answer them is not finished:
 
 | Feature | Since | Summary |
 |---|---|---|
+| [Fit workspace](features/FIT_WORKSPACE.md) | v0.8.0 | Bounded scratch pool shared by native fitting paths. |
+| [Resident bootstrap](features/MLX_BOOTSTRAP.md) | v0.8.0 | Keyed GPU draws, refits and percentile intervals. |
+| [Resident peak fitting](features/MLX_PEAKS.md) | v0.8.0 | GPU seeding and overlapping spectral fits on MLX. |
+| [Spectral plans](features/SIGNAL_PLANS.md) | v0.8.0 | Fixed-grid projections and fused Metal preprocessing. |
+| [Async MPS](features/ASYNC_MPS.md) | v0.8.0 | Nonblocking resident matrix products with explicit completion. |
+| [Fit calibration](features/FIT_CALIBRATION.md) | v0.8.0 | Opt-in routing from measured local profiles. |
+| [ctypes declarations](features/CTYPES_BINDINGS.md) | v0.8.0 | Shared signatures and lazy native bindings. |
 | [CPU fitting and host routing](features/CPU_FIT_ROUTING.md) | v0.8.0 | Native f32/f64 CPU fits and opt-in NumPy backend selection. |
 | [Batched signal processing](features/SIGNAL.md) | v0.8.0 | Savitzky–Golay smoothing, polynomial baseline removal and peak masks on NumPy and resident MLX. |
 | [Native CPU fitting benchmark](features/CPU_FIT_BASELINE.md) | v0.8.0 | Matched C++/Accelerate and Metal performance and fit quality. |

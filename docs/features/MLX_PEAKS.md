@@ -50,15 +50,15 @@ python -m pytest tests/python/test_mlx_peaks.py tests/python/test_fit_peaks.py
 python benchmarks/bench_mlx_peaks.py --batch 2048 --repeat 5
 ```
 
-Provisional Apple M4 Pro, MLX 0.32.5, concurrent workloads: median warmed time
+Apple M4 Pro, MLX 0.32.5, sequential workloads: median warmed time
 for 2,048 noisy Gaussian doublets × 201 samples with linear backgrounds.
 The resident measurement excludes input creation and evaluates all outputs.
 The host API includes its normal NumPy preparation and output work.
 
 | Starts | Host-facing Metal | Resident MLX |
 |---|---:|---:|
-| Automatic | 9.29 ms | 5.06 ms |
-| Explicit | 5.70 ms | 3.51 ms |
+| Automatic | 9.12 ms | 4.73 ms |
+| Explicit | 5.46 ms | 3.52 ms |
 
 All four runs converged on every row, maximum absolute center error 0.00169
 against the noiseless centers. These timings are not a routing threshold.

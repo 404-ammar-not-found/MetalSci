@@ -65,10 +65,39 @@ This measures recovery on synthetic data, not accuracy on real instruments.
 
 ![Known and fitted center maps for two overlapping bands](docs/images/hyperspectral_peaks.png)
 
+### Keep the spectral pipeline on the GPU
+
+With the optional MLX extra, a fixed-grid plan can feed a resident peak fit
+without a NumPy conversion between stages. From the repository root:
+
+~~~python
+import mlx.core as mx
+from examples.hyperspectral_peaks import make_cube
+from metalsci import mlx, signal
+
+x, cube, _, _ = make_cube()
+x, cube = mx.array(x), mx.array(cube)
+plan = signal.SpectralPlan(x, 5, 2, degree=1, device="metal")
+corrected, mask = plan(cube, height=0.3)
+fit = mlx.fit_peaks(x, corrected, 2, background="linear",
+                    initial=[[1, 518.7, 1], [1, 521.3, 1.2]])
+mx.eval(fit.centers, fit.status)
+print(fit.converged.sum().item(), "of", fit.status.size)
+~~~
+
+The mask is diagnostic. These shared guesses recovered all 2,304 pixels with
+0.00359 nm center RMSE. Omitting `initial` enables GPU seeding: in this
+example 2,297 pixels converged, but center RMSE on those pixels rose to
+0.170 nm. Check peak identity as well as status for difficult overlaps. See [spectral plan limits](docs/features/SIGNAL_PLANS.md)
+and [resident fitting](docs/features/MLX_PEAKS.md).
+
 ## Which API should I use?
 
 | Task | Entry point | What to check |
 |---|---|---|
+| Resample Gaussian or exponential fits on MLX | [`mlx.bootstrap`](docs/features/MLX_BOOTSTRAP.md) | Supply initial values and a seed; check successful draws. |
+| Measure host fitting routes | [`use_fit_profile`](docs/features/FIT_CALIBRATION.md) | Profiles are opt-in and local to your build. |
+| Queue resident matrix products | [`matmul_resident_mps_async`](docs/features/ASYNC_MPS.md) | Wait on each job before host access. |
 | Fit independent peaks or decays | [`optimize.curve_fit`, `mlx.curve_fit`](docs/features/CURVE_FITTING.md) | Check `result.converged` before using each row. |
 | Smooth or baseline-correct spectra | [`signal`](docs/features/SIGNAL.md) | The last axis holds samples. |
 | Fit overlapping peaks | [`optimize.fit_peaks`](docs/features/MULTI_PEAK.md) | Supply the peak count or initial parameters. |

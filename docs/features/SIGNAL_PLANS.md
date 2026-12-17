@@ -56,15 +56,15 @@ arithmetic. Forced Metal never substitutes NumPy or an unfused pipeline.
 ## Reproduce
 
 Run `python -m pytest tests/python/test_signal.py tests/python/test_signal_plan.py`
-and `python benchmarks/bench_signal_plan.py` with the MLX extra. Provisional
-local measurements under concurrent load, median milliseconds of 10 warm
+and `python benchmarks/bench_signal_plan.py` with the MLX extra. Apple M4 Pro,
+sequential benchmarks, median milliseconds of 10 warm
 resident calls after two warmups, 1024 samples, window 15, order 3, degree 2:
 
 | Rows | Baseline | Baseline plan | Three operations | Fused plan |
 |---:|---:|---:|---:|---:|
-| 1 | 0.475 | 0.245 | 0.441 | 0.158 |
-| 256 | 0.353 | 0.208 | 0.839 | 0.251 |
-| 4096 | 2.339 | 0.870 | 1.736 | 0.411 |
+| 1 | 0.510 | 0.249 | 0.549 | 0.168 |
+| 256 | 0.577 | 0.350 | 0.847 | 0.154 |
+| 4096 | 1.015 | 0.844 | 1.657 | 0.440 |
 
 Timings include graph construction and `mx.eval`, not plan construction,
 initial array creation or readback. Both pipeline arms evaluate both outputs.

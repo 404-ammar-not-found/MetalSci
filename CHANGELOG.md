@@ -11,6 +11,14 @@ measured worse, it is recorded rather than dropped — see
 
 ## 0.8.0 — Unreleased
 
+- Add GPU-resident MLX peak initialization, multi-peak fitting and seeded
+  bootstrap refits. Reuse polynomial projection plans and fuse smoothing,
+  baseline removal and peak masking on Metal.
+- Add opt-in measured host fitting profiles and asynchronous resident MPS
+  products. Wait for completion before reading or reusing shared buffers.
+- Reuse bounded Metal scratch storage across synchronous fit calls and
+  consolidate ctypes signature declarations.
+
 - Rename jaxmetal to **MetalSci**. Rebuild the native library and reinstall the Python
   package. Use `import metalsci`, `METALSCI_*` settings, `libmetalsci.dylib` and the
   `metalsci::` C++ namespace. The C ABI retains its `metal_*` symbol names.

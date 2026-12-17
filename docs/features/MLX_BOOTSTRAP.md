@@ -60,12 +60,12 @@ Run `python benchmarks/bench_mlx_bootstrap.py` (requires MLX and a local
 Metal build). Median of five warm calls including original fit, generation,
 16,384 refits and bounds; inputs already on each backend, MLX synchronized.
 64 Gaussian traces × 97 observations, 256 replicates, chunks of 4096.
-Provisional concurrent local run (MLX 0.32.5), all refits converged:
+Sequential M4 Pro run (MLX 0.32.5), all refits converged:
 
 | Method | NumPy generation + Metal fits | Resident MLX |
 | --- | ---: | ---: |
-| Parametric | 15.07 ms | 3.96 ms |
-| Residual | 15.53 ms | 4.15 ms |
+| Parametric | 15.37 ms | 3.97 ms |
+| Residual | 14.81 ms | 4.08 ms |
 
 These are end-to-end comparisons of different RNG and precision pipelines,
 not isolated RNG speedups. Recheck with the intended batch and chunk size.

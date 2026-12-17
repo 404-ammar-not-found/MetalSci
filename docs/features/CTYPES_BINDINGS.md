@@ -1,9 +1,10 @@
 # Shared ctypes signatures
 
-The Python wrappers declare 48 native functions through `_bind(name, restype,
+The Python wrappers declare 55 native functions through `_bind(name, restype,
 *argtypes)` in `python/metalsci/_capi/_runtime.py`. The 31 core declarations
 run at import. Repro (11), refinement (2) and Metal fitting (4) bind on first
-use. The CPU fit and optional MLX adapters retain their own declarations.
+use. CPU fitting (2), resident async MPS (4) and the MLX source accessor (1)
+also bind lazily. JAX FFI registration remains separate.
 
 `getattr(lib, name)` returns the cached function used by the wrappers, unlike
 `lib[name]`. Repeating a declaration returns that function; a conflicting

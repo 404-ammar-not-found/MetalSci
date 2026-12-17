@@ -5,7 +5,7 @@ import ctypes as ct
 import operator
 from functools import lru_cache
 
-from ._runtime import lib
+from ._runtime import _bind, lib
 from .buffers import DeviceBuffer
 
 
@@ -17,21 +17,17 @@ class _Command(ct.c_void_p):
 
 
 @lru_cache(maxsize=1)
-def _bind():
+def _submission():
     # Don't require the new ABI just to import or use synchronous operations.
+    error_args = (ct.POINTER(ct.c_char), ct.c_int)
     try:
-        submit = lib.metal_mps_matmul_submit
+        _bind('metal_job_free', None, ct.c_void_p)
+        for name in ('metal_job_poll', 'metal_job_wait'):
+            _bind(name, ct.c_int, ct.c_void_p, *error_args)
+        return _bind('metal_mps_matmul_submit', _Command, *([ct.c_void_p] * 3),
+                     *([ct.c_int64] * 3), *error_args)
     except AttributeError as exc:
         raise RuntimeError("rebuild libmetalsci for asynchronous MPS support") from exc
-    error_args = [ct.POINTER(ct.c_char), ct.c_int]
-    lib.metal_job_free.argtypes = [ct.c_void_p]
-    lib.metal_job_free.restype = None
-    submit.argtypes = [ct.c_void_p] * 3 + [ct.c_int64] * 3 + error_args
-    submit.restype = _Command
-    for fn in (lib.metal_job_poll, lib.metal_job_wait):
-        fn.argtypes = [ct.c_void_p, *error_args]
-        fn.restype = ct.c_int
-    return submit
 
 
 class MetalJob:
@@ -78,7 +74,7 @@ def matmul_resident_mps_async(A: DeviceBuffer, B: DeviceBuffer, C: DeviceBuffer,
     if not all(isinstance(buf, DeviceBuffer) for buf in (A, B, C)):
         raise TypeError("expected DeviceBuffer operands")
     error = ct.create_string_buffer(1024)
-    submit = _bind()
+    submit = _submission()
     command = submit(A.handle, B.handle, C.handle, *dims, error, len(error))
     if not command:
         raise RuntimeError(error.value.decode(errors="replace"))

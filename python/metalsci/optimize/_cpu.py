@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from .._capi._runtime import lib, _ptr_i32
+from .._capi._runtime import _bind, _ptr_i32
 
 
 # Only populated inside use_fit_profile; no file access or probes on the fit path.
@@ -26,9 +26,9 @@ def prefer_cpu(model, batch, samples, max_iter=40, automatic=False):
 @cache
 def _native(double):
     ptr = POINTER(c_double if double else c_float)
-    fn = lib.metal_cpu_curve_fit_f64 if double else lib.metal_cpu_curve_fit_f32
-    fn.argtypes = [ptr]*5 + [POINTER(c_int32)]*2 + [c_int64, c_int64, c_int, c_int]
-    fn.restype = c_int
+    name = 'metal_cpu_curve_fit_f64' if double else 'metal_cpu_curve_fit_f32'
+    fn = _bind(name, c_int, *([ptr]*5), POINTER(c_int32), POINTER(c_int32),
+               c_int64, c_int64, c_int, c_int)
     return fn, ptr
 
 
