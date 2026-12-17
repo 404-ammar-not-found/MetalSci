@@ -21,6 +21,7 @@ questions, because a feature that cannot answer them is not finished:
 | Feature | Since | Summary |
 |---|---|---|
 | [CPU fitting and host routing](features/CPU_FIT_ROUTING.md) | v0.8.0 | Native f32/f64 CPU fits and opt-in NumPy backend selection. |
+| [Batched signal processing](features/SIGNAL.md) | v0.8.0 | Savitzky–Golay smoothing, polynomial baseline removal and peak masks on NumPy and resident MLX. |
 | [Native CPU fitting benchmark](features/CPU_FIT_BASELINE.md) | v0.8.0 | Matched C++/Accelerate and Metal performance and fit quality. |
 | [Observed measurements](features/MEASUREMENTS.md) | v0.8.0 | NIST spectroscopy and adsorption, ImageJ fluorescence microscopy. |
 | [Metal Voigt evaluation](features/VOIGT.md) | v0.8.0 | Faddeeva profile, derivatives and numerical limits. |
