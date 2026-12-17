@@ -15,6 +15,15 @@ measured worse, it is recorded rather than dropped — see
   package. Use `import metalsci`, `METALSCI_*` settings, `libmetalsci.dylib` and the
   `metalsci::` C++ namespace. The C ABI retains its `metal_*` symbol names.
 - Split ctypes and native bindings by feature while retaining a shared Metal runtime.
+- Fit overlapping Gaussian, Lorentzian and Voigt peaks with `optimize.fit_peaks`.
+  The hyperspectral demo compares two fitted center maps against synthetic truth.
+- Add batched filtering, baseline correction and peak masks in `signal`, plus
+  bootstrap intervals and model comparisons in `stats`.
+- Add an Accelerate CPU fitter and opt-in `backend="auto"` routing for eligible
+  Gaussian and exponential fits. Explicit Metal supports Huber and soft L1.
+- Fix false convergence on shifted Gaussian grids and cancellation in SciPy
+  soft L1 at large loss scales. Report a stall when a required center update
+  cannot be represented.
 
 - Add automatic fitting seeds, Metal Lorentzian/2D Gaussian fits, hybrid polishing,
   native Metal Voigt, weights, bounds and covariance, plus SciPy custom models and robust losses.

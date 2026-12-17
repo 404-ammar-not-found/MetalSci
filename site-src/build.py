@@ -480,7 +480,7 @@ def build(out_dir: Path) -> None:
         shutil.copy2(SRC / "examples" / f"{ex['id']}.py", out_dir / "examples" / f"{ex['id']}.py")
     img_dir = out_dir / "assets" / "img"
     img_dir.mkdir(exist_ok=True)
-    for name in ("curve_fit.png", "refine_accuracy.png"):
+    for name in ("curve_fit.png", "refine_accuracy.png", "hyperspectral_peaks.png"):
         src = REPO_ROOT / "docs" / "images" / name
         if src.exists():
             shutil.copy2(src, img_dir / name)

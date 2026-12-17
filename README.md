@@ -50,6 +50,21 @@ with JAX or MLX. Check `result.backend` and `result.converged`.
 
 ![Four noisy Gaussian traces and their fitted peaks](docs/images/curve_fit.png)
 
+## Map overlapping spectral peaks
+
+The [hyperspectral demo](examples/hyperspectral_peaks.py) fits two Gaussian bands
+and a linear background to each pixel of a synthetic 48 × 48 cube. With shared
+starting guesses, all **2,304** Metal fits converged on an M4 Pro. The center
+RMSE across both bands was **0.00359 nm** against the known simulated centers.
+This measures recovery on synthetic data, not accuracy on real instruments.
+
+```bash
+.venv/bin/python examples/hyperspectral_peaks.py                  # print errors
+.venv/bin/python examples/hyperspectral_peaks.py --save maps.png  # requires Matplotlib
+```
+
+![Known and fitted center maps for two overlapping bands](docs/images/hyperspectral_peaks.png)
+
 ## Which API should I use?
 
 | Task | Entry point | What to check |

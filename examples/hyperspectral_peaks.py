@@ -1,4 +1,4 @@
-"""Recover two spatially varying, overlapping bands; pass --plot for maps."""
+"""Recover two spatially varying, overlapping bands; use --plot or --save for maps."""
 import argparse
 
 import numpy as np
@@ -21,6 +21,7 @@ def make_cube(size=48):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plot', action='store_true')
+    parser.add_argument('--save', metavar='PATH', help='save the truth and fit maps without needing a display')
     args = parser.parse_args()
     x, cube, centers, heights = make_cube()
     fit = fit_peaks(x, cube, 2, background='linear', backend='metal',
@@ -32,7 +33,7 @@ def main():
     for name, truth, estimate in [('center (nm)', centers, fit.centers),
                                   ('amplitude', heights, fit.amplitudes)]:
         print(f'{name} RMSE: {np.sqrt(np.mean((estimate[ok]-truth[ok])**2)):.5g}')
-    if args.plot:
+    if args.plot or args.save:
         import matplotlib.pyplot as plt
         fig, axes = plt.subplots(2, 2, constrained_layout=True)
         for i in range(2):
@@ -42,7 +43,10 @@ def main():
                 m = ax.imshow(image, vmin=truth.min(), vmax=truth.max())
                 ax.set_title(f'Band {i+1} {label} (nm)')
                 fig.colorbar(m, ax=ax)
-        plt.show()
+        if args.save:
+            fig.savefig(args.save, dpi=160)
+        if args.plot:
+            plt.show()
 
 
 if __name__ == '__main__':
