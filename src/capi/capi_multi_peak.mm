@@ -1,7 +1,5 @@
 #include "metalsci/metal/kernel_library.h"
-#include "metalsci/metal/metal_buffer.h"
-#include "metalsci/metal/metal_context.h"
-#include "metalsci/runtime/dispatcher.h"
+#include "../ops/fit_workspace.h"
 #include "kernels_multi_peak.h"
 #include "kernels_voigt.h"
 #import <Metal/Metal.h>
@@ -23,7 +21,6 @@ extern "C" int metal_multi_peak_f32(const float* x, const float* y, const float*
       batch > INT32_MAX/samples) return 2;
   @autoreleasepool {
     try {
-      auto& ctx = MetalContext::instance();
       static auto state = [] {
         auto lib = std::make_unique<KernelLibrary>(MetalContext::instance());
         lib->add_source("multi_peak", std::string(kernels::voigt_msl)+"\n"+kernels::multi_peak_msl);
@@ -32,22 +29,15 @@ extern "C" int metal_multi_peak_f32(const float* x, const float* y, const float*
           throw std::runtime_error("multi_peak requires SIMD width 32");
         return std::make_pair(std::move(lib), pipeline);
       }();
-      auto grid = ctx.from_host(x, {samples}, DType::F32);
-      auto data = ctx.from_host(y, {batch,samples}, DType::F32);
-      auto p = ctx.from_host(start, {batch,n}, DType::F32);
-      auto r = ctx.alloc({batch,samples}, DType::F32);
-      auto flags = ctx.alloc({batch}, DType::I32);
-      auto count = ctx.alloc({batch}, DType::I32);
+      detail::FitWorkspace ws(x, y, start, batch, samples, n);
+      auto* r = ws.lease.alloc({batch, samples});
       uint32_t dims[] = {uint32_t(samples), uint32_t(peaks), uint32_t(model),
                          uint32_t(bg), uint32_t(limit)};
-      Dispatcher disp(ctx);
-      disp.dispatch_threadgroups(state.second, {grid.get(), data.get(), p.get(), r.get(),
-          flags.get(), count.get()}, batch, 1, 1, 32, 1, 1, dims, sizeof(dims));
-      disp.wait();
-      std::memcpy(params, p->contents(), batch*n*sizeof(float));
-      std::memcpy(residual, r->contents(), batch*samples*sizeof(float));
-      std::memcpy(status, flags->contents(), batch*sizeof(int32_t));
-      std::memcpy(iterations, count->contents(), batch*sizeof(int32_t));
+      ws.dispatch(state.second, {ws.grid, ws.data, ws.start, r, ws.flags, ws.count},
+                  dims, sizeof(dims));
+      std::memcpy(params, ws.start->contents(), ws.start->size_bytes());
+      std::memcpy(residual, r->contents(), r->size_bytes());
+      ws.diagnostics(status, iterations);
       return 0;
     } catch (const std::exception& e) {
       std::fprintf(stderr, "multi_peak: %s\n", e.what());
