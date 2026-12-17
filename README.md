@@ -41,7 +41,10 @@ After [installation](#installation), run the demo or [fit your own data](docs/fe
 Omit `initial` to estimate starting parameters. Metal also fits **Lorentzian spectra**
 and **axis-aligned 2D Gaussian images**. The [advanced API](docs/features/ADVANCED_FITTING.md)
 adds native Metal Voigt profiles, weights, bounds and covariance for built-in models.
-Custom functions and robust losses use SciPy. For Gaussian peaks and decays, use `precision="refined"` for
+Custom functions and robust losses default to SciPy. Explicit Metal also supports
+[Huber and soft L1](docs/features/FIT_RELIABILITY.md). For plain Gaussian peaks and decays,
+`backend="cpu"` selects native CPU and `backend="auto"` opts into
+[host routing](docs/features/CPU_FIT_ROUTING.md). Use `precision="refined"` for
 hybrid float64/Metal corrections or [differentiate a fit](docs/features/FIT_GRAD.md)
 with JAX or MLX. Check `result.backend` and `result.converged`.
 
@@ -52,6 +55,9 @@ with JAX or MLX. Check `result.backend` and `result.converged`.
 | Task | Entry point | What to check |
 |---|---|---|
 | Fit independent peaks or decays | [`optimize.curve_fit`, `mlx.curve_fit`](docs/features/CURVE_FITTING.md) | Check `result.converged` before using each row. |
+| Smooth or baseline-correct spectra | [`signal`](docs/features/SIGNAL.md) | The last axis holds samples. |
+| Fit overlapping peaks | [`optimize.fit_peaks`](docs/features/MULTI_PEAK.md) | Supply the peak count or initial parameters. |
+| Estimate intervals or compare models | [`stats.bootstrap`, `stats.compare_models`](docs/features/FIT_INFERENCE.md) | Check successful refit counts and finite scores. |
 | The same f32 bits after reordering a sum or dot | [`repro.sum`, `repro.dot`, `repro.gemv`](docs/features/REPRODUCIBLE_REDUCTIONS.md) | Compare CPU and GPU bit patterns, not tolerances. |
 | Solve one dense SPD system | [`solve`](docs/features/REFINED_SOLVE.md) | Check convergence and backward error; request `device="gpu"` to measure refinement. |
 | Refine many tiny systems | [`refine.batched_solve`](docs/features/REFINED_BATCH.md) | Check the pivot diagnostics before using solutions. |
@@ -143,7 +149,7 @@ elsewhere, point at it with `METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib`.
 
 | Extra | Pulls in | For |
 |---|---|---|
-| `fit` | SciPy | User functions, robust losses and float64 reference fits |
+| `fit` | SciPy | User functions, SciPy losses, float64 reference fits and Voigt bootstrap evaluation |
 | `mlx` | `mlx` | GPU-resident fitting on MLX arrays |
 | `jax` | `jax[cpu]` | `metalsci.bsolve`, `metalsci.ffi`, `matmul` and reference checks |
 | `bench` | `+ scipy, matplotlib` | `benchmarks/` (LAPACK `spotrf` called directly) |

@@ -15,6 +15,11 @@ an independent fit. Check `result.converged` before using fitted parameters. The
 | `voigt` | **area**, center, Gaussian sigma, Lorentzian half-width, offset | Metal |
 | `model(x, *params)` | explicit `initial` required; return a 1D sample vector | SciPy |
 
+The table assumes omitted `backend` and linear loss. Explicit `backend='auto'`
+opts into [CPU routing](CPU_FIT_ROUTING.md) for plain Gaussian and exponential
+fits without a precision override. Robust losses default to SciPy; explicit
+Metal or `precision='f32'` supports Huber and soft L1 for built-ins.
+
 The [Metal Voigt function](VOIGT.md) evaluates a Faddeeva approximation,
 not a pseudo-Voigt mixture. The CPU reference uses `scipy.special.voigt_profile`. Widths and lifetimes are positive. For peaks or dips the NumPy
 initializer uses an edge baseline, the largest absolute deviation and the
@@ -70,16 +75,17 @@ robust = curve_fit(line, x, measurements, [1, 1], bounds=([0, -np.inf], [2, np.i
 - Weights broadcast to the observations. Use finite, nonnegative inverse
   variances. Zero weights remove residuals from the objective, not from the
   initializer or input validation. `rss` always reports the **unweighted**
-  squared error on all observations. `f_scale` is in weighted residual units.
+  squared error on all observations. `objective` is twice SciPy cost, including
+  weights and loss, and equals RSS for plain fits. `f_scale` is in weighted residual units.
 - Bounds are scalar or per parameter, shared across fits. Automatic guesses
   are clipped; infeasible explicit guesses give status 2. Loss choices are
   `linear`, `soft_l1`, `huber`, `cauchy`, `arctan`.
-- Covariance is a local linear approximation (CPU uses the SVD of the weighted
+- Covariance is a local linear approximation (SciPy uses the SVD of the weighted
   Jacobian; Metal uses normalized Cholesky). By default it is scaled by weighted RSS / (positive-weight sample
   count − parameter count). Set `absolute_sigma=True` for known variances.
   `stderr` is the square root of its diagonal. Failed fits, active constraints
   and undefined relative scaling yield NaNs. Robust losses reject covariance.
-- `max_iter` limits Metal proposals or SciPy function evaluations (`nfev`),
+- `max_iter` limits Metal or native CPU proposals or SciPy function evaluations (`nfev`),
   not Jacobian evaluations. `iterations` uses those same conventions.
 
 ## Precision

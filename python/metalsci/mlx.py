@@ -35,9 +35,10 @@ def curve_fit(model, x, y, initial, *, max_iter=40):
         raise TypeError('expected real numeric arrays')
     shape, batch, n, limit = _dimensions(model, x, y, initial, max_iter)
     initial = mx.broadcast_to(initial, shape + (n,))
-    return FitResult(*_kernel()(
+    outputs = _kernel()(
         inputs=[a.astype(mx.float32) for a in (x, y, initial)],
         template=[('SAMPLES', x.size), ('NPARAMS', n), ('LIMIT', limit)],
         grid=(batch*32, 1, 1), threadgroup=(32, 1, 1),
         output_shapes=[initial.shape, shape, shape, shape],
-        output_dtypes=[mx.float32, mx.float32, mx.int32, mx.int32], stream=mx.gpu), backend='mlx')
+        output_dtypes=[mx.float32, mx.float32, mx.int32, mx.int32], stream=mx.gpu)
+    return FitResult(*outputs, backend='mlx', objective=outputs[1])

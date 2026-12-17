@@ -60,7 +60,7 @@ None of them runs in your browser.</p>
 <p>The GPU is not faster for every problem size. MetalSci routes to the CPU when measurements show the CPU wins:</p>
 <ul>
   <li><strong>A single dense SPD system:</strong> CPU LAPACK was faster through N = 8192, so <code>solve(device="auto")</code> uses the CPU. Request <code>device="gpu"</code> to use refinement.</li>
-  <li><strong>Curve fitting from NumPy arrays:</strong> a vectorised native CPU implementation of the same algorithm was 2.2–2.4× faster than the Metal fitter at 1k–1M traces. Metal wins only when the data already live on the GPU, as MLX arrays (<a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">CPU baseline</a>).</li>
+  <li><strong>Curve fitting from NumPy arrays:</strong> use <code>backend="auto"</code> to opt into <a href="{{gh:docs/features/CPU_FIT_ROUTING.md}}">native CPU routing</a> for plain Gaussian and exponential fits. Resident MLX fits stay on Metal.</li>
   <li><strong>Curve fitting:</strong> an <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">optimized CPU benchmark</a> beat host-backed Metal on peaks and decays. Built-in fits still use Metal by default, not this benchmark implementation.</li>
   <li><strong>Ill-conditioned matrices:</strong> refinement needs a usable f32 factor. Use CPU LAPACK when cond(A)·2⁻²⁴ approaches 1.</li>
   <li><strong>Two f32 limbs are not binary64.</strong> They do not extend the exponent range.</li>

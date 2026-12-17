@@ -1,0 +1,38 @@
+"""Interactions between host routing, Metal-only APIs and fit diagnostics."""
+import numpy as np
+import pytest
+
+import metalsci as ms
+
+
+def test_signal_to_host_peaks_and_inference():
+    x = np.linspace(-4, 4, 81)
+    y = ms.signal.savgol_filter(np.exp(-.5*x*x), 5, 2)
+    fit = ms.optimize.curve_fit('gaussian', x, y, backend='auto')
+    peaks = ms.optimize.fit_peaks(x, y, 1, backend='auto')
+    boot = ms.stats.bootstrap('gaussian', x, y, backend='auto', seed=1, n_resamples=4)
+    assert fit.backend == 'cpu' and peaks.backend == boot.fit.backend == 'metal'
+    assert fit.converged and peaks.converged and boot.fit.converged
+    np.testing.assert_allclose(peaks.widths[0], fit.params[2], atol=1e-4)
+    for result in (fit, boot.fit, ms.optimize.curve_fit('gaussian', x, y,
+                                                       backend='cpu', precision='f64')):
+        np.testing.assert_array_equal(result.objective, result.rss)
+        assert result.objective.dtype == result.params.dtype
+
+
+@pytest.mark.parametrize('loss', ['huber', 'soft_l1'])
+def test_auto_precision_forces_robust_metal(loss):
+    x = np.linspace(0, 5, 64)
+    y = 2*np.exp(-x) + .1
+    y[9] += 3
+    opts = dict(loss=loss, f_scale=.05, weights=2., bounds=(0., 4.))
+    fit = ms.optimize.curve_fit('exponential', x, y, backend='auto', precision='f32', **opts)
+    assert fit.backend == 'metal' and fit.converged and fit.objective < fit.rss
+    with pytest.raises(ValueError, match='cpu'):
+        ms.optimize.curve_fit('exponential', x, y, backend='cpu', **opts)
+    with pytest.raises(ValueError, match='covariance'):
+        ms.optimize.curve_fit('exponential', x, y, backend='auto', covariance=True, **opts)
+    pytest.importorskip('scipy')
+    ref = ms.optimize.curve_fit('exponential', x, y, backend='auto', **opts)
+    assert ref.backend == 'scipy' and ref.converged
+    np.testing.assert_allclose(fit.objective, ref.objective, rtol=1e-5)

@@ -3,7 +3,9 @@
 For 1,000 noisy Gaussian traces, a Python loop over SciPy float64 `least_squares`
 took 410 ms on an M4 Pro. The MetalSci float32 batch took 2.14 ms. These numbers
 compare two ways to complete the task, **not** equivalent precision, a vectorized
-CPU solver or raw hardware throughput. There is no CPU fallback.
+CPU solver or raw hardware throughput. Metal failures never fall back to CPU.
+For plain Gaussian and exponential fits, `backend='auto'` opts into
+[native CPU routing](CPU_FIT_ROUTING.md); omitting it keeps the Metal default.
 
 ## Fit your own measurements
 

@@ -6,8 +6,9 @@ which operations can be traced:
 
 | Python | Native boundary | Execution |
 |---|---|---|
-| `optimize.curve_fit` (Metal) | `capi_curve_fit.mm` | Gaussian, exponential, Lorentzian, Voigt and 2D Gaussian; one SIMD group per fit, optional weights, bounds and covariance. |
-| `optimize.curve_fit` (advanced) | `optimize/_advanced.py` | SciPy CPU for custom models, explicit f64 and robust losses; hybrid uses Metal corrections with host f64 residuals. |
+| `optimize.curve_fit` (Metal) | `capi_curve_fit.mm` | Gaussian, exponential, Lorentzian, Voigt and 2D Gaussian; one SIMD group per fit, optional weights, bounds, linear-loss covariance or Huber/soft L1. |
+| `optimize.curve_fit` (native CPU) | `src/cpu/fit_cpu.cpp` | Plain Gaussian and exponential fits; explicit CPU or opt-in host routing. |
+| `optimize.curve_fit` (advanced) | `optimize/_advanced.py` | SciPy for custom models and by default for f64 and robust losses; hybrid uses Metal corrections with host f64 residuals. |
 | `jax.fit_params`, `mlx.fit_params` | `jax.py`, `_mlx_grad.py` | Implicit reverse-mode gradients for Gaussian and exponential fits. |
 | `mlx.curve_fit` | `mx.fast.metal_kernel` | MLX binds its own buffers and stream to the same embedded MSL solver. |
 | `repro` | `capi_repro.mm` | Reproducible reductions; independent CPU implementation in `src/cpu/repro_cpu.cpp`. |

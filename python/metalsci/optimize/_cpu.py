@@ -43,4 +43,4 @@ def cpu_fit(x, y, initial, limit, precision):
             _ptr_i32(iterations), batch, samples, initial.shape[-1], limit)
     if rc:
         raise RuntimeError(f'CPU curve fitting failed (rc={rc})')
-    return FitResult(params, rss, status, iterations, backend='cpu')
+    return FitResult(params, rss, status, iterations, backend='cpu', objective=rss)

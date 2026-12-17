@@ -83,7 +83,7 @@ CPU backend, and operands are copied per call. Requires the <code>jax</code> ext
 
 <h2 id="curve-fit">metalsci.optimize.curve_fit — batched least squares</h2>
 <pre><code class="language-python">result = metalsci.optimize.curve_fit(
-    model, x, y, initial=None, *, max_iter=40, backend="auto", precision=None,
+    model, x, y, initial=None, *, max_iter=40, backend=None, precision=None,
     weights=None, loss="linear", f_scale=1., bounds=None,
     covariance=False, absolute_sigma=False)</code></pre>
 <table aria-label="Built-in models">
@@ -98,9 +98,10 @@ CPU backend, and operands are copied per call. Requires the <code>jax</code> ext
 </tbody>
 </table>
 <p>All traces share the grid <code>x</code>, and the last axis of <code>y</code> holds the samples. If you omit
-<code>initial</code>, MetalSci estimates starting values. <code>backend="auto"</code> uses Metal for built-in models including weights, bounds and covariance, SciPy for custom functions and robust losses, and the hybrid path for <code>precision="refined"</code>.
+<code>initial</code>, MetalSci estimates starting values. The default uses Metal for built-in linear-loss fits, SciPy for custom functions and robust losses, and the hybrid path for <code>precision="refined"</code>.
+<code>backend="auto"</code> opts into native CPU routing for plain Gaussian and exponential fits without a precision override. Explicit CPU supports f32 and f64 for those models. Explicit Metal also supports Huber and soft L1 without covariance.
 Explicit backends never fall back.</p>
-<p><code>FitResult</code> fields: <code>params</code>, <code>rss</code>, <code>status</code>, <code>iterations</code>,
+<p><code>FitResult</code> fields: <code>params</code>, <code>rss</code> (unweighted), <code>objective</code> (twice SciPy cost), <code>status</code>, <code>iterations</code>,
 <code>backend</code>, <code>covariance</code>, <code>stderr</code> and <code>converged</code>
 (<code>status == 0</code>). The status codes are 1 for the iteration limit, 2 for invalid input or arithmetic,
 3 for flat data or rank loss, and 4 for a stall. <code>metalsci.mlx.curve_fit</code> fits
