@@ -217,8 +217,9 @@ lib = os.path.realpath(metalsci.library_path())
 pkg = os.path.realpath(os.path.dirname(metalsci.__file__))
 repo = os.path.realpath(sys.argv[1])
 assert lib == os.path.join(pkg, "libmetalsci.dylib"), lib
-assert "site-packages" in pkg and not pkg.startswith(repo), pkg
-assert not os.getcwd().startswith(repo)
+# A sibling such as MetalSci-agents shares a prefix, not a directory.
+assert "site-packages" in pkg and os.path.commonpath([repo, pkg]) != repo, pkg
+assert os.path.commonpath([repo, os.path.realpath(os.getcwd())]) != repo
 assert "jax" not in sys.modules, "importing metalsci pulled in jax"
 print("metalsci", metalsci.__version__, "| device:", metalsci.device_name())
 print("dylib:", lib)
