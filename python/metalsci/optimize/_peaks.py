@@ -1,12 +1,11 @@
 """Small, separable peak mixtures on a shared spectral axis."""
-from ctypes import POINTER, c_float, c_int, c_int32, c_int64
 from dataclasses import dataclass
-from functools import cache
 import operator
 
 import numpy as np
 
-from .._capi._runtime import lib, _ptr, _ptr_i32
+from .._capi._runtime import _ptr, _ptr_i32
+from ._bindings import multi_peak as _native
 from ._models import real
 
 
@@ -30,15 +29,6 @@ class PeakFitResult:
     @property
     def converged(self):
         return self.status == 0
-
-
-@cache
-def _native():
-    fn = lib.metal_multi_peak_f32
-    fn.argtypes = ([POINTER(c_float)]*5 + [POINTER(c_int32)]*2 +
-                   [c_int64, c_int64] + [c_int]*4)
-    fn.restype = c_int
-    return fn
 
 
 def _estimate(x, rows, k, model, linear):

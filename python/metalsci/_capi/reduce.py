@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import c_void_p, c_int, c_int64, c_float, POINTER
+from ctypes import c_void_p, c_int, c_int64, c_float
 
-from ._runtime import lib, _f32, _c_f32, _ptr
+from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
-lib.metal_reduce_sum_f32.argtypes = [_f32, c_int64, c_int, POINTER(c_float)]
-lib.metal_reduce_sum_f32.restype = c_int
-lib.metal_reduce_sum_resident.argtypes = [c_void_p, c_int64, c_int, POINTER(c_float)]
-lib.metal_reduce_sum_resident.restype = c_int
+_bind("metal_reduce_sum_f32", c_int, _f32, c_int64, c_int, _f32)
+_bind("metal_reduce_sum_resident", c_int, c_void_p, c_int64, c_int, _f32)
 
 
 def reduce_sum(x, compensated: bool = True) -> float:

@@ -43,13 +43,11 @@ CONVERGED_CORR = 2.0 ** -50
 
 @cache
 def _lib():
-    from . import _capi
+    from ._capi._runtime import _bind, _f32
 
-    fn = _capi.lib.metal_refine_batch_f64
-    f64p, f32p = POINTER(c_double), POINTER(c_float)
-    fn.argtypes = [f64p, f64p, f64p, f32p, f32p, c_int64, c_int64, c_int, c_int]
-    fn.restype = c_int
-    return fn
+    f64p = POINTER(c_double)
+    return _bind("metal_refine_batch_f64", c_int, f64p, f64p, f64p, _f32, _f32,
+                 c_int64, c_int64, c_int, c_int)
 
 
 def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3,

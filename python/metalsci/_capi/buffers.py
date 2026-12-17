@@ -5,20 +5,13 @@ from ctypes import c_void_p, c_int64
 
 import numpy as np
 
-from ._runtime import lib, _f32, _c_f32, _ptr
+from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
-lib.metal_device_name.restype = ctypes.c_char_p
-lib.metal_device_name.argtypes = []
-
-lib.metal_buffer_alloc.argtypes = [c_int64]
-lib.metal_buffer_alloc.restype = c_void_p
-lib.metal_buffer_upload.argtypes = [c_void_p, _f32, c_int64]
-lib.metal_buffer_upload.restype = None
-lib.metal_buffer_download.argtypes = [c_void_p, _f32, c_int64]
-lib.metal_buffer_download.restype = None
-lib.metal_buffer_free.argtypes = [c_void_p]
-lib.metal_buffer_free.restype = None
-
+_bind("metal_device_name", ctypes.c_char_p)
+_bind("metal_buffer_alloc", c_void_p, c_int64)
+_bind("metal_buffer_upload", None, c_void_p, _f32, c_int64)
+_bind("metal_buffer_download", None, c_void_p, _f32, c_int64)
+_bind("metal_buffer_free", None, c_void_p)
 
 
 def device_name() -> str:

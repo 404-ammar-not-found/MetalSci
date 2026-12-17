@@ -47,6 +47,19 @@ dylib_path = _find_dylib()
 lib = ctypes.CDLL(dylib_path)
 
 
+def _bind(name: str, restype: type | None, *argtypes: type) -> ctypes._CFuncPtr:
+    """Declare a C signature on the shared CDLL. Use None for a void return."""
+    # CDLL caches attribute lookups (but not lib[name]). Never silently change
+    # a signature already used by another wrapper, especially a handle type.
+    fn = getattr(lib, name)
+    if fn.argtypes is None:
+        fn.restype = restype
+        fn.argtypes = list(argtypes)
+    elif tuple(fn.argtypes) != argtypes or fn.restype is not restype:
+        raise TypeError(f"Conflicting ctypes signature for {name}")
+    return fn
+
+
 def library_path() -> str:
     """Absolute path of the loaded libmetalsci.dylib (used by metalsci.ffi)."""
     return dylib_path

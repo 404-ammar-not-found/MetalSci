@@ -1,32 +1,22 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import c_void_p, c_int, c_int64, c_float, POINTER
+from ctypes import c_void_p, c_int, c_int64, c_float
 
 import numpy as np
 
-from ._runtime import lib, _f32, _i32, _c_f32, _ptr, _ptr_i32
+from ._runtime import lib, _bind, _f32, _i32, _c_f32, _ptr, _ptr_i32
 
-lib.metal_mlp_create.argtypes = [c_int64, c_int64, c_int64, c_int64, c_int64]
-lib.metal_mlp_create.restype = c_void_p
-lib.metal_mlp_destroy.argtypes = [c_void_p]
-lib.metal_mlp_destroy.restype = None
-lib.metal_mlp_set_params.argtypes = [c_void_p, _f32, _f32, _f32, _f32]
-lib.metal_mlp_set_params.restype = None
-lib.metal_mlp_get_params.argtypes = [c_void_p, _f32, _f32, _f32, _f32]
-lib.metal_mlp_get_params.restype = None
-lib.metal_mlp_upload_batch.argtypes = [c_void_p, _f32, _i32, c_int64]
-lib.metal_mlp_upload_batch.restype = None
-lib.metal_mlp_forward.argtypes = [c_void_p, c_int64, _f32]
-lib.metal_mlp_forward.restype = c_int
-lib.metal_mlp_train_step.argtypes = [c_void_p, c_int64, c_float, POINTER(c_float)]
-lib.metal_mlp_train_step.restype = c_int
-lib.metal_mlp_upload_chunk.argtypes = [c_void_p, _f32, _i32, c_int64, c_int64]
-lib.metal_mlp_upload_chunk.restype = None
-lib.metal_mlp_train_steps.argtypes = [c_void_p, c_int64, c_int64, c_float]
-lib.metal_mlp_train_steps.restype = c_int
-lib.metal_mlp_last_loss.argtypes = [c_void_p]
-lib.metal_mlp_last_loss.restype = c_float
+_bind("metal_mlp_create", c_void_p, c_int64, c_int64, c_int64, c_int64, c_int64)
+_bind("metal_mlp_destroy", None, c_void_p)
+_bind("metal_mlp_set_params", None, c_void_p, _f32, _f32, _f32, _f32)
+_bind("metal_mlp_get_params", None, c_void_p, _f32, _f32, _f32, _f32)
+_bind("metal_mlp_upload_batch", None, c_void_p, _f32, _i32, c_int64)
+_bind("metal_mlp_forward", c_int, c_void_p, c_int64, _f32)
+_bind("metal_mlp_train_step", c_int, c_void_p, c_int64, c_float, _f32)
+_bind("metal_mlp_upload_chunk", None, c_void_p, _f32, _i32, c_int64, c_int64)
+_bind("metal_mlp_train_steps", c_int, c_void_p, c_int64, c_int64, c_float)
+_bind("metal_mlp_last_loss", c_float, c_void_p)
 
 
 class Mlp:

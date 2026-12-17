@@ -5,15 +5,12 @@ from ctypes import c_void_p, c_int, c_int64
 import numpy as np
 
 from .. import routing as _routing
-from ._runtime import lib, _f32, _c_f32, _ptr
+from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
-lib.metal_batched_solve_f32.argtypes = [_f32, _f32, _f32, _f32, c_int64, c_int64, c_int]
-lib.metal_batched_solve_f32.restype = c_int
-lib.metal_batched_solve_resident.argtypes = [c_void_p, c_void_p, c_void_p, c_void_p,
-                                             c_int64, c_int64, c_int]
-lib.metal_batched_solve_resident.restype = c_int
-lib.metal_batched_solve_cpu_f32.argtypes = [_f32, _f32, _f32, c_int64, c_int64]
-lib.metal_batched_solve_cpu_f32.restype = None
+_bind("metal_batched_solve_f32", c_int, _f32, _f32, _f32, _f32, c_int64, c_int64, c_int)
+_bind("metal_batched_solve_resident", c_int, c_void_p, c_void_p, c_void_p, c_void_p,
+      c_int64, c_int64, c_int)
+_bind("metal_batched_solve_cpu_f32", None, _f32, _f32, _f32, c_int64, c_int64)
 
 
 def batched_solve(A, rhs, return_pivmin: bool = False, spd: bool = False,
