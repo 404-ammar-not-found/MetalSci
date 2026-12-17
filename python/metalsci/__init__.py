@@ -38,6 +38,7 @@ from ._capi import (DeviceBuffer, device_name, library_path, reduce_sum,
                     df64_binop, df64_binop_resident, df64_stencil3,
                     to_df64, from_df64)
 from . import bsolve, repro, routing, refine, optimize, signal, stats
+from ._capi.async_mps import matmul_resident_mps_async
 from .refine import solve
 from .mlp import CpuMlp, prefer_gpu
 
@@ -46,7 +47,7 @@ __version__ = "0.8.0"
 
 __all__ = [
     "__version__",
-    "matmul", "device_name", "devices", "library_path",
+    "matmul", "matmul_resident_mps_async", "device_name", "devices", "library_path",
     "DeviceBuffer", "Mlp", "CpuMlp", "prefer_gpu", "MLP_DEVICES",
     "reduce_sum", "reduce_sum_resident", "cholesky", "cholesky_resident",
     "routing", "repro", "bsolve", "refine", "solve", "optimize", "signal", "stats",

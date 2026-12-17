@@ -94,6 +94,7 @@ set(CAPI_SOURCES
     src/capi/capi_curve_fit.mm
     src/capi/capi_multi_peak.mm
     src/capi/capi_matmul.mm
+    src/capi/capi_async.mm
     src/capi/capi_reduce.mm
     src/capi/capi_cholesky.mm
     src/capi/capi_batched_solve.mm
