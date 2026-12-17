@@ -42,3 +42,8 @@ def curve_fit(model, x, y, initial, *, max_iter=40):
         output_shapes=[initial.shape, shape, shape, shape],
         output_dtypes=[mx.float32, mx.float32, mx.int32, mx.int32], stream=mx.gpu)
     return FitResult(*outputs, backend='mlx', objective=outputs[1])
+
+
+from ._mlx_bootstrap import BootstrapResult, bootstrap
+
+__all__ += ['bootstrap', 'BootstrapResult']
