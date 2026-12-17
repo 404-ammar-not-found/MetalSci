@@ -15,7 +15,7 @@ CPU is 7% faster at 1M and 8% faster at 100k.
 |---|---|
 | Metal f32 (host in/out) | `metalsci.optimize._metal`, which is the `curve_fit` Metal path. It includes upload, one command buffer, wait and readback. |
 | Metal f32 MLX-resident | `metalsci.mlx.curve_fit` on `mx.array` inputs that are already evaluated. Outputs are evaluated with `mx.eval`. |
-| CPU f32 | `benchmarks/fit_cpu.cpp`, `clang++ -O3 -mcpu=native`, Accelerate vForce `vvexpf` |
+| CPU f32 | `src/cpu/fit_cpu.cpp`, `clang++ -O3 -mcpu=native`, Accelerate vForce `vvexpf` |
 | CPU f32 libm exp | The same code, with a `std::exp` loop instead of vForce |
 | CPU f64 | The same code templated on `double` (`vvexp`). It is the quality reference. |
 
@@ -119,7 +119,6 @@ the other, because their reduction orders differ.
   branches and were not timed.
 - The test hardware was the M4 Pro only. The ratios depend on core count and GPU
   size.
-- The CPU baseline is a benchmark artifact. It is not a library backend, and it is
-  not wired into `device="auto"`.
-- This page has not yet been linked from `docs/README.md`. That file is outside
-  this change's scope.
+- These historical measurements predate the [production CPU backend](CPU_FIT_ROUTING.md).
+  The standalone benchmark now builds the shared solver source with benchmark-only
+  controls; GCD scratch is now per chunk rather than retained in thread-local storage.

@@ -1,4 +1,4 @@
-// Native CPU baseline for the Metal curve fitter (kernels/curve_fit.metal).
+// Native CPU backend for the Metal curve fitter (kernels/curve_fit.metal).
 //
 // Same model, same starts, same Levenberg-Marquardt schedule, same termination
 // and status codes as the Metal kernel; only the arithmetic engine differs:
@@ -6,12 +6,15 @@
 //   * each row is processed as contiguous sample vectors, exponentials go
 //     through Accelerate vForce (vvexpf / vvexp) or libm, and the 15 normal
 //     equation reductions are one fused, NEON-vectorised pass.
-// Built by benchmarks/bench_fit_cpu.py into a cache directory outside build/.
+// The standalone benchmark additionally exposes thread count and libm controls.
 //
 // Reductions use `#pragma clang fp reassociate(on)` *only* inside
-// accumulate(); elementwise model code keeps strict IEEE semantics. Metal's
+// accumulate() and reduce_sum(); elementwise model code keeps strict IEEE semantics. Metal's
 // SIMD-group reductions are also reassociated, so neither side is bitwise
 // reproducible against the other; fit quality is compared, not bits.
+#ifndef FIT_CPU_BENCHMARK
+#include "metalsci/capi/metal_capi_curve_fit.h"
+#endif
 #include <Accelerate/Accelerate.h>
 #include <dispatch/dispatch.h>
 
@@ -62,7 +65,7 @@ Sums<T> accumulate(const T* v, const T* j1, const T* j2, const T* r, int m, bool
     if (gaussian) {
         T H[4][4] = {{s00, s01, s02, s0}, {s01, s11, s12, s1},
                      {s02, s12, s22, s2}, {s0, s1, s2, T(m)}};
-        std::copy(&H[0][0], &H[0][0] + 16, &s.h[0][0]);
+        for (int i = 0; i < 4; ++i) std::copy_n(H[i], 4, s.h[i]);
         s.g[0] = g0; s.g[1] = g1; s.g[2] = g2; s.g[3] = gr;
     } else {
         T H[3][3] = {{s00, s01, s0}, {s01, s11, s1}, {s0, s1, T(m)}};
@@ -215,8 +218,9 @@ int run(const T* x, const T* y, const T* init, T* params, T* rss, int32_t* statu
         int32_t* iterations, int64_t batch, int64_t samples, int n, int limit,
         int threads, int exp_mode) {
     try {
-        if (batch < 1 || samples < n || (n != 3 && n != 4) || limit < 1 || limit > 256 ||
-            samples > (1 << 30)) return 1;
+        if (!x || !y || !init || !params || !rss || !status || !iterations ||
+            batch < 1 || samples < n || (n != 3 && n != 4) || limit < 1 || limit > 256 ||
+            samples > (1 << 30) || batch > INT32_MAX / samples) return 1;
         const bool vforce = exp_mode == 0;
         const int m = int(samples);
         constexpr int64_t kChunk = 64;  // rows per task; amortises scheduling
@@ -227,16 +231,22 @@ int run(const T* x, const T* y, const T* init, T* params, T* rss, int32_t* statu
                 fit_row(x, y + row*samples, init + row*n, params + row*n, rss + row,
                         status + row, iterations + row, m, n, limit, vforce, s);
         };
-        if (threads == 1) {
+        if (threads == 1 || chunks == 1) {
             Scratch<T> s; s.resize(m);
             for (int64_t c = 0; c < chunks; ++c) work(c, s);
-        } else if (threads <= 0) {  // GCD: all P+E cores, system-managed width
+        } else if (threads <= 0) {
+            // Never unwind across a dispatch boundary or retain large TLS buffers.
+            std::atomic<bool> failed{false};
+            auto* error = &failed;
             dispatch_queue_t q = dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0);
             dispatch_apply(size_t(chunks), q, ^(size_t c) {
-                thread_local Scratch<T> s;
-                if (s.z.size() < size_t(m)) s.resize(m);
-                work(int64_t(c), s);
+                try {
+                    Scratch<T> s; s.resize(m);
+                    work(int64_t(c), s);
+                } catch (...) { error->store(true); }
             });
+            if (failed.load()) return 2;
+#ifdef FIT_CPU_BENCHMARK
         } else {
             std::atomic<int64_t> next{0};
             std::vector<std::thread> pool;
@@ -246,6 +256,7 @@ int run(const T* x, const T* y, const T* init, T* params, T* rss, int32_t* statu
                     for (int64_t c; (c = next.fetch_add(1)) < chunks;) work(c, s);
                 });
             for (auto& t : pool) t.join();
+#endif
         }
         return 0;
     } catch (const std::exception&) {
@@ -258,6 +269,18 @@ int run(const T* x, const T* y, const T* init, T* params, T* rss, int32_t* statu
 }  // namespace
 
 extern "C" {
+#ifndef FIT_CPU_BENCHMARK
+int metal_cpu_curve_fit_f32(const float* x, const float* y, const float* init, float* params,
+                            float* rss, int32_t* status, int32_t* iterations, int64_t batch,
+                            int64_t samples, int n, int limit) {
+    return run(x, y, init, params, rss, status, iterations, batch, samples, n, limit, 0, 0);
+}
+int metal_cpu_curve_fit_f64(const double* x, const double* y, const double* init, double* params,
+                            double* rss, int32_t* status, int32_t* iterations, int64_t batch,
+                            int64_t samples, int n, int limit) {
+    return run(x, y, init, params, rss, status, iterations, batch, samples, n, limit, 0, 0);
+}
+#else
 // threads: 1 serial, 0 GCD dispatch_apply, k>1 std::thread pool of k.
 // exp_mode: 0 vForce, 1 libm. Returns 0 on success.
 int fit_cpu_f32(const float* x, const float* y, const float* init, float* params,
@@ -272,4 +295,5 @@ int fit_cpu_f64(const double* x, const double* y, const double* init, double* pa
     return run(x, y, init, params, rss, status, iterations, batch, samples, n, limit,
                threads, exp_mode);
 }
+#endif
 }

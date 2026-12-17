@@ -9,7 +9,7 @@ the same traces, and compared with a float64 run of the CPU solver.
     .venv/bin/python benchmarks/bench_fit_cpu.py                  # 100k per model
     .venv/bin/python benchmarks/bench_fit_cpu.py --batch 1000000 --reps 5
 
-The CPU code (benchmarks/fit_cpu.cpp) is compiled with clang++ -O3 -mcpu=native
+The CPU code (src/cpu/fit_cpu.cpp) is compiled with clang++ -O3 -mcpu=native
 against Accelerate into a per-user cache directory, never into build/.
 Timings are medians of warmed runs, host arrays in and out for both arms
 (Metal includes its upload/readback and command-buffer wait).
@@ -31,8 +31,8 @@ sys.path.insert(0, str(ROOT))
 from examples.fit_curves import demo, predict  # noqa: E402
 from metalsci.optimize import _metal  # noqa: E402
 
-SOURCE = Path(__file__).with_name('fit_cpu.cpp')
-FLAGS = ['-O3', '-std=c++17', '-mcpu=native', '-shared', '-fPIC', '-Wall', '-Wextra',
+SOURCE = ROOT / 'src/cpu/fit_cpu.cpp'
+FLAGS = ['-DFIT_CPU_BENCHMARK', '-O3', '-std=c++17', '-mcpu=native', '-shared', '-fPIC', '-Wall', '-Wextra',
          '-framework', 'Accelerate']
 BOUNDS = {'gaussian': ([.7, -.65, .5, -.1], [1.5, .65, 1.25, .1]),
           'exponential': ([.7, .5, -.1], [1.5, 1.25, .1])}
