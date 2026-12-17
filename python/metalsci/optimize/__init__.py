@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 
 from .._capi._runtime import lib, _ptr, _ptr_i32
-from ._models import MODELS, estimate, layout, real
+from ._models import MODELS, despike, estimate, layout, real
 
 __all__ = ["curve_fit", "FitResult"]
 
@@ -20,7 +20,8 @@ __all__ = ["curve_fit", "FitResult"]
 class FitResult:
     """Per-curve arrays in the input backend. Only use rows with converged=True.
 
-    rss is the residual sum of squares. iterations counts accepted and rejected
+    rss is unweighted. objective is twice SciPy cost (weighted, loss-adjusted).
+    iterations counts accepted and rejected
     proposals. status: 0 converged, 1 iteration limit, 2 invalid input/arithmetic,
     3 flat data or rank loss, 4 stalled. Failed rows may retain initial parameters.
     """
@@ -30,6 +31,7 @@ class FitResult:
     iterations: Any
     backend: str = 'metal'
     covariance: Any = None
+    objective: Any = None
 
     @property
     def stderr(self):
@@ -77,7 +79,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     y[..., height, width] for gaussian2d. Omit initial for built-in estimates.
     Custom model(x, *params) needs initial. Weights are inverse variances.
     Auto selects Metal for built-in linear-loss fits, SciPy for custom models
-    or robust losses, and hybrid for precision='refined'. Explicit backends never fall back.
+    or robust losses, and hybrid for precision='refined'. Explicit Metal also
+    supports Huber and soft_l1 on built-ins. Explicit backends never fall back.
     """
     if backend not in ('auto', 'metal', 'scipy', 'hybrid'):
         raise ValueError('unknown backend')
@@ -91,6 +94,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
         raise ValueError(f'unknown model: {model}')
     if custom and initial is None:
         raise ValueError('custom models require initial parameters')
+    from ._advanced import validate_loss
+    f_scale = validate_loss(loss, f_scale, covariance)
     raw_y = real(y)
     x, y = layout(model, x, raw_y)
     automatic = initial is None
@@ -109,7 +114,10 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
         chunk = max(1, 1_000_000 // y.shape[-1])
         initial = np.empty((len(rows), n))
         for i in range(0, len(rows), chunk):
-            initial[i:i+chunk] = estimate(model, x, rows[i:i+chunk])
+            data = rows[i:i+chunk]
+            if loss in ('huber', 'soft_l1'):
+                data = despike(model, x, data)
+            initial[i:i+chunk] = estimate(model, x, data)
         initial = initial.reshape(y.shape[:-1]+(n,))
     if initial.shape[-1] != n:
         raise ValueError(f'expected {n} parameters')
@@ -118,16 +126,16 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     options = model == 'voigt' or covariance or weights is not None or bounds is not None
     if absolute_sigma and not covariance:
         raise ValueError('absolute_sigma requires covariance=True')
-    if covariance and loss != 'linear':
-        raise ValueError('ordinary least-squares covariance is not valid for robust losses')
-    if loss not in ('linear', 'soft_l1', 'huber', 'cauchy', 'arctan') or not 0 < f_scale < np.inf:
-        raise ValueError('invalid loss or f_scale')
     requested = {'f32': 'metal', 'f64': 'scipy', 'refined': 'hybrid'}.get(precision)
     if backend == 'auto':
         backend = requested or ('scipy' if advanced else 'metal')
     if requested and backend != requested:
         raise ValueError('backend and precision disagree')
-    if advanced and backend != 'scipy':
+    if backend == 'metal' and not custom and loss in ('huber', 'soft_l1'):
+        if not float(np.finfo(np.float32).tiny) <= f_scale <= float(np.finfo(np.float32).max):
+            raise ValueError('f_scale must be a positive normal float32')
+        options = True
+    elif advanced and backend != 'scipy':
         raise ValueError('this model or option requires backend="scipy"')
     if backend == 'hybrid' and (options or model not in ('gaussian', 'exponential')):
         raise ValueError('hybrid supports plain gaussian and exponential only')
@@ -152,7 +160,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
                 raise ValueError('bounds collapse at float32 precision')
             if automatic:
                 initial = np.clip(initial, *box)
-            return _metal(model, x, y, initial, max_iter, w, box, covariance, absolute_sigma)
+            return _metal(model, x, y, initial, max_iter, w, box, covariance, absolute_sigma,
+                          loss, f_scale)
         from ._advanced import scipy_fit
         return scipy_fit(model, x, y, initial, max_iter, w, loss, f_scale, (lo, hi),
                          covariance, absolute_sigma, automatic)
@@ -163,7 +172,8 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     return result
 
 
-def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=False, absolute=False):
+def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=False,
+           absolute=False, loss='linear', f_scale=1.):
     shape, n, limit = y.shape[:-1], initial.shape[-1], max_iter
     batch, samples = math.prod(shape), y.shape[-1]
     if batch*max(samples, 36 if covariance else 32) > 2**31-1:
@@ -176,11 +186,14 @@ def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=Fa
     args = (_ptr(x), _ptr(y), _ptr(initial), _ptr(params), _ptr(rss),
             _ptr_i32(status), _ptr_i32(iterations), batch, samples, n, limit)
     cov = None
+    objective = rss
     if box is None:
         rc = _native(model in ('lorentzian', 'gaussian2d'))(*args)
     else:
-        fn = lib.metal_fit_options_f32
-        fn.argtypes = _native(False).argtypes + [c_int] + [POINTER(c_float)]*3 + [c_int]
+        objective = np.empty_like(rss)
+        fn = lib.metal_fit_loss_f32
+        fn.argtypes = (_native(False).argtypes + [c_int] + [POINTER(c_float)]*3 +
+                       [c_int, c_int, c_float, POINTER(c_float)])
         fn.restype = c_int
         if weights is not None:
             weights = np.ascontiguousarray(weights, np.float32)
@@ -189,7 +202,9 @@ def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=Fa
         if covariance:
             cov = np.empty(shape+(n,n), np.float32)
         rc = fn(*args, model == 'lorentzian', None if weights is None else _ptr(weights),
-                _ptr(box), None if cov is None else _ptr(cov), absolute)
+                _ptr(box), None if cov is None else _ptr(cov), absolute,
+                ('linear', 'huber', 'soft_l1').index(loss),
+                1. if loss == 'linear' else f_scale, _ptr(objective))
     if rc:
         raise RuntimeError(f'Metal curve fitting failed (rc={rc})')
-    return FitResult(params, rss, status, iterations, covariance=cov)
+    return FitResult(params, rss, status, iterations, covariance=cov, objective=objective)

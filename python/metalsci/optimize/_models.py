@@ -50,8 +50,29 @@ def evaluate(model, x, p):
     return (a/(1+z*z) if model == 'lorentzian' else a*np.exp(-.5*z*z)) + b
 
 
+def despike(model, x, y):
+    """Median-filter only the seed data, never the residuals or weights."""
+    if model == 'gaussian2d':
+        h, w = np.unique(x[1]).size, np.unique(x[0]).size
+        if h*w != x.shape[-1]:  # repeated coordinates
+            return y
+        image = y.reshape(-1, h, w)
+        padded = np.pad(image, ((0, 0), (1, 1), (1, 1)), mode='edge')
+        return np.median([image, padded[:, :-2, 1:-1], padded[:, 2:, 1:-1],
+                          padded[:, 1:-1, :-2], padded[:, 1:-1, 2:]], axis=0).reshape(y.shape)
+    if x.size < 5:  # too few independent windows to estimate a peak or decay
+        return y
+    order = np.argsort(x)
+    ordered = y[..., order]
+    filtered = np.median(np.lib.stride_tricks.sliding_window_view(ordered, 3, axis=-1), axis=-1)
+    # Extend the first/last window to suppress isolated endpoint spikes too.
+    ordered[..., 1:-1] = filtered
+    ordered[..., 0], ordered[..., -1] = filtered[..., 0], filtered[..., -1]
+    return ordered[..., np.argsort(order)]
+
+
 def estimate(model, x, y):
-    """Use extrema and half height; both positive peaks and dips are supported."""
+    """Use extrema, half height or image moments for positive peaks and dips."""
     x = x.astype(float, copy=False)
     y = y.astype(float, copy=False)
     if model == 'exponential':
@@ -67,25 +88,35 @@ def estimate(model, x, y):
     if model == 'gaussian2d':
         border = np.any((x == x.min(axis=1, keepdims=True)) |
                         (x == x.max(axis=1, keepdims=True)), axis=0)
-        axes = x
     else:
         border = np.argsort(x)[[0, -1]]
-        axes = x[None]
     b = np.median(y[..., border], axis=-1).astype(float)
     d = y - b[..., None]
     peak = np.argmax(abs(d), axis=-1)
     a = np.take_along_axis(d, peak[..., None], axis=-1)[..., 0]
-    half = d*np.sign(a[..., None]) >= .5*abs(a[..., None])
-    widths = []
-    for axis in axes:
-        left = np.min(np.where(half, axis, np.inf), axis=-1)
-        right = np.max(np.where(half, axis, -np.inf), axis=-1)
-        spacing = np.ptp(axis) / max(1, np.unique(axis).size-1)
-        widths.append(np.maximum((right-left+spacing)/2, spacing))
-    c, w = axes[0][peak], widths[0]
     if model == 'gaussian2d':
-        params = (a, c, axes[1][peak], w/1.17741, widths[1]/1.17741, b)
-    elif model == 'voigt':
+        # Half-height extents bridge disconnected structures. Use a centroid
+        # and RMS radii of the high-contrast core, relative to the peak pixel.
+        contrast = d*np.sign(a[..., None])
+        mass = np.maximum(contrast - .25*abs(a[..., None]), 0)**2
+        total = mass.sum(axis=-1, keepdims=True)
+        mass /= np.where(total > 0, total, 1)
+        centers, widths = [], []
+        for axis in x:
+            origin = axis[peak]
+            offset = np.sum(mass*(axis-origin[..., None]), axis=-1)
+            center = origin + offset
+            variance = np.sum(mass*(axis-center[..., None])**2, axis=-1)
+            spacing = np.ptp(axis) / max(1, np.unique(axis).size-1)
+            centers.append(center)
+            widths.append(np.maximum(np.sqrt(variance), spacing))
+        return np.stack((a, *centers, *widths, b), axis=-1)
+    half = d*np.sign(a[..., None]) >= .5*abs(a[..., None])
+    left = np.min(np.where(half, x, np.inf), axis=-1)
+    right = np.max(np.where(half, x, -np.inf), axis=-1)
+    spacing = np.ptp(x) / max(1, np.unique(x).size-1)
+    c, w = x[peak], np.maximum((right-left+spacing)/2, spacing)
+    if model == 'voigt':
         # At this fixed gamma/sigma the peak density scales as 1/w.
         sigma, gamma = .6*w, .45*w
         params = (a*w*2.5, c, sigma, gamma, b)

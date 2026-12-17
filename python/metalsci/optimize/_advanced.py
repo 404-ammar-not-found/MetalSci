@@ -5,6 +5,17 @@ import numpy as np
 from ._models import evaluate
 
 
+def validate_loss(loss, scale, covariance):
+    if not isinstance(loss, str) or loss not in ('linear', 'huber', 'soft_l1', 'cauchy', 'arctan'):
+        raise ValueError('invalid loss')
+    if covariance and loss != 'linear':
+        raise ValueError('ordinary least-squares covariance is not valid for robust losses')
+    value = np.asarray(scale)
+    if value.ndim or value.dtype.kind not in 'iuf' or not 0 < float(value) < np.inf:
+        raise ValueError('f_scale must be a finite positive scalar')
+    return float(value)
+
+
 def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
               covariance, absolute_sigma, automatic):
     try:
@@ -17,6 +28,7 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
     p = np.array(p0, dtype=float, order='C', copy=True).reshape(-1, n)
     status = np.full(len(p), 2, np.int32)
     rss = np.full(len(p), np.inf)
+    objective = np.full_like(rss, np.inf)
     count = np.zeros(len(p), np.int32)
     cov = np.full((len(p), n, n), np.nan) if covariance else None
     lo, hi = bounds
@@ -30,7 +42,7 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
         if (not np.isfinite(row).all() or not np.isfinite(p[i]).all() or
                 np.any(p[i] < lo) or np.any(p[i] > hi)):
             continue
-        if np.count_nonzero(weight) < n or (not callable(model) and np.ptp(row) == 0):
+        if np.count_nonzero(weight) < n or (not callable(model) and np.ptp(row[weight > 0]) == 0):
             status[i] = 3
             continue
         root = np.sqrt(weight)
@@ -47,6 +59,9 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
             p[i] = fit.x
             r = evaluate(model, x, fit.x)-row
             rss[i] = r @ r
+            objective[i] = 2*fit.cost
+            if not np.isfinite(objective[i]) or not np.isfinite(rss[i]):
+                continue
             if not fit.success:
                 status[i] = 1 if fit.status == 0 else 4
                 continue
@@ -64,7 +79,7 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
         except (FloatingPointError, np.linalg.LinAlgError):
             continue
     return FitResult(p.reshape(p0.shape), rss.reshape(shape), status.reshape(shape),
-                     count.reshape(shape), backend='scipy',
+                     count.reshape(shape), backend='scipy', objective=objective.reshape(shape),
                      covariance=None if cov is None else cov.reshape(shape+(n, n)))
 
 
@@ -120,4 +135,5 @@ def polish(model, x, y, result):
         rss[active] = np.sum((y[active]-evaluate(model, x, p[active]))**2, axis=1)
     shape = result.status.shape
     return replace(result, params=p.reshape(result.params.shape), backend='hybrid',
-                   status=status.reshape(shape), rss=rss.reshape(shape), iterations=count.reshape(shape))
+                   status=status.reshape(shape), rss=rss.reshape(shape), objective=rss.reshape(shape),
+                   iterations=count.reshape(shape))
