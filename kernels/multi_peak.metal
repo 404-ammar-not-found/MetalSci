@@ -3,12 +3,12 @@
 constant constexpr uint MP = 14;
 struct Spectrum {
     uint samples, peaks, model, bg, limit;
-    uint linear_count() const constant { return peaks+bg; }
-    uint stride() const constant { return model==2 ? 3 : 2; }
-    uint size() const constant { return linear_count()+peaks*stride(); }
+    uint linear_count() const thread { return peaks+bg; }
+    uint stride() const thread { return model==2 ? 3 : 2; }
+    uint size() const thread { return linear_count()+peaks*stride(); }
 };
 
-inline float spectrum(float x, constant Spectrum& d, thread const float* p, thread float* j) {
+inline float spectrum(float x, Spectrum d, thread const float* p, thread float* j) {
     j[d.peaks]=1;
     float f=p[d.peaks];
     if (d.bg==2) {
@@ -63,8 +63,9 @@ inline bool solve_system(thread float (&h)[N][N], thread float* g, uint n, uint 
     return true;
 }
 
-template<uint N>
-inline bool gram(device const float* x, device const float* y, constant Spectrum& d,
+// MLX can bind small inputs in constant rather than device address space.
+template<uint N, typename X, typename Y>
+inline bool gram(X x, Y y, Spectrum d,
                  thread const float* p, uint lane, uint n, thread float (&h)[N][N],
                  thread float* g, thread float* scale) {
     float j[MP];
@@ -86,7 +87,8 @@ inline bool gram(device const float* x, device const float* y, constant Spectrum
 
 // Re-optimize amplitudes and background at every trial shape. Solve for a
 // correction, not absolute coefficients, for accuracy near the solution.
-inline bool project(device const float* x, device const float* y, constant Spectrum& d,
+template<typename X, typename Y>
+inline bool project(X x, Y y, Spectrum d,
                     thread float* p, uint lane) {
     uint n=d.linear_count();
     float h[5][5]={}, g[5]={}, scale[5], step[5];
@@ -95,17 +97,16 @@ inline bool project(device const float* x, device const float* y, constant Spect
     return true;
 }
 
-kernel void multi_peak(device const float* x [[buffer(0)]], device const float* y [[buffer(1)]],
-                       device float* params [[buffer(2)]], device float* residual [[buffer(3)]],
-                       device int* status [[buffer(4)]], device int* iterations [[buffer(5)]],
-                       constant Spectrum& d [[buffer(6)]], uint row [[threadgroup_position_in_grid]],
-                       uint lane [[thread_index_in_simdgroup]]) {
+template<typename X, typename Y, typename P>
+inline void fit_spectrum(X x, Y y, P initial, device float* params, device float* residual,
+                         device int* status, device int* iterations, Spectrum d,
+                         uint row, uint lane) {
     uint n=d.size(), first=d.linear_count(), tries=0;
     y+=row*d.samples; residual+=row*d.samples; params+=row*n;
     float p[MP], j[MP], damping=.001f;
     int code=1;
     for (uint a=0; a<n; ++a) {
-        p[a]=params[a];
+        p[a]=initial[row*n+a];
         if (!isfinite(p[a]) || (a>=first && (a-first)%d.stride()!=0 && p[a]<=0)) code=2;
     }
     bool valid=true;
@@ -196,3 +197,13 @@ kernel void multi_peak(device const float* x [[buffer(0)]], device const float* 
         status[row]=code; iterations[row]=tries;
     }
 }
+
+#ifndef METALSCI_MLX
+kernel void multi_peak(device const float* x [[buffer(0)]], device const float* y [[buffer(1)]],
+                       device float* params [[buffer(2)]], device float* residual [[buffer(3)]],
+                       device int* status [[buffer(4)]], device int* iterations [[buffer(5)]],
+                       constant Spectrum& d [[buffer(6)]], uint row [[threadgroup_position_in_grid]],
+                       uint lane [[thread_index_in_simdgroup]]) {
+    fit_spectrum(x,y,params,params,residual,status,iterations,d,row,lane);
+}
+#endif

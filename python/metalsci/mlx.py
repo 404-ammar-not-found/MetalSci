@@ -45,5 +45,6 @@ def curve_fit(model, x, y, initial, *, max_iter=40):
 
 
 from ._mlx_bootstrap import BootstrapResult, bootstrap
+from ._mlx_peaks import fit_peaks
 
-__all__ += ['bootstrap', 'BootstrapResult']
+__all__ += ['bootstrap', 'BootstrapResult', 'fit_peaks']

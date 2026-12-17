@@ -63,7 +63,7 @@ version = { attr = "metalsci.__version__" }
 
 [tool.setuptools.package-data]
 # PEP 561 marker: the package ships inline type hints.
-metalsci = ["py.typed"]
+metalsci = ["py.typed", "_kernels/*.metal"]
 
 [tool.setuptools.packages.find]
 where = ["python"]

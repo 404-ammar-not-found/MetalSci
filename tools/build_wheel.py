@@ -221,6 +221,12 @@ assert lib == os.path.join(pkg, "libmetalsci.dylib"), lib
 assert "site-packages" in pkg and os.path.commonpath([repo, pkg]) != repo, pkg
 assert os.path.commonpath([repo, os.path.realpath(os.getcwd())]) != repo
 assert "jax" not in sys.modules, "importing metalsci pulled in jax"
+assert "mlx.core" not in sys.modules, "importing metalsci pulled in MLX"
+# Resident peak fitting compiles these resources lazily from the installed package.
+from importlib.resources import files
+sources = files('metalsci').joinpath('_kernels')
+assert 'inline float voigt(' in sources.joinpath('voigt.metal').read_text(encoding='utf8')
+assert 'inline void fit_spectrum(' in sources.joinpath('multi_peak.metal').read_text(encoding='utf8')
 print("metalsci", metalsci.__version__, "| device:", metalsci.device_name())
 print("dylib:", lib)
 
