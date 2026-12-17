@@ -40,7 +40,7 @@ embed_metal(${CMAKE_SOURCE_DIR}/kernels/df64.metal
 embed_metal(${CMAKE_SOURCE_DIR}/kernels/nn.metal
             ${GEN_DIR}/kernels_nn.h
             nn_msl)
-foreach(op repro refine refine_batch curve_fit fit_peaks voigt)
+foreach(op repro refine refine_batch curve_fit fit_peaks voigt multi_peak)
   embed_metal(${CMAKE_SOURCE_DIR}/kernels/${op}.metal ${GEN_DIR}/kernels_${op}.h ${op}_msl)
 endforeach()
 add_custom_target(embed_kernels DEPENDS ${EMBED_OUTPUTS})
@@ -90,6 +90,7 @@ set(JAX_FFI_INCLUDE_DIR "" CACHE PATH "jaxlib include dir providing xla/ffi/api 
 set(CAPI_SOURCES
     src/capi/capi_buffers.mm
     src/capi/capi_curve_fit.mm
+    src/capi/capi_multi_peak.mm
     src/capi/capi_matmul.mm
     src/capi/capi_reduce.mm
     src/capi/capi_cholesky.mm

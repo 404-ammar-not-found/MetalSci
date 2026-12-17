@@ -27,6 +27,7 @@ questions, because a feature that cannot answer them is not finished:
 | [Fit gradients](features/FIT_GRAD.md) | v0.8.0 | JAX and MLX implicit reverse-mode differentiation. |
 | [Binary wheels](features/WHEELS.md) | v0.8.0 | Build and verify a precompiled macOS arm64 wheel. |
 | [Batched curve fitting](features/CURVE_FITTING.md) | v0.8.0 | Gaussian peaks and exponential decays on Metal with NumPy and MLX. |
+| [Overlapping spectral peaks](features/MULTI_PEAK.md) | v0.8.0 | Variable projection on Metal for Gaussian, Lorentzian and Voigt mixtures; hyperspectral map example. |
 | [Reproducible reductions](features/REPRODUCIBLE_REDUCTIONS.md) | v0.8.0 | Order-independent f32 reductions and CPU/GPU bit checks. |
 | [Dense SPD refinement](features/REFINED_SOLVE.md) | v0.8.0 | Mixed-precision correction, reproducible residuals and comparisons with LAPACK. |
 | [Refined batches](features/REFINED_BATCH.md) | v0.8.0 | Per-system factorization and correction in a single GPU dispatch. |
