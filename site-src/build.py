@@ -17,6 +17,7 @@ or if an example has no captured output.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import io
 import json
@@ -418,6 +419,7 @@ def check_links(out_dir: Path) -> list[str]:
             if re.match(r"^[a-z]+:", href) or href.startswith("//"):
                 continue
             target, _, frag = href.partition("#")
+            target = target.partition("?")[0]
             tp = (p.parent / target).resolve() if target else p.resolve()
             if target.endswith("/"):
                 tp = tp / "index.html"
@@ -436,6 +438,8 @@ def build(out_dir: Path) -> None:
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     layout = (SRC / "templates" / "layout.html").read_text()
+    css_hash = hashlib.sha256((SRC / "assets" / "style.css").read_bytes()).hexdigest()[:12]
+    layout = layout.replace("{{css_hash}}", css_hash)
     exs = load_examples()
 
     nav = [(s, list(items)) for s, items in NAV]
