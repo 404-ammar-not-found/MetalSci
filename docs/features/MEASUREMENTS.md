@@ -23,7 +23,9 @@ scale was 1914.6497 vs 1914.64584.
 For [ImageJ FluorescentCells](https://imagej.net/images/FluorescentCells.zip),
 we used every full 17×17 patch around a plane-zero local maximum above the 95th
 percentile after 1.5-pixel smoothing (19×19 maximum filter). No fit-based
-preselection. Of 152 patches, **42** converged on Metal and **113** with SciPy.
+preselection. See [fit reliability](FIT_RELIABILITY.md) for the updated result
+(113 Metal successes with stable gain and moment seeds). In the original run,
+of 152 patches, **42** converged on Metal and **113** with SciPy.
 Metal reported 52 iteration limits, 14 rank losses and 44 stalls. On the 39
 joint successes, absolute center-coordinate differences were 0.000017 pixels
 median, 0.000067 p90 and 0.000397 maximum. This measures solver agreement, not

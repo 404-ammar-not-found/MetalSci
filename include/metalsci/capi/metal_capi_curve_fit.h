@@ -20,6 +20,13 @@ int metal_fit_options_f32(const float* x, const float* y, const float* initial,
                           float* params, float* rss, int32_t* status, int32_t* iterations,
                           int64_t batch, int64_t samples, int n, int limit, int lorentz,
                           const float* weights, const float* bounds, float* cov, int absolute);
+// As above, loss=0 linear, 1 Huber, 2 soft_l1. objective[batch] is
+// twice SciPy cost; rss is always unweighted. Robust covariance unsupported.
+int metal_fit_loss_f32(const float* x, const float* y, const float* initial,
+                       float* params, float* rss, int32_t* status, int32_t* iterations,
+                       int64_t batch, int64_t samples, int n, int limit, int lorentz,
+                       const float* weights, const float* bounds, float* cov, int absolute,
+                       int loss, float scale, float* objective);
 // Borrowed process-lifetime MSL for the optional MLX adapter.
 const char* metal_curve_fit_source(void);
 #ifdef __cplusplus

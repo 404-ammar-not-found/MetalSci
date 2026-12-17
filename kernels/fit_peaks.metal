@@ -74,13 +74,80 @@ inline bool peak_step(thread const float (&h)[N][N], thread const float* g,
     return true;
 }
 
+// Scale before squaring: neither c*c nor (a/c)^2 need fit in float.
+inline float peak_norm(float a, float c) {
+    float t = min(a,c)/max(a,c);
+    return max(a,c)*sqrt(1+t*t);
+}
+
+// Whiten before applying the loss. Return rho in squared data units and
+// replace w by the IRLS weight (derivative with respect to r^2).
+inline float peak_loss(float r, thread float& w, uint loss, float c) {
+    if (!loss) return w*r*r;
+    float a = sqrt(w)*abs(r);
+    if (loss==1) {
+        if (a<=c) return a*a;
+        w *= c/a;
+        return c*(a+(a-c));
+    }
+    float t = c/peak_norm(a,c);
+    w *= t;
+    return (a*t)*a*(2/(1+t));
+}
+
+// Secant of rho, not the frozen IRLS surrogate. Factor out r^2-r_new^2
+// to retain small decreases even when the two rounded costs coincide.
+inline float peak_gain(float r, float change, float w, uint loss, float c) {
+    if (loss) {
+        float a = sqrt(w)*abs(r), b = sqrt(w)*abs(r-change);
+        if (loss==2) {
+            float u = peak_norm(a,c), v = peak_norm(b,c);
+            w *= c/(min(u,v)+.5f*abs(u-v));
+        } else if (min(a,b)>=c) {
+            w *= c/(min(a,b)+.5f*abs(a-b));
+        } else if (max(a,b)>c) {
+            float excess = max(a,b)-c;
+            w *= 1-(excess/abs(a-b))*(excess/(a+b));
+        }
+    }
+    return w*change*(2*r-change);
+}
+
+// Difference of exponentials for nearby Gaussian/decay proposals. Metal
+// lacks expm1; the degree-five expansion is accurate for |de| < 1/16.
+template <uint N>
+inline float peak_change(device const float* x, uint i, uint m,
+                         thread const float* p, thread const float* q, thread float* j) {
+    float de = 0;
+    if (N==3) {
+        de = (x[i]/p[1])*((q[1]-p[1])/q[1]);
+    } else {
+        for (uint k=0; k<(N==6 ? 2 : 1); ++k) {
+            uint center=1+k, width=N/2+k;
+            float z=(x[i+k*m]-p[center])/p[width];
+            float dz=(p[center]-q[center]+z*(p[width]-q[width]))/q[width];
+            de -= dz*(z+.5f*dz);
+        }
+    }
+    float v=j[0], delta;
+    if (abs(de)<.0625f) {
+        float em1=de*(1+de*(.5f+de*(1.0f/6+de*(1.0f/24+de/120))));
+        delta=v*((q[0]-p[0])+q[0]*em1);
+    } else {
+        peak_value<N>(x,i,m,q,j,false);
+        delta=q[0]*j[0]-p[0]*v;
+    }
+    return delta+(q[N-1]-p[N-1]);
+}
+
 template <uint N>
 inline void fit_peak(device const float* x, device const float* y,
                      device const float* start, device float* out,
                      device float* rss, device int* status, device int* iterations,
                      device const float* weights, device const float* bounds, device float* cov,
-                     constant uint* dims, uint row, uint lane) {
-    uint m=dims[0], limit=dims[2];
+                     device float* objectives, constant uint* dims, uint row, uint lane) {
+    uint m=dims[0], limit=dims[2], loss=dims[7];
+    float c=as_type<float>(dims[8]), objective=INFINITY;
     bool lorentz=dims[3], weighted=dims[4];
     if (weighted) weights += row*m;
     if (dims[5]) {
@@ -99,7 +166,8 @@ inline void fit_peak(device const float* x, device const float* y,
     float lo = INFINITY, hi = -INFINITY;
     bool valid = true;
     for (uint i=lane; i<m; i+=32) {
-        valid = valid && isfinite(y[i]);
+        valid = valid && isfinite(y[i]) &&
+                (!weighted || (isfinite(weights[i]) && weights[i]>=0));
         if (weighted && weights[i]==0) continue;
         ++used;
         lo = min(lo,y[i]); hi = max(hi,y[i]);
@@ -110,12 +178,13 @@ inline void fit_peak(device const float* x, device const float* y,
     if (code == 1 && simd_min(lo)==simd_max(hi)) code = 3;
     while (code == 1) {
         float h[N][N] = {}, g[N] = {}, scale[N], step[N];
-        float sum = 0, objective = 0;
+        float sum = 0;
+        objective = 0;
         for (uint i=lane; i<m; i+=32) {
             float r = y[i]-peak_value<N>(x,i,m,p,j,lorentz);
             float w = weighted ? weights[i] : 1;
             sum += r*r;
-            objective += w*r*r;
+            objective += peak_loss(r,w,loss,c);
             for (uint a=0; a<N; ++a) {
                 g[a] += w*j[a]*r;
                 for (uint b=0; b<=a; ++b) h[a][b] += w*j[a]*j[b];
@@ -126,7 +195,7 @@ inline void fit_peak(device const float* x, device const float* y,
         if (!isfinite(cost) || !isfinite(objective)) { code=2; break; }
         for (uint a=0; a<N; ++a) {
             scale[a] = sqrt(simd_sum(h[a][a]));
-            if (!(scale[a]>0) || !isfinite(scale[a])) code=3;
+            if (!(scale[a]>0) || !isfinite(scale[a])) { code=3; break; }
             g[a] = simd_sum(g[a])/scale[a];
             for (uint b=0; b<=a; ++b) h[a][b] = simd_sum(h[a][b])/scale[a]/scale[b];
         }
@@ -173,7 +242,7 @@ inline void fit_peak(device const float* x, device const float* y,
                 bool tangent = N==5;
                 if (N==5) {
                     for (uint k=0; k<N; ++k) {
-                        float unit = k==1 ? p[2] : (k==4 ? max(abs(p[4]),abs(p[0])/p[2]) : abs(p[k]));
+                        float unit = k==1 ? p[2] : (k==4 ? max(abs(p[k]),abs(p[0])/p[2]) : abs(p[k]));
                         tangent = tangent && abs(q[k]-p[k]) < 5e-4f*unit;
                     }
                 }
@@ -191,14 +260,17 @@ inline void fit_peak(device const float* x, device const float* y,
                         float dz = (p[1]-q[1] + z*(p[2]-q[2]))/q[2];
                         float next = z + dz;
                         change = ((q[0]-p[0]) - p[0]*j[0]*dz*(z+next))/(1+next*next)
-                                 + (q[3]-p[3]);
+                                 + (q[N-1]-p[N-1]);
+                    } else if (N!=5) {
+                        change = peak_change<N>(x,i,m,p,q,j);
                     } else {
                         float old_value = p[0]*j[0]+p[N-1];
                         change = peak_value<N>(x,i,m,q,j,lorentz) - old_value;
                     }
-                    gain += (weighted ? weights[i] : 1)*change*(2*r-change);
+                    gain += peak_gain(r,change,weighted ? weights[i] : 1,loss,c);
                 }
-                if (simd_sum(gain)>0) {
+                gain = simd_sum(gain);
+                if (isfinite(gain) && gain>0) {
                     for (uint k=0; k<N; ++k) p[k]=q[k];
                     damping=max(1e-7f,damping*.25f);
                     accepted=true;
@@ -211,6 +283,7 @@ inline void fit_peak(device const float* x, device const float* y,
     }
     if (lane==0) {
         for (uint k=0; k<N; ++k) out[row*N+k]=p[k];
+        if (dims[9]) objectives[row]=objective;
         rss[row]=cost; status[row]=code; iterations[row]=tries;
     }
 }
@@ -221,11 +294,12 @@ kernel void fit_peaks_f32(device const float* x [[buffer(0)]],
                           device float* out [[buffer(3)]], device float* rss [[buffer(4)]],
                           device int* status [[buffer(5)]], device int* iterations [[buffer(6)]],
                           device const float* weights [[buffer(7)]], device const float* bounds [[buffer(8)]],
-                          device float* cov [[buffer(9)]], constant uint* dims [[buffer(10)]], uint tid [[thread_position_in_grid]]) {
+                          device float* cov [[buffer(9)]], device float* obj [[buffer(10)]],
+                          constant uint* dims [[buffer(11)]], uint tid [[thread_position_in_grid]]) {
     switch (dims[1]) {
-        case 3: fit_peak<3>(x,y,start,out,rss,status,iterations,weights,bounds,cov,dims,tid/32,tid%32); break;
-        case 4: fit_peak<4>(x,y,start,out,rss,status,iterations,weights,bounds,cov,dims,tid/32,tid%32); break;
-        case 5: fit_peak<5>(x,y,start,out,rss,status,iterations,weights,bounds,cov,dims,tid/32,tid%32); break;
-        case 6: fit_peak<6>(x,y,start,out,rss,status,iterations,weights,bounds,cov,dims,tid/32,tid%32); break;
+        case 3: fit_peak<3>(x,y,start,out,rss,status,iterations,weights,bounds,cov,obj,dims,tid/32,tid%32); break;
+        case 4: fit_peak<4>(x,y,start,out,rss,status,iterations,weights,bounds,cov,obj,dims,tid/32,tid%32); break;
+        case 5: fit_peak<5>(x,y,start,out,rss,status,iterations,weights,bounds,cov,obj,dims,tid/32,tid%32); break;
+        case 6: fit_peak<6>(x,y,start,out,rss,status,iterations,weights,bounds,cov,obj,dims,tid/32,tid%32); break;
     }
 }

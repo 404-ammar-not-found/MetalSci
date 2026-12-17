@@ -16,6 +16,18 @@ void curve_fit_f32(const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,
                         int64_t batch, int64_t samples, int n, int limit, bool peaks,
                         const float* weights, const float* bounds, float* cov, bool absolute) {
+  fit_loss_f32(x,y,initial,params,rss,status,iterations,batch,samples,n,limit,
+               peaks,weights,bounds,cov,absolute,0,1,nullptr);
+}
+
+void fit_loss_f32(const float* x, const float* y, const float* initial,
+                  float* params, float* rss, int32_t* status, int32_t* iterations,
+                  int64_t batch, int64_t samples, int n, int limit, bool peaks,
+                  const float* weights, const float* bounds, float* cov, bool absolute,
+                  int loss, float scale, float* objective) {
+  if (loss<0 || loss>2 || !(scale>0 && std::isnormal(scale)) ||
+      (loss && (cov || !objective)) || (objective && !bounds))
+    throw std::invalid_argument("invalid loss options");
   if (!x || !y || !initial || !params || !rss || !status || !iterations ||
       (!bounds && (weights || cov)) || (cov && batch > INT32_MAX / 36) ||
       (bounds ? (n<3 || n>6) : (n != 4 && n != (peaks ? 6 : 3))) || samples < n || samples > INT32_MAX ||
@@ -46,9 +58,11 @@ void curve_fit_f32(const float* x, const float* y, const float* initial,
   auto flags = ctx.alloc({batch}, DType::I32);
   auto count = ctx.alloc({batch}, DType::I32);
   uint32_t dims[] = {uint32_t(samples), uint32_t(n), uint32_t(limit), uint32_t(peaks),
-                     uint32_t(weights!=nullptr), uint32_t(cov!=nullptr), uint32_t(absolute)};
+                     uint32_t(weights!=nullptr), uint32_t(cov!=nullptr), uint32_t(absolute),
+                     uint32_t(loss), 0, uint32_t(objective!=nullptr)};
+  std::memcpy(&dims[8], &scale, sizeof(scale));
   std::vector<MetalBuffer*> args{dx.get(),dy.get(),start.get(),p.get(),cost.get(),flags.get(),count.get()};
-  std::shared_ptr<MetalBuffer> w, box, covariance;
+  std::shared_ptr<MetalBuffer> w, box, covariance, obj;
   if (peaks || bounds) {
     float defaults[12];
     for (int k=0; k<n; ++k) {
@@ -58,12 +72,15 @@ void curve_fit_f32(const float* x, const float* y, const float* initial,
     box = ctx.from_host(bounds ? bounds : defaults, {2,n}, DType::F32);
     if (weights) w = ctx.from_host(weights, {batch,samples}, DType::F32);
     covariance = ctx.alloc({cov ? batch*n*n : 1}, DType::F32);
-    args.insert(args.end(), {weights ? w.get() : dy.get(),box.get(),covariance.get()});
+    if (objective) obj = ctx.alloc({batch}, DType::F32);
+    args.insert(args.end(), {weights ? w.get() : dy.get(),box.get(),covariance.get(),
+                             objective ? obj.get() : cost.get()});
   }
   Dispatcher disp(ctx);
   disp.dispatch_threadgroups(pipeline, args, batch, 1, 1, 32, 1, 1, dims,
                              peaks || bounds ? sizeof(dims) : 3*sizeof(uint32_t));
   disp.wait();
+  if (objective) std::memcpy(objective,obj->contents(),batch*sizeof(float));
   if (cov) std::memcpy(cov,covariance->contents(),batch*n*n*sizeof(float));
   std::memcpy(params, p->contents(), batch*n*sizeof(float));
   std::memcpy(rss, cost->contents(), batch*sizeof(float));

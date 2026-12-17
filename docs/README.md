@@ -23,6 +23,7 @@ questions, because a feature that cannot answer them is not finished:
 | [Native CPU fitting benchmark](features/CPU_FIT_BASELINE.md) | v0.8.0 | Matched C++/Accelerate and Metal performance and fit quality. |
 | [Observed measurements](features/MEASUREMENTS.md) | v0.8.0 | NIST spectroscopy and adsorption, ImageJ fluorescence microscopy. |
 | [Metal Voigt evaluation](features/VOIGT.md) | v0.8.0 | Faddeeva profile, derivatives and numerical limits. |
+| [Fit reliability](features/FIT_RELIABILITY.md) | v0.8.0 | Metal Huber and soft L1, objective diagnostics and noisy image patches. |
 | [Advanced fitting](features/ADVANCED_FITTING.md) | v0.8.0 | Image and spectral fits, automatic seeds, precision, uncertainty and robust options. |
 | [Fit gradients](features/FIT_GRAD.md) | v0.8.0 | JAX and MLX implicit reverse-mode differentiation. |
 | [Binary wheels](features/WHEELS.md) | v0.8.0 | Build and verify a precompiled macOS arm64 wheel. |

@@ -18,7 +18,7 @@ an independent fit. Check `result.converged` before using fitted parameters. The
 The [Metal Voigt function](VOIGT.md) evaluates a Faddeeva approximation,
 not a pseudo-Voigt mixture. The CPU reference uses `scipy.special.voigt_profile`. Widths and lifetimes are positive. For peaks or dips the NumPy
 initializer uses an edge baseline, the largest absolute deviation and the
-half-height extent. For decays it estimates the time to fall to 1/e above the
+half-height extent (contrast moments for images). For decays it estimates the time to fall to 1/e above the
 last sample. These are guesses: clipped peaks, weak signals, overlapping peaks or
 very short time windows often need an explicit starting point.
 
@@ -48,7 +48,8 @@ gradient is held fixed while solving in the free subspace. Proposals are
 projected into the box. At convergence, lanes solve for columns of the inverse
 scaled normal matrix. This float32 estimate is sensitive to ill conditioning;
 compare with `backend='scipy'` for difficult data. Use the `fit` extra for
-custom functions, robust losses or explicit float64 SciPy fits. An explicit
+custom functions and SciPy fits. Explicit Metal also supports
+[Huber and soft L1](FIT_RELIABILITY.md) without SciPy. An explicit
 `backend='metal'` rejects incompatible options rather than silently falling back.
 
 ```python

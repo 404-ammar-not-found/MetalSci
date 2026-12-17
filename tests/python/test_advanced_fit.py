@@ -86,7 +86,7 @@ def test_input_errors_and_isolation():
     y = np.exp(-x)
     for kwargs in [dict(loss='cauchy', covariance=True), dict(weights=-1),
                    dict(bounds=(1, 0)), dict(precision='f64', backend='metal'),
-                   dict(backend='metal', loss='huber'), dict(backend='hybrid', weights=1)]:
+                   dict(backend='metal', loss='cauchy'), dict(backend='hybrid', weights=1)]:
         with pytest.raises(ValueError):
             curve_fit('exponential', x, y, **kwargs)
     with pytest.raises(ValueError):
