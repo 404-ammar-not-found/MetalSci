@@ -38,7 +38,8 @@ SITE_NAME = "MetalSci"
 NAV = [
     ("Get started", [("index.html", "Overview"),
                      ("install.html", "Installation"),
-                     ("quickstart.html", "Quickstart")]),
+                     ("quickstart.html", "Quickstart"),
+                     ("resident.html", "GPU-resident workflows")]),
     ("Examples", [("examples/index.html", "All examples"),
                   ("measurements.html", "Real measurements")]),
     ("Reference", [("api.html", "Python API"),

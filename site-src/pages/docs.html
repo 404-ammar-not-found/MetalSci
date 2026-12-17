@@ -26,6 +26,17 @@ Each also records approaches that were tried and measured as worse.</p>
 </tbody>
 </table>
 
+<h2 id="resident">GPU-resident workflows and runtime</h2>
+<p><a href="{{link:resident.html}}">Follow the workflow guide</a> or inspect the implementation notes below.</p>
+<table aria-label="Resident workflow notes"><thead><tr><th>Technical note</th><th>Coverage</th></tr></thead><tbody>
+<tr><td><a href="{{gh:docs/features/MLX_PEAKS.md}}">GPU peak fitting</a></td><td>Automatic starts and resident Gaussian, Lorentzian and Voigt fits.</td></tr>
+<tr><td><a href="{{gh:docs/features/MLX_BOOTSTRAP.md}}">Resident bootstrap</a></td><td>Seeded draws, failed-fit masks and percentile intervals.</td></tr>
+<tr><td><a href="{{gh:docs/features/SIGNAL_PLANS.md}}">Spectral plans</a></td><td>Reusable polynomial projections and fused preprocessing.</td></tr>
+<tr><td><a href="{{gh:docs/features/ASYNC_MPS.md}}">Asynchronous MPS</a></td><td>Submission, completion and shared buffer ownership.</td></tr>
+<tr><td><a href="{{gh:docs/features/FIT_CALIBRATION.md}}">Host fit calibration</a></td><td>Opt-in local performance profiles.</td></tr>
+<tr><td><a href="{{gh:docs/features/FIT_WORKSPACE.md}}">Fit workspace</a></td><td>Bounded scratch buffers for synchronous fits.</td></tr>
+<tr><td><a href="{{gh:docs/features/CTYPES_BINDINGS.md}}">Native Python bindings</a></td><td>Shared ctypes declarations and lazy imports.</td></tr>
+</tbody></table>
 <h2 id="fitting">Fitting and differentiation</h2>
 <table aria-label="Fitting and differentiation documents">
 <thead><tr><th>Document</th><th>Summary</th></tr></thead>

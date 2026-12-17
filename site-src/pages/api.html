@@ -123,6 +123,14 @@ centers = fit.centers[fit.converged]</code></pre>
 <p>Run from the checkout with Matplotlib installed. Inspect the per-pixel convergence mask before using the maps. For poorly separated peaks, convergence alone does not identify the correct physical components.</p>
 <p><a href="{{gh:examples/hyperspectral_peaks.py}}">Demo source</a> · <a href="{{gh:docs/features/MULTI_PEAK.md}}">Models and benchmarks</a> · <a href="{{gh:docs/features/SIGNAL.md}}">Filtering and baselines</a> · <a href="{{gh:docs/features/FIT_INFERENCE.md}}">Single-model fit uncertainty</a></p>
 
+<h2 id="resident">GPU workflows and host calibration</h2>
+<ul>
+<li><a href="{{link:resident.html}}#spectra"><code>signal.BaselinePlan</code>, <code>signal.SpectralPlan</code> and <code>signal.spectral_preprocess</code></a> — reuse fixed grids or process one batch.</li>
+<li><a href="{{link:resident.html}}#seeds"><code>mlx.fit_peaks</code></a> — fit one to three components with resident starts and diagnostics.</li>
+<li><a href="{{link:resident.html}}#bootstrap"><code>mlx.bootstrap</code></a> — compute seeded Gaussian or exponential fit intervals.</li>
+<li><a href="{{link:resident.html}}#async"><code>matmul_resident_mps_async</code></a> — returns a job with <code>done()</code>, <code>wait()</code> and <code>close()</code>.</li>
+<li><a href="{{link:resident.html}}#routing"><code>optimize.calibration.use_fit_profile</code></a> — apply measured routes to eligible host fits.</li>
+</ul>
 <h2 id="reduce-sum">metalsci.reduce_sum — compensated summation</h2>
 <pre><code class="language-python">metalsci.reduce_sum(x, compensated=True) -&gt; float
 metalsci.reduce_sum_resident(buf, n, compensated=True) -&gt; float</code></pre>
