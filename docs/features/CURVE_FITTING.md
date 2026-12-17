@@ -112,8 +112,8 @@ plots are generated outside timing. MLX 0.32.5 inputs were already on the GPU.
 
 | Model | NumPy → Metal → NumPy, 100k | MLX resident, 100k | Metal host, 1k | SciPy LM loop, 1k | Max absolute parameter difference, 1k |
 |---|---:|---:|---:|---:|---:|
-| Gaussian | 38.61 ms | 17.41 ms | 2.137 ms | 409.80 ms | 2.87e-5 |
-| Exponential | 23.51 ms | 8.32 ms | 1.555 ms | 295.13 ms | 2.54e-5 |
+| Gaussian | 39.21 ms | 17.86 ms | 2.227 ms | 410.81 ms | 2.87e-5 |
+| Exponential | 24.27 ms | 9.18 ms | 1.449 ms | 294.37 ms | 2.54e-5 |
 
 All 100,000 traces per model reported convergence in this run. Only the first
 1,000 per model were compared with SciPy in the benchmark. The tests independently

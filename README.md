@@ -23,8 +23,8 @@ system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU
 ## Fit 100,000 curves on a Mac
 
 Fit Gaussian peaks or exponential decays with one GPU dispatch. On an M4 Pro,
-100,000 noisy Gaussian curves with 64 samples each took **38.6 ms** from NumPy
-arrays or **17.4 ms** from resident MLX arrays (warmed medians). This solver uses
+100,000 noisy Gaussian curves with 64 samples each took **39.2 ms** from NumPy
+arrays or **17.9 ms** from resident MLX arrays (warmed medians). This solver uses
 float32. It returns parameters, residual sums of squares and a status for every fit.
 
 For host arrays, an [optimized multicore C++ baseline](docs/features/CPU_FIT_BASELINE.md)
@@ -218,6 +218,12 @@ METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 ```
 
 ## Benchmarks
+
+On the M4 Pro, [2,048 noisy Gaussian doublets](docs/features/MULTI_PEAK.md)
+with 201 samples each took **9.92 ms** with automatic starts and **6.39 ms**
+with supplied starts. All fits converged in both runs. Reproduce with
+`python benchmarks/bench_multi_peak.py --scipy 64`; the SciPy comparison
+checks center agreement on a subset, not relative throughput.
 
 ### MNIST training
 

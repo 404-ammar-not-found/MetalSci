@@ -68,14 +68,14 @@ ill-conditioned, 4 stalled. `iterations` counts accepted and rejected proposals.
 ```sh
 python -m pytest tests/python/test_fit_peaks.py
 python examples/hyperspectral_peaks.py  # add --plot for truth and recovered maps
-python benchmarks/bench_multi_peak.py --scipy 32
+python benchmarks/bench_multi_peak.py --scipy 64
 ```
 
-Local Apple GPU run, provisional under concurrent work: the 48×48 synthetic
+On M4 Pro, all 2,304 pixels converged. The 48×48 synthetic
 map had center RMSE **0.00359 nm** and height RMSE **0.00242**. For 2048 noisy
 201-sample Gaussian doublets including linear background, median of five warm
-end-to-end calls was **11.93 ms** automatic or **6.84 ms** explicit; all rows
-converged. Independent f64 SciPy `least_squares` jointly fit the first **32**
-rows in **32.27 ms**, maximum center difference **6.06e-6** (different batch
+end-to-end calls was **9.92 ms** automatic or **6.39 ms** explicit; all rows
+converged. Independent f64 SciPy `least_squares` jointly fit the first **64**
+rows in **66.92 ms**, maximum center difference **6.06e-6** (different batch
 sizes, not a speedup ratio). Tests compare all three families with independent
 SciPy optimization, including parameters, residual reconstruction and RSS.

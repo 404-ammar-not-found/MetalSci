@@ -70,14 +70,15 @@ do not include selection uncertainty.
 ## Reproduction
 
 `python benchmarks/bench_stats.py` on Apple M4 Pro, median of three warm
-end-to-end calls, 100 × 250 refits × 97 samples. Provisional timings under
-concurrent workloads:
+end-to-end calls, 100 × 250 refits × 97 samples. All 25,000 refits converged for each
+configuration. The nominal 95% intervals covered 93/100 true centers for
+parametric resampling and 92/100 for residual resampling in this seeded run:
 
 | Refits per dispatch | Parametric | Residual |
 |---:|---:|---:|
-| 100 | 71.4 ms | 70.8 ms |
-| 1,024 | 31.2 ms | 32.4 ms |
-| 25,000 | 26.5 ms | 28.5 ms |
+| 100 | 72.4 ms | 69.7 ms |
+| 1,024 | 32.3 ms | 31.6 ms |
+| 25,000 | 26.5 ms | 25.7 ms |
 
 One dispatch per replicate was slower than grouping replicates. The default
 1,024 trades a little time for smaller temporary arrays than a single full

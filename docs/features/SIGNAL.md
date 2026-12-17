@@ -1,15 +1,15 @@
 # Spectral preprocessing on NumPy and MLX
 
 For 4096 spectra of 1024 samples, returning to NumPy after each Metal operation
-cost 2.97 ms end to end versus 1.73 ms keeping the pipeline on MLX. For one
-spectrum even resident Metal lost to NumPy. Provisional Apple M4 Pro measurements
-with concurrent workloads, median milliseconds over ten synchronized warm runs:
+cost 2.95 ms end to end versus 1.74 ms keeping the pipeline on MLX. For one
+spectrum even resident Metal lost to NumPy. Apple M4 Pro, median milliseconds
+over ten synchronized warm runs with the benchmarks run sequentially:
 
 | Spectra | NumPy f64 | NumPy-facing Metal f32 | Resident MLX f32 |
 |---:|---:|---:|---:|
-| 1 | 0.069 | 0.833 | 0.536 |
-| 256 | 1.819 | 1.242 | 0.470 |
-| 4096 | 30.206 | 2.966 | 1.734 |
+| 1 | 0.069 | 0.925 | 0.558 |
+| 256 | 2.010 | 1.169 | 0.403 |
+| 4096 | 31.557 | 2.954 | 1.742 |
 
 Run `python benchmarks/bench_signal.py` with the `mlx` extra. Each row uses a
 quadratic background and shifted Gaussian lines. All three masks agreed on

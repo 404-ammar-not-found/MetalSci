@@ -69,3 +69,9 @@ to 1.05× Metal throughput across runs. The conservative cutoff leaves some
 wins unclaimed for large batches. No general crossover is claimed beyond this
 sweep, on other chips or for difficult starts. Use the benchmark to compare
 forced arms on your machine, not as a wall-clock test gate.
+
+A separate M4 Pro release check (`python benchmarks/bench_fit_routing.py`,
+default grid, seven repeats) found matching statuses and full convergence in
+all 40 configurations. Auto selected the lower median time in 37. All three
+exceptions had 512 samples: Metal won for 128 Gaussians, while CPU won for
+1,024 and 16,384 decays. Routing is a heuristic, not a runtime timing search.

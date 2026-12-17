@@ -47,8 +47,8 @@ including on iteration limits; rows rejected before evaluation report infinity.
 `python benchmarks/bench_fit_reliability.py` fits 2,048 noisy Gaussian traces
 of 129 samples with one spike each and common starting strategy. All converged.
 P90 absolute center errors were 0.09864 (linear), 0.00189 (Huber), 0.00193
-(soft L1). Median warmed end-to-end times were 2.44, 0.98 and 0.97 ms;
-**provisional** under concurrent workloads, not a general speed comparison.
+(soft L1). Median warmed end-to-end times on M4 Pro were 2.37, 1.20 and
+1.36 ms respectively. These timings depend on the spikes and starting guesses.
 
 `python examples/validate_measurements.py` reproduces the [ImageJ protocol](MEASUREMENTS.md).
 The old result was 42/152 Metal successes with 44 stalls. Subtracting rounded
