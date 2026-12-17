@@ -1,7 +1,13 @@
-/* MetalSci documentation. No external fonts or frameworks. */
+/* Source Sans 3 is bundled under the SIL Open Font License. */
+@font-face {
+  font-family: "Source Sans 3";
+  src: url("fonts/source-sans-3.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
 
 :root {
-  --font-sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-sans: "Source Sans 3", system-ui, sans-serif;
   --oxford: #002147;
   --heading: var(--oxford);
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;

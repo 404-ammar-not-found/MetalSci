@@ -6,11 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Page not found · MetalSci</title>
 <style>
-  body { font: 17px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  body { font: 17px/1.6 "Source Sans 3", system-ui, sans-serif;
          margin: 0; min-height: 100vh; display: grid; place-items: center;
          background: #ffffff; color: #1b1d22; }
   main { max-width: 34rem; padding: 2rem; }
-  h1 { font: 600 2rem/1.2 "Helvetica Neue", Arial, sans-serif; margin: 0 0 .5rem; }
+  h1 { font: 600 2rem/1.2 "Source Sans 3", system-ui, sans-serif; margin: 0 0 .5rem; }
   a { color: #002147; }
   code { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
   @media (prefers-color-scheme: dark) { body { background: #0f1115; color: #e7e8ea; } a { color: #8fb0ff; } }
@@ -27,6 +27,8 @@
   // Project pages live at /<repo>/; elsewhere the site is at the domain root.
   var seg = location.pathname.split("/")[1];
   if (/\.github\.io$/.test(location.hostname) && seg) document.getElementById("home").href = "/" + seg + "/";
+  var base = location.protocol === "file:" ? "./" : document.getElementById("home").href;
+  document.fonts.add(new FontFace("Source Sans 3", "url(" + base + "assets/fonts/source-sans-3.woff2)", {weight: "200 900", display: "swap"}));
 </script>
 </body>
 </html>
