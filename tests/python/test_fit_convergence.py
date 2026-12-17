@@ -15,7 +15,7 @@ def test_translated_gaussian(backend):
     def fit(origin, y):
         initial = [1, origin, 1, 0]
         if backend == 'mlx':
-            import mlx.core as mx
+            mx = pytest.importorskip('mlx.core')
             from metalsci import mlx
             r = mlx.curve_fit('gaussian', mx.array(Z+origin), mx.array(y), mx.array(initial))
         else:
