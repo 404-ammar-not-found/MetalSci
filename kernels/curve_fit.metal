@@ -82,8 +82,14 @@ inline void fit_curve(X x, Y y, P initial, device float* params,
         float4 delta = abs(step/scale);
         float4 units = abs(p);
         units[n-1] = max(units[n-1], abs(p.x));
-        if (gaussian) units.y = max(units.y, p.z);
-        if (all(delta <= 2e-5f*units)) { code = 0; break; }
+        // Test the correction before rounding p + delta, independent of origin.
+        if (gaussian) units.y = p.z;
+        bool4 small = delta <= 2e-5f*units;
+        if (all(small)) { code = 0; break; }
+        // Only the center remains out of tolerance, but it cannot move.
+        if (gaussian && all(small.xzw) && p.y + step.y/scale.y == p.y) {
+            code = 4; break;
+        }
         if (attempts >= int(limit)) break;
         bool accepted = false;
         while (attempts < int(limit) && lambda <= 1e6f) {

@@ -158,10 +158,15 @@ void fit_row(const T* x, const T* y, const T* init, T* out, T* rss, int32_t* sta
         T units[4];
         for (int k = 0; k < n; ++k) units[k] = std::fabs(p[k]);
         units[n-1] = std::max(units[n-1], std::fabs(p[0]));
-        if (gaussian) units[1] = std::max(units[1], p[2]);
-        bool done = true;
-        for (int k = 0; k < n; ++k) done = done && std::fabs(step[k]/scale[k]) <= T(2e-5)*units[k];
-        if (done) { code = 0; break; }
+        // Test the correction before rounding p + delta, independent of origin.
+        if (gaussian) units[1] = p[2];
+        bool small[4] = {true, true, true, true};
+        for (int k = 0; k < n; ++k) small[k] = std::fabs(step[k]/scale[k]) <= T(2e-5)*units[k];
+        if (small[0] && small[2] && small[3]) {
+            if (small[1]) { code = 0; break; }
+            // Only the center remains out of tolerance, but it cannot move.
+            if (gaussian && p[1] + step[1]/scale[1] == p[1]) { code = 4; break; }
+        }
         if (attempts >= limit) break;
         bool accepted = false;
         while (attempts < limit && lambda <= T(1e6)) {

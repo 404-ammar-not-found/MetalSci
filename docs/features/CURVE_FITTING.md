@@ -42,8 +42,8 @@ The example saves `params`, `rss` (sum of squared residuals), `iterations`, `sta
 `converged` and `model`. It exits nonzero if any trace failed; results are still saved.
 `--plot` needs Matplotlib. Status 0 means the undamped step met the convergence
 criterion, 1 is the proposal limit (`max_iter=40`, allowed 1–256), 2 indicates invalid
-inputs or arithmetic, 3 denotes flat data or numerical rank loss, and 4 means damping
-could not find an improving step. **Mask failed rows**: parameters may be the initial
+inputs or arithmetic, 3 denotes flat data or numerical rank loss, and 4 means
+stagnation (no improving step or an unrepresentable center correction). **Mask failed rows**: parameters may be the initial
 guess or last iterate. Inspect residuals even for successful rows; a local minimum
 need not describe the data well. See [advanced fitting](ADVANCED_FITTING.md) for additional models, uncertainty,
 weights, constraints, CPU options and hybrid refinement. [Differentiable fits](FIT_GRAD.md)
@@ -78,8 +78,13 @@ One 32-lane SIMD group handles one fit. Lanes evaluate analytic derivatives over
 disjoint samples and reduce the normal matrix, gradient and residual sum. A scaled
 Cholesky solve checks rank before Levenberg–Marquardt damping. Rejected trials
 increase damping; accepted trials decrease it. Termination tests the **undamped**
-step against 2e-5 times the parameter magnitudes (center uses at least σ; offset
-uses at least |A|). This is not an accuracy guarantee. Normal equations can square
+step against 2e-5 times the parameter magnitudes (offset uses at least |A|).
+For plain Gaussian fits on Metal (including MLX) and native CPU f32/f64, the
+center threshold is **2e-5 × σ**, independent of the coordinate origin. If only
+the center exceeds tolerance but adding its correction rounds back to the same
+value, status is 4, not success. Even an exactly represented grid may have an
+unrepresentable optimum: subtract a nearby origin before conversion and fit
+in local coordinates. This is not an accuracy guarantee. Normal equations can square
 the condition number; use a float64 QR/SVD-based reference for difficult traces.
 
 Comparing two separately rounded residual sums caused 298 Gaussian and 1,324

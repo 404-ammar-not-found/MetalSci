@@ -1,5 +1,6 @@
 """Float64 reference fitting and batched mixed-precision refinement."""
 from dataclasses import replace
+from functools import partial
 import numpy as np
 
 from ._models import evaluate
@@ -14,6 +15,14 @@ def validate_loss(loss, scale, covariance):
     if value.ndim or value.dtype.kind not in 'iuf' or not 0 < float(value) < np.inf:
         raise ValueError('f_scale must be a finite positive scalar')
     return float(value)
+
+
+def _soft_l1(z, scale):
+    """Loss and first two derivatives in unscaled squared residuals."""
+    h = np.hypot(scale, np.sqrt(z))
+    slope = scale / h
+    # Rationalize 2*scale*(h-scale); neither square scale nor subtract near equals.
+    return np.array([z * (2*slope / (1+slope)), slope, -0.5*slope / h / h])
 
 
 def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
@@ -32,6 +41,10 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
     count = np.zeros(len(p), np.int32)
     cov = np.full((len(p), n, n), np.nan) if covariance else None
     lo, hi = bounds
+    if loss == 'soft_l1':
+        # Apply scale inside the callable, including for trial-step costs.
+        loss = partial(_soft_l1, scale=scale)
+        scale = 1.
     if automatic:
         np.clip(p, lo, hi, out=p)
     if callable(model):

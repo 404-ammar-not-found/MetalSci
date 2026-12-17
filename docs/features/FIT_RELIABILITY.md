@@ -13,11 +13,13 @@ print(r.status, r.params, r.rss, r.objective)
 
 Explicit Metal (`backend='metal'` or `precision='f32'`) supports `huber`
 and `soft_l1` on all five built-ins, including inverse-variance weights and
-box bounds. No SciPy dependency or fallback. Automatic backend selection is
-unchanged. Custom models, Cauchy and arctan require SciPy. Robust covariance
-is rejected. As before, check `converged` per row; batch axes are preserved.
-Automatic robust starts use a short median filter on the host **only for the
-seed**. Supply `initial` for undersampled features or clustered outliers.
+box bounds. No SciPy dependency or fallback on this route. Without an explicit
+backend or precision, robust losses use SciPy. Explicit `backend='auto'` opts
+eligible plain linear fits into [native CPU routing](CPU_FIT_ROUTING.md#selection-contract).
+Custom models, Cauchy and arctan require SciPy. Robust covariance is rejected.
+Check `converged` per row; batch axes are preserved. Only Huber and soft L1
+automatic starts use a short host median filter **for the seed**, never the
+fit. Supply `initial` for undersampled features or clustered outliers.
 
 For `a = sqrt(weight)*abs(residual)` and positive normal float32 `c = f_scale`,
 `objective` sums the following terms (twice SciPy cost):
@@ -25,6 +27,11 @@ For `a = sqrt(weight)*abs(residual)` and positive normal float32 `c = f_scale`,
 - linear: `a²`;
 - Huber: `a²` up to `c`, then `c*(2*a-c)`;
 - soft L1: `2*c*(hypot(c,a)-c)`, evaluated by rationalizing the difference.
+
+The SciPy soft L1 path also rationalizes the objective during optimization.
+For `h = hypot(c,a)` its derivatives with respect to `a²` are `c/h` and
+`−c/(2h³)`, so large scales approach linear least squares without subtracting
+nearly equal values.
 
 `rss` remains unweighted, including zero-weight observations. The Metal
 kernel uses the derivative with respect to squared residual to weight the
