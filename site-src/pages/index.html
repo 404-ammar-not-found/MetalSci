@@ -1,33 +1,31 @@
-<!--meta {"title": "Overview", "tagline": "Trustworthy numerics on the Apple GPU", "section": "Get started",
+<!--meta {"title": "Overview", "tagline": "Scientific computing on Apple Silicon", "section": "Get started",
 "description": "MetalSci: float64-accurate batched solves, bitwise-reproducible reductions, batched curve fitting and differentiable JAX solvers on Apple Silicon GPUs."} -->
 <section class="hero" aria-labelledby="hero-title">
-  <p class="eyebrow">MetalSci 0.8 · macOS on Apple Silicon</p>
-  <h1 id="hero-title">Trustworthy numerics on the <span class="accent">Apple GPU</span>.</h1>
-  <p class="lede">Metal has no <code>float64</code>. MetalSci uses custom Metal kernels, exact
-  arithmetic and iterative refinement for high-accuracy small solves and reproducible reductions.
-  It also fits batches of curves in float32 and provides differentiable solvers for JAX. Each claim comes with a test and a command that reproduces it.</p>
-  <div class="actions">
-    <a class="btn primary" href="{{link:install.html}}">Install from source</a>
-    <a class="btn" href="{{link:examples/index.html}}">Runnable examples</a>
-    <a class="btn ghost" href="{{link:resident.html}}">GPU workflows →</a>
+  <div class="hero-inner">
+    <div>
+      <h1 id="hero-title">Scientific computing on Apple Silicon</h1>
+      <p>MetalSci is a Python library for curve fitting, reproducible reductions and linear algebra on the Apple GPU.</p>
+      <a class="start" href="{{link:install.html}}">Get Started <span aria-hidden="true">→</span></a>
+      <a class="tutorial" href="{{link:quickstart.html}}">Read the docs</a>
+    </div>
+    <a class="spectra" href="{{link:resident.html}}#spectra"><img src="{{root}}assets/spectra.svg" alt="Stacked spectra showing two overlapping bands from the synthetic cube">
+      <span>Hyperspectral peak fitting <span aria-hidden="true">↗</span></span></a>
   </div>
 </section>
+<div class="intro">
+  <div>
+    <h2 id="examples">Try MetalSci</h2>
+    <p>In float32, adding 1 to 100 million can lose the 1 to rounding. MetalSci accumulates the sum exactly and rounds once, so the order of the inputs doesn’t matter.</p>
+    <a href="{{link:examples/reproducible_sum.html}}">Run the reproducible sum example →</a>
+  </div>
+  <pre><code class="language-python">import numpy as np
+import metalsci
 
-<div class="stats" role="list">
-  <div class="stat" role="listitem"><span class="big">31×</span><span class="what">faster than NumPy float64 for 100,000 independent 6×6 solves (2.26 ms vs 70.1 ms)</span>
-    <a href="{{gh:docs/features/REFINED_BATCH.md}}">Benchmark</a></div>
-  <div class="stat" role="listitem"><span class="big">4.8e-17</span><span class="what">median forward error of refined GPU solves over 100,002 systems, n = 2…8</span>
-    <a href="{{link:examples/batched_refined_solve.html}}">Example</a></div>
-  <div class="stat" role="listitem"><span class="big">1 bit pattern</span><span class="what">for a sum across permutations, launch shapes, and GPU vs CPU</span>
-    <a href="{{link:examples/reproducible_sum.html}}">Example</a></div>
-  <div class="stat" role="listitem"><span class="big">17.9 ms</span><span class="what">to fit 100,000 Gaussian curves from resident MLX arrays</span>
-    <a href="{{gh:docs/features/CURVE_FITTING.md}}">Benchmark</a></div>
+x = np.array([1e8, 1, -1e8], dtype=np.float32)
+print(x.sum())                # 0.0
+print(metalsci.repro.sum(x))  # 1.0</code></pre>
 </div>
-<p class="provenance">Headline numbers are from an Apple M4 Pro, as reported in the
-<a href="{{gh:README.md}}">project README</a> and feature documents. They have not been validated on other Apple Silicon.</p>
-
-<p>Try a real dataset: <a href="{{link:measurements.html}}">fit an optical spectrum from NIST</a> and inspect the residuals.</p>
-<h2 id="which-api">Which API should I use?</h2>
+<h2 id="which-api">Python API</h2>
 <table aria-label="Choosing an API">
 <thead><tr><th>Task</th><th>Entry point</th><th>What to check</th></tr></thead>
 <tbody>
@@ -41,23 +39,15 @@
 </tbody>
 </table>
 
-<h2 id="examples">Start with an example</h2>
-<p>Each example is a real script you can download, with the output it printed on an M4 Pro.
-None of them runs in your browser.</p>
-<div class="cards">
-  <article class="card"><h3 class="no-toc"><a href="{{link:examples/batched_refined_solve.html}}">100,000 tiny systems, refined</a></h3>
-    <p>Float64-level accuracy from an f32 LU in one GPU dispatch, against NumPy LAPACK.</p>
-    <p class="card-meta"><code>refine.batched_solve</code></p></article>
-  <article class="card"><h3 class="no-toc"><a href="{{link:examples/fit_gaussians.html}}">Fit 10,000 Gaussian peaks</a></h3>
-    <p>Batched Levenberg–Marquardt with automatic seeds and per-trace status.</p>
-    <p class="card-meta"><code>optimize.curve_fit</code></p></article>
-  <article class="card"><h3 class="no-toc"><a href="{{link:examples/differentiable_solve.html}}">Gradients through batched solves</a></h3>
-    <p><code>jax.grad</code> through Metal, checked against float64 and finite differences.</p>
-    <p class="card-meta"><code>bsolve.solve</code></p></article>
-</div>
-<p><a href="{{link:examples/index.html}}">See all six examples →</a></p>
-
-<h2 id="where-it-loses">Where it loses</h2>
+<h2 id="guides">Examples and benchmarks</h2>
+<ul>
+  <li><a href="{{link:measurements.html}}">Fit an optical spectrum from NIST</a> and inspect the residuals.</li>
+  <li><a href="{{link:examples/fit_gaussians.html}}">Fit 10,000 Gaussian peaks</a> and check convergence for each trace.</li>
+  <li><a href="{{link:examples/batched_refined_solve.html}}">Solve 100,000 small systems</a> and compare the results with NumPy LAPACK.</li>
+  <li><a href="{{link:examples/differentiable_solve.html}}">Differentiate a batched solve</a> with JAX and verify the gradients.</li>
+  <li><a href="{{link:resident.html}}">Benchmark GPU-resident fits</a> against host arrays on an M4 Pro.</li>
+</ul>
+<h2 id="where-it-loses">When to use the CPU</h2>
 <p>The GPU is not faster for every problem size. MetalSci routes to the CPU when measurements show the CPU wins:</p>
 <ul>
   <li><strong>A single dense SPD system:</strong> CPU LAPACK was faster through N = 8192, so <code>solve(device="auto")</code> uses the CPU. Request <code>device="gpu"</code> to use refinement.</li>
