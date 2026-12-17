@@ -5,12 +5,10 @@ from ctypes import c_void_p, c_int, c_int64
 import numpy as np
 
 from .. import routing as _routing
-from ._runtime import lib, _f32, _c_f32, _ptr
+from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
-lib.metal_cholesky_resident.argtypes = [c_void_p, c_int64]
-lib.metal_cholesky_resident.restype = c_int
-lib.metal_cholesky_f32.argtypes = [_f32, c_int64]
-lib.metal_cholesky_f32.restype = c_int
+_bind("metal_cholesky_resident", c_int, c_void_p, c_int64)
+_bind("metal_cholesky_f32", c_int, _f32, c_int64)
 
 
 def cholesky(a, device: str = "auto"):

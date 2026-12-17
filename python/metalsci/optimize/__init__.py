@@ -1,16 +1,15 @@
 """Batched nonlinear least squares for shared sample grids."""
 from __future__ import annotations
 
-from ctypes import POINTER, c_float, c_int, c_int32, c_int64
 from dataclasses import dataclass
-from functools import cache
 import math
 import operator
 from typing import Any
 
 import numpy as np
 
-from .._capi._runtime import lib, _ptr, _ptr_i32
+from .._capi._runtime import _ptr, _ptr_i32
+from ._bindings import curve as _native, loss as _native_loss
 from ._models import MODELS, despike, estimate, layout, real
 
 from ._peaks import PeakFitResult, fit_peaks
@@ -62,14 +61,6 @@ def _dimensions(model, x, y, initial, max_iter):
     if batch < 1 or batch*max(x.size, 32) > 2**31-1:
         raise ValueError('empty or oversized batch')
     return shape, batch, n, limit
-
-
-@cache
-def _native(peaks):
-    fn = lib.metal_fit_peaks_f32 if peaks else lib.metal_curve_fit_f32
-    fn.argtypes = [POINTER(c_float)]*5 + [POINTER(c_int32)]*2 + [c_int64, c_int64, c_int, c_int]
-    fn.restype = c_int
-    return fn
 
 
 def curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None,
@@ -207,10 +198,7 @@ def _metal(model, x, y, initial, max_iter, weights=None, box=None, covariance=Fa
         rc = _native(model in ('lorentzian', 'gaussian2d'))(*args)
     else:
         objective = np.empty_like(rss)
-        fn = lib.metal_fit_loss_f32
-        fn.argtypes = (_native(False).argtypes + [c_int] + [POINTER(c_float)]*3 +
-                       [c_int, c_int, c_float, POINTER(c_float)])
-        fn.restype = c_int
+        fn = _native_loss()
         if weights is not None:
             weights = np.ascontiguousarray(weights, np.float32)
             if not np.isfinite(weights).all():

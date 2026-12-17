@@ -12,7 +12,8 @@ import operator
 
 import numpy as np
 
-from . import _capi, routing
+from . import routing
+from ._capi._runtime import _bind
 from .oracles import bwd_err
 from ._refine_batch import batched_solve
 
@@ -30,13 +31,10 @@ class RefineInfo:
 
 @cache
 def _native():
-    fn = _capi.lib.metal_refine_solve_spd
     ptr = ct.POINTER(ct.c_double)
     iptr = ct.POINTER(ct.c_int)
-    fn.argtypes = [ptr, ptr, ptr, ct.c_int64, ct.c_int, ct.c_int, ct.c_int, ct.c_int,
-                   iptr, iptr, ptr, ptr]
-    fn.restype = ct.c_int
-    return fn
+    return _bind("metal_refine_solve_spd", ct.c_int, ptr, ptr, ptr, ct.c_int64,
+                 ct.c_int, ct.c_int, ct.c_int, ct.c_int, iptr, iptr, ptr, ptr)
 
 
 def _metal(a, b, steps, reproducible, groups, tg):

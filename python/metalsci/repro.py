@@ -32,9 +32,8 @@ _DEVICES = ("gpu", "cpu")
 @cache
 def _lib():
     """Bind the Track R C ABI (include/metalsci/capi/metal_capi_repro.h) lazily."""
-    from . import _capi  # loads libmetalsci.dylib (honours METALSCI_DYLIB)
+    from ._capi._runtime import _bind, lib
 
-    lib = _capi.lib
     f32p, f64p = POINTER(c_float), POINTER(c_double)
     sigs = {
         "metal_repro_sum_f32": [f32p, c_int64, c_int, c_int, f32p],
@@ -50,9 +49,7 @@ def _lib():
         "metal_repro_residual_cpu_f64": [f64p, f64p, f64p, f64p, c_int64],
     }
     for name, args in sigs.items():
-        fn = getattr(lib, name)
-        fn.argtypes = args
-        fn.restype = c_int
+        _bind(name, c_int, *args)
     return lib
 
 
