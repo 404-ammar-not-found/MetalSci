@@ -83,6 +83,7 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision
     By default use Metal for built-in linear-loss fits, SciPy for custom models
     or robust losses, and hybrid for precision='refined'. Explicit 'auto' also
     considers native CPU for plain host fits without a precision override.
+    See optimize.calibration.use_fit_profile for opt-in measured routing.
     'cpu' supports Gaussian and exponential fits in f32 (default) or f64.
     Metal also supports Huber and soft_l1 on built-ins when requested via
     backend='metal' or precision='f32'. Explicit solvers never fall back.
@@ -135,7 +136,7 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision
     plain = not advanced and not options and model in ('gaussian', 'exponential')
     if backend == 'auto' and plain and precision is None:
         from ._cpu import prefer_cpu
-        if prefer_cpu(model, math.prod(y.shape[:-1]), y.shape[-1]):
+        if prefer_cpu(model, math.prod(y.shape[:-1]), y.shape[-1], max_iter, automatic):
             backend = 'cpu'
     if backend in (None, 'auto'):
         backend = requested or ('scipy' if advanced else 'metal')
