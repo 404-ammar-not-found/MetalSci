@@ -1,30 +1,16 @@
-<!--meta {"title": "Overview", "tagline": "Scientific computing on Apple Silicon", "section": "Get started",
-"description": "MetalSci: float64-accurate batched solves, bitwise-reproducible reductions, batched curve fitting and differentiable JAX solvers on Apple Silicon GPUs."} -->
-<section class="hero" aria-labelledby="hero-title">
-  <div class="hero-inner">
-    <div>
-      <h1 id="hero-title">Scientific computing on Apple Silicon</h1>
-      <p>MetalSci is a Python library for curve fitting, reproducible reductions and linear algebra on the Apple GPU.</p>
-      <a class="start" href="{{link:install.html}}">Get Started <span aria-hidden="true">→</span></a>
-      <a class="tutorial" href="{{link:quickstart.html}}">Read the docs</a>
-    </div>
-    <a class="spectra" href="{{link:resident.html}}#spectra"><img src="{{root}}assets/spectra.svg" alt="Stacked spectra showing two overlapping bands from the synthetic cube">
-      <span>Hyperspectral peak fitting <span aria-hidden="true">↗</span></span></a>
-  </div>
-</section>
-<div class="intro">
-  <div>
-    <h2 id="examples">Try MetalSci</h2>
-    <p>In float32, adding 1 to 100 million can lose the 1 to rounding. MetalSci accumulates the sum exactly and rounds once, so the order of the inputs doesn’t matter.</p>
-    <a href="{{link:examples/reproducible_sum.html}}">Run the reproducible sum example →</a>
-  </div>
-  <pre><code class="language-python">import numpy as np
-import metalsci
+<!--meta {"title":"MetalSci documentation", "section":"Get started", "description":"Python documentation for MetalSci 0.8 on Apple Silicon. Fit a measured spectrum from NIST, solve linear systems and compute reproducible sums."} -->
+<p>MetalSci provides Python routines for nonlinear least squares, linear systems and reproducible sums on Apple Silicon. It uses Metal on the GPU and Accelerate on the CPU.</p>
+<p>To build version 0.8 on macOS, follow the <a href="{{link:install.html}}">installation instructions</a>. For a first example, <a href="{{link:quickstart.html}}#reproducible-sum">compute an order-independent sum</a>.</p>
+<h2 id="examples">Fitting an optical spectrum</h2>
+<p>NIST measured the transmittance of an interference filter at 35 wavelengths. To estimate the peak, fit a Gaussian with a constant background. Save <a href="https://www.itl.nist.gov/div898/strd/nls/data/LINKS/DATA/Eckerle4.dat" download="Eckerle4.dat">Eckerle4.dat</a> in your working directory. The first column is transmittance and the second is wavelength.</p>
+<pre><code class="language-python">import numpy as np
+from metalsci.optimize import curve_fit
 
-x = np.array([1e8, 1, -1e8], dtype=np.float32)
-print(x.sum())                # 0.0
-print(metalsci.repro.sum(x))  # 1.0</code></pre>
-</div>
+y, x = np.loadtxt("Eckerle4.dat", skiprows=60).T
+fit = curve_fit("gaussian", x, y, backend="metal")
+if fit.converged:
+    print(f"Peak wavelength: {fit.params[1]:.3f}")</code></pre>
+<figure><img src="{{root}}assets/eckerle.svg" width="800" height="460" alt="NIST measurements and a fitted Gaussian peaking near 451.54. The residuals change sign several times across the peak."><figcaption>The fit places the peak at 451.543. The lower panel shows the difference between each measurement and the fitted curve. See <a href="{{link:measurements.html}}#interpret">how to interpret the residuals</a>.</figcaption></figure>
 <h2 id="which-api">Python API</h2>
 <table aria-label="Choosing an API">
 <thead><tr><th>Task</th><th>Entry point</th><th>What to check</th></tr></thead>
@@ -52,7 +38,7 @@ print(metalsci.repro.sum(x))  # 1.0</code></pre>
 <ul>
   <li><strong>A single dense SPD system:</strong> CPU LAPACK was faster through N = 8192, so <code>solve(device="auto")</code> uses the CPU. Request <code>device="gpu"</code> to use refinement.</li>
   <li><strong>Curve fitting from NumPy arrays:</strong> use <code>backend="auto"</code> to opt into <a href="{{gh:docs/features/CPU_FIT_ROUTING.md}}">native CPU routing</a> for plain Gaussian and exponential fits. Resident MLX fits stay on Metal.</li>
-  <li><strong>Curve fitting:</strong> an <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">optimized CPU benchmark</a> beat host-backed Metal on peaks and decays. Built-in fits still use Metal by default, not this benchmark implementation.</li>
+  <li>For a timing comparison, see the <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">CPU and Metal fitting benchmarks</a>.</li>
   <li><strong>Ill-conditioned matrices:</strong> refinement needs a usable f32 factor. Use CPU LAPACK when cond(A)·2⁻²⁴ approaches 1.</li>
   <li><strong>Two f32 limbs are not binary64.</strong> They do not extend the exponent range.</li>
 </ul>

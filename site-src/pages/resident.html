@@ -3,10 +3,10 @@
 <h2 id="performance">What changes when data stays on the GPU?</h2>
 <p>These warmed medians were measured on an Apple M4 Pro. Each row compares the same workload, including completion waits. The inputs start on the backend named in each column.</p>
 <table aria-label="M4 Pro workflow measurements"><thead><tr><th>Workload</th><th>Reference</th><th>Optimized</th></tr></thead><tbody>
-<tr><td><a href="#spectra">4,096 spectra × 1,024 samples</a></td><td>Three MLX operations · 1.657 ms</td><td>Fused plan · 0.440 ms</td></tr>
-<tr><td><a href="#seeds">2,048 doublets, automatic starts</a></td><td>NumPy → Metal · 9.12 ms</td><td>Resident MLX · 4.73 ms</td></tr>
-<tr><td><a href="#bootstrap">16,384 parametric refits</a></td><td>NumPy draws + Metal fits · 15.37 ms</td><td>Resident MLX · 3.97 ms</td></tr>
-<tr><td><a href="#async">256 × 256 products, queue depth 32</a></td><td>Blocking · 184.59 µs</td><td>Queued · 48.24 µs per product</td></tr>
+<tr><td><a href="#spectra">4,096 spectra × 1,024 samples</a></td><td>Three MLX operations (1.657 ms)</td><td>Fused plan (0.440 ms)</td></tr>
+<tr><td><a href="#seeds">2,048 doublets, automatic starts</a></td><td>Metal from NumPy (9.12 ms)</td><td>Resident MLX (4.73 ms)</td></tr>
+<tr><td><a href="#bootstrap">16,384 parametric refits</a></td><td>NumPy draws + Metal fits (15.37 ms)</td><td>Resident MLX (3.97 ms)</td></tr>
+<tr><td><a href="#async">256 × 256 products, queue depth 32</a></td><td>Blocking (184.59 µs)</td><td>Queued (48.24 µs) per product</td></tr>
 </tbody></table>
 <p>These are not speedups you can multiply together. Plan setup and input creation are outside the resident timings. The bootstrap methods also use different random generators and arithmetic precision.</p>
 <h2 id="spectra">Smooth and fit a spectral cube</h2>

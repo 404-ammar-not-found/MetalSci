@@ -268,7 +268,7 @@ Compare your output with the captured run below.</p>
 <div id="src-{ex['id']}">{render_code('python', ex['code'], fname)}</div>
 <h2 id="expected-output">Expected output</h2>
 <p class="provenance">Verbatim stdout captured by <a href="{gh('site-src/capture.py')}"><code>site-src/capture.py</code></a>
-on {html.escape(' · '.join(env_bits))}, {html.escape(env.get('captured', ''))}. Exit status 0.
+on {html.escape(', '.join(env_bits))}, {html.escape(env.get('captured', ''))}. Exit status 0.
 Timings depend on your hardware and load; error figures depend only on the seed and arithmetic.</p>
 {render_code('text', ex['output'], 'stdout')}
 <h2 id="how-to-read-it">How to read it</h2>
@@ -356,16 +356,9 @@ def render(layout: str, page_path: str, meta: dict, content: str, nav, order, so
     content, toc = add_heading_ids(content)
     root = rel(page_path, "index.html")[:-len("index.html")] or "./"
     title = meta["title"]
-    full_title = SITE_NAME + " — " + meta.get("tagline", title) if page_path == "index.html" else f"{title} · {SITE_NAME}"
-    hero = page_path == "index.html"
+    full_title = title if page_path == "index.html" else f"{title} | {SITE_NAME}"
     own_h1 = re.match(r"\s*<h1[\s>]", content) is not None
-    eyebrow = f'<p class="eyebrow">{html.escape(meta.get("section", ""))}</p>'
-    if hero:
-        header = ""
-    elif own_h1:  # the page supplies its own <h1>
-        header = eyebrow
-    else:
-        header = eyebrow + f'<h1>{html.escape(title)}</h1>'
+    header = "" if own_h1 else f'<h1>{html.escape(title)}</h1>'
     repl = {
         "title": html.escape(full_title),
         "description": html.escape(meta.get("description", "")),
@@ -377,7 +370,6 @@ def render(layout: str, page_path: str, meta: dict, content: str, nav, order, so
         "prevnext": prevnext_html(page_path, order),
         "repo": REPO,
         "source": gh(source),
-        "body_class": "home" if hero else "doc",
     }
     out = re.sub(r"\{\{(\w+)\}\}", lambda m: repl.get(m.group(1), m.group(0)), layout)
     return out, toc

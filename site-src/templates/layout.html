@@ -6,8 +6,7 @@
 <title>{{title}}</title>
 <meta name="description" content="{{description}}">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#002147">
 <meta property="og:title" content="{{title}}">
 <meta property="og:description" content="{{description}}">
 <meta name="site-root" content="{{root}}">
@@ -24,7 +23,7 @@
 <link rel="stylesheet" href="{{root}}assets/style.css">
 <script src="{{root}}assets/app.js" defer></script>
 </head>
-<body class="{{body_class}}">
+<body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
   <button class="icon-btn menu-btn" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
@@ -35,10 +34,10 @@
     <span>MetalSci</span><span class="version">0.8</span>
   </a>
   <nav class="global-links" aria-label="Main">
-    <a href="{{root}}install.html">Get Started</a>
-    <a href="{{root}}quickstart.html">Docs</a>
+    <a href="{{root}}install.html">Install</a>
+    <a href="{{root}}quickstart.html">Quickstart</a>
     <a href="{{root}}examples/index.html">Examples</a>
-    <a href="{{root}}api.html">API Reference</a>
+    <a href="{{root}}api.html">API reference</a>
   </nav>
   <button class="search-btn" type="button" aria-haspopup="dialog" aria-controls="search">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
@@ -68,8 +67,7 @@
     </article>
     {{prevnext}}
     <footer class="pagefoot">
-      <p><a href="{{source}}">View this page's source on GitHub</a> · MIT licensed ·
-      Not affiliated with Apple. Benchmarks are single-machine results from one M4 Pro.</p>
+      <p><a href="{{source}}">View source on GitHub</a>. MetalSci is MIT licensed and is not affiliated with Apple. Unless otherwise stated, measurements are from one M4 Pro.</p>
     </footer>
   </main>
   <aside class="toc-col">{{toc}}</aside>

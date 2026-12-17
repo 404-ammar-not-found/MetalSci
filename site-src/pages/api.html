@@ -9,7 +9,7 @@ failure through <code>converged</code>, <code>status</code>, <code>pivmin</code>
 Check them before using the numbers. Explicit <code>curve_fit</code> backends never fall back.
 <code>METALSCI_DEVICE</code> overrides every <code>device=</code> argument, including explicit ones.</div>
 
-<h2 id="repro">metalsci.repro — reproducible reductions</h2>
+<h2 id="repro">Reproducible sums and dot products</h2>
 <pre><code class="language-python">metalsci.repro.sum(x, *, device="gpu", groups=0, tg=0) -&gt; np.float32
 metalsci.repro.dot(x, y, *, device="gpu", groups=0, tg=0) -&gt; np.float32
 metalsci.repro.gemv(A, x, *, device="gpu", groups=0, tg=0) -&gt; np.ndarray
@@ -25,7 +25,7 @@ do not matter. <code>residual</code> computes <code>b − Ax</code> in float64 t
 <a href="{{gh:docs/features/REPRODUCIBLE_REDUCTIONS.md}}">Design and measurements</a> ·
 <a href="{{link:examples/reproducible_sum.html}}">Example</a></p>
 
-<h2 id="solve">metalsci.solve — dense SPD solve with refinement</h2>
+<h2 id="solve">Dense positive definite systems</h2>
 <pre><code class="language-python">metalsci.solve(A, b, precision="f64", assume="spd", return_info=False, device="auto", *,
                max_iter=10, reproducible=False, groups=0, tg=256)
 # -&gt; x (float64)  or  (x, RefineInfo) when return_info=True</code></pre>
@@ -41,7 +41,7 @@ for an ill-conditioned matrix.
 <a href="{{gh:docs/features/REFINED_SOLVE.md}}">REFINED_SOLVE.md</a> ·
 <a href="{{link:examples/refined_solve.html}}">Example</a></p>
 
-<h2 id="refine-batched-solve">metalsci.refine.batched_solve — refined tiny systems</h2>
+<h2 id="refine-batched-solve">Iterative refinement for small systems</h2>
 <pre><code class="language-python">x = metalsci.refine.batched_solve(A, b, *, iters=5, limbs=3, return_info=False)
 x, info = metalsci.refine.batched_solve(A, b, return_info=True)
 # A [..., n, n], b [..., n], 2 &lt;= n &lt;= 8, any real dtype; returns float64 x shaped like b</code></pre>
@@ -57,7 +57,7 @@ Systems are scaled by exact powers of two, so any finite float64 magnitude works
 <p><a href="{{gh:docs/features/REFINED_BATCH.md}}">REFINED_BATCH.md</a> ·
 <a href="{{link:examples/batched_refined_solve.html}}">Example</a></p>
 
-<h2 id="batched-solve">metalsci.batched_solve — f32 tiny systems</h2>
+<h2 id="batched-solve">Batched float32 solves</h2>
 <pre><code class="language-python">x = metalsci.batched_solve(A, rhs, return_pivmin=False, spd=False, device="auto")
 # A [batch, n, n], rhs [batch, n], n in [2, 8]; float32</code></pre>
 <p>One GPU thread per system runs LU with partial pivoting, or Cholesky when <code>spd=True</code>.
@@ -65,7 +65,7 @@ With host operands, the GPU wins from about 5,000 systems (n = 6), and <code>aut
 crossover. <code>batched_solve_resident</code> works on <code>DeviceBuffer</code>s.
 <a href="{{gh:docs/features/BATCHED_SOLVE.md}}">BATCHED_SOLVE.md</a></p>
 
-<h2 id="bsolve">metalsci.bsolve — differentiable solves for JAX</h2>
+<h2 id="bsolve">Differentiable solves in JAX</h2>
 <pre><code class="language-python">from metalsci import bsolve
 x = bsolve.solve(A, b)                       # A [..., n, n], b [..., n], n in 1..8
 X = bsolve.solve(A, B)                       # B [..., n, k]: k right-hand sides
@@ -81,7 +81,7 @@ CPU backend, and operands are copied per call. Requires the <code>jax</code> ext
 <a href="{{link:examples/differentiable_solve.html}}">Example</a> ·
 <a href="{{tree:examples/control}}">Control examples</a></p>
 
-<h2 id="curve-fit">metalsci.optimize.curve_fit — batched least squares</h2>
+<h2 id="curve-fit">Batched least squares</h2>
 <pre><code class="language-python">result = metalsci.optimize.curve_fit(
     model, x, y, initial=None, *, max_iter=40, backend=None, precision=None,
     weights=None, loss="linear", f_scale=1., bounds=None,
@@ -125,13 +125,13 @@ centers = fit.centers[fit.converged]</code></pre>
 
 <h2 id="resident">GPU workflows and host calibration</h2>
 <ul>
-<li><a href="{{link:resident.html}}#spectra"><code>signal.BaselinePlan</code>, <code>signal.SpectralPlan</code> and <code>signal.spectral_preprocess</code></a> — reuse fixed grids or process one batch.</li>
-<li><a href="{{link:resident.html}}#seeds"><code>mlx.fit_peaks</code></a> — fit one to three components with resident starts and diagnostics.</li>
-<li><a href="{{link:resident.html}}#bootstrap"><code>mlx.bootstrap</code></a> — compute seeded Gaussian or exponential fit intervals.</li>
-<li><a href="{{link:resident.html}}#async"><code>matmul_resident_mps_async</code></a> — returns a job with <code>done()</code>, <code>wait()</code> and <code>close()</code>.</li>
-<li><a href="{{link:resident.html}}#routing"><code>optimize.calibration.use_fit_profile</code></a> — apply measured routes to eligible host fits.</li>
+<li><a href="{{link:resident.html}}#spectra"><code>signal.BaselinePlan</code>, <code>signal.SpectralPlan</code> and <code>signal.spectral_preprocess</code></a>: reuse fixed grids or process one batch.</li>
+<li><a href="{{link:resident.html}}#seeds"><code>mlx.fit_peaks</code></a>: fit one to three components with resident starts and diagnostics.</li>
+<li><a href="{{link:resident.html}}#bootstrap"><code>mlx.bootstrap</code></a>: compute seeded Gaussian or exponential fit intervals.</li>
+<li><a href="{{link:resident.html}}#async"><code>matmul_resident_mps_async</code></a> returns a job with <code>done()</code>, <code>wait()</code> and <code>close()</code>.</li>
+<li><a href="{{link:resident.html}}#routing"><code>optimize.calibration.use_fit_profile</code></a>: apply measured routes to eligible host fits.</li>
 </ul>
-<h2 id="reduce-sum">metalsci.reduce_sum — compensated summation</h2>
+<h2 id="reduce-sum">Compensated summation</h2>
 <pre><code class="language-python">metalsci.reduce_sum(x, compensated=True) -&gt; float
 metalsci.reduce_sum_resident(buf, n, compensated=True) -&gt; float</code></pre>
 <p>Neumaier summation keeps a <code>(sum, compensation)</code> pair that merges associatively across threads and
