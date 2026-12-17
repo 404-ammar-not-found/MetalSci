@@ -1,4 +1,5 @@
 """Native host-only Gaussian and exponential fitters."""
+from contextvars import ContextVar
 from ctypes import POINTER, c_double, c_float, c_int, c_int32, c_int64
 from functools import cache
 import math
@@ -8,7 +9,16 @@ import numpy as np
 from .._capi._runtime import lib, _ptr_i32
 
 
-def prefer_cpu(model, batch, samples):
+# Only populated inside use_fit_profile; no file access or probes on the fit path.
+_profile = ContextVar('fit_profile', default=None)
+
+
+def prefer_cpu(model, batch, samples, max_iter=40, automatic=False):
+    profile = _profile.get()
+    if profile is not None:
+        choice = profile.get((model, batch, samples, max_iter, automatic))
+        if choice is not None:
+            return choice == 'cpu'
     # Warm public-API timings, not resident GPU timings. See CPU_FIT_ROUTING.md.
     return samples <= 256 or (samples <= 512 and (model == 'gaussian' or batch <= 32))
 
