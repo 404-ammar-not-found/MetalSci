@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #include <stdexcept>
 
@@ -74,8 +75,6 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     if (const char* e = getenv("METALSCI_CHOL_TRSM_CHUNKED")) return atoi(e) != 0;
     return false;
   }();
-  id<MTLComputePipelineState> pso_trsm =
-      pso(kChunkedTrsm ? "chol_trsm_right_chunked" : "chol_trsm_right");
   id<MTLComputePipelineState> pso_zero = pso("chol_zero_upper");
 
   // TRSM strategy: "gemm" inverts the diagonal block and turns the panel solve into
@@ -84,16 +83,6 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     if (const char* e = getenv("METALSCI_CHOL_TRSM")) return std::string(e) == "gemm";
     return true;
   }();
-  id<MTLComputePipelineState> pso_inv = pso("chol_invert_panel");
-  id<MTLComputePipelineState> pso_copy = pso("chol_copy_panel");
-
-  // Scratch: the nb x nb inverse, and the m x nb GEMM result (which cannot alias its
-  // own input, so it is written here and copied back).
-  auto linv = ctx.alloc({kCholNB, kCholNB}, DType::F32);
-  auto panel = ctx.alloc({N, kCholNB}, DType::F32);
-  id<MTLBuffer> bl = (__bridge id<MTLBuffer>)linv->mtl_handle();
-  id<MTLBuffer> bp = (__bridge id<MTLBuffer>)panel->mtl_handle();
-
   auto status = ctx.alloc({1}, DType::I32);
   *static_cast<uint32_t*>(status->contents()) = 0u;   // nothing in flight yet
   id<MTLBuffer> st = (__bridge id<MTLBuffer>)status->mtl_handle();
@@ -147,6 +136,24 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
       if (const char* e = getenv("METALSCI_CHOL_NB")) return (int64_t)atoi(e);
       return kCholNB;
     }();
+    // Every block with a trailing panel has width kNB. Prepare only the
+    // selected path, and no TRSM resources for a single-block factorization.
+    const bool solve_panel = do_trsm && N > kNB;
+    const bool use_gemm = solve_panel && kGemmTrsm && kNB == kCholNB;
+    id<MTLComputePipelineState> pso_trsm = nil, pso_inv = nil, pso_copy = nil;
+    std::shared_ptr<MetalBuffer> linv, panel;
+    id<MTLBuffer> bl = nil, bp = nil;
+    if (use_gemm) {
+      pso_inv = pso("chol_invert_panel");
+      pso_copy = pso("chol_copy_panel");
+      linv = ctx.alloc({kCholNB, kCholNB}, DType::F32);
+      // MPS cannot alias the input. The first trailing panel is the largest.
+      panel = ctx.alloc({N - kCholNB, kCholNB}, DType::F32);
+      bl = (__bridge id<MTLBuffer>)linv->mtl_handle();
+      bp = (__bridge id<MTLBuffer>)panel->mtl_handle();
+    } else if (solve_panel && !kMpsTrsm) {
+      pso_trsm = pso(kChunkedTrsm ? "chol_trsm_right_chunked" : "chol_trsm_right");
+    }
     auto phase_end = [&](double* acc) {
       if (!kProfilePhases) return;
       flush();
@@ -175,7 +182,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
 
       if (m > 0) {
         if (do_trsm) {
-        if (kGemmTrsm && nb == kCholNB) {
+        if (use_gemm) {
           // Panel solve as a GEMM: invert L11 once, then L21 = A21 * (L11^-1)^T.
           // The solve was 65% of the factorisation at ~19 GFLOP/s; the GEMM phase
           // measured ~0.5%. Five attempts to speed up the solve directly all measured

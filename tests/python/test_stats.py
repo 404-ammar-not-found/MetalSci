@@ -59,6 +59,14 @@ def test_nonconvergence_excluded_not_imputed():
     assert np.isnan(r.lower).all() and np.isnan(r.upper).all()
 
 
+def test_partial_bootstrap_uses_only_successes():
+    r = stats.bootstrap('gaussian', X, PEAK, [1, .3, .8, 0], max_iter=4,
+                        sigma=.2, seed=13, n_resamples=100, min_success=0)
+    assert 2 <= r.n_converged < 100
+    expected = np.quantile(r.samples[r.status == 0], [.025, .975], axis=0)
+    np.testing.assert_allclose([r.lower, r.upper], expected)
+
+
 def test_image_and_voigt():
     v = np.linspace(-3, 3, 19)
     image = PEAK*np.exp(-.5*v[:, None]**2)

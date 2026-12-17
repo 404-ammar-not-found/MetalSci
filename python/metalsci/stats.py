@@ -109,10 +109,12 @@ def bootstrap(model, x, y, initial=None, *, method='parametric', sigma=None,
             idx = active[local]
             shape = (len(idx), n)
             if method == 'residual':
-                noise = residual[local[:, None], rng.integers(n, size=shape)]
+                draw = residual[local[:, None], rng.integers(n, size=shape)]
             else:
-                noise = rng.standard_normal(shape) * scale[local, None]
-            draw = (mean[local] + noise).reshape((len(idx),) + sample_shape)
+                draw = rng.standard_normal(shape)
+                draw *= scale[local, None]
+            draw += mean[local]
+            draw = draw.reshape((len(idx),) + sample_shape)
             refit = curve_fit(model, x, draw, params[idx], backend='metal', max_iter=max_iter)
             status[idx, rep] = refit.status
             samples[idx, rep] = np.where(refit.converged[:, None], refit.params, np.nan)
@@ -122,7 +124,12 @@ def bootstrap(model, x, y, initial=None, *, method='parametric', sigma=None,
     bounds = np.full((2, len(params), p), np.nan)
     if enough.any():
         tail = (1-confidence)/2
-        bounds[:, enough] = np.nanquantile(samples[enough], [tail, 1-tail], axis=1)
+        # Complete batches need neither a boolean-index copy nor per-slice
+        # NaN filtering. Keep failed refits excluded for partial batches.
+        if np.all(counts == n_resamples):
+            bounds = np.quantile(samples, [tail, 1-tail], axis=1)
+        else:
+            bounds[:, enough] = np.nanquantile(samples[enough], [tail, 1-tail], axis=1)
     lower, upper = bounds.reshape((2,) + batch + (p,))
     return BootstrapResult(fit, lower, upper, samples.reshape(batch+(n_resamples, p)),
                            status.reshape(batch+(n_resamples,)))
@@ -142,8 +149,10 @@ def compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, back
     initials = {} if initials is None else initials
     if set(initials).difference(models):
         raise ValueError('initials contains an unknown candidate')
-    for model in models:
-        _, rows = _data(model, x, y, backend)
+    if any(m not in MODELS for m in models):
+        raise ValueError('expected a built-in curve_fit model')
+    # All candidates share a 1D layout; validate the strictest sample count once.
+    _, rows = _data(max(models, key=lambda m: MODELS[m][0]), x, y, backend)
     n = rows.shape[-1]
     scale = _noise(sigma, rows.shape[:-1])
     fits = tuple(curve_fit(m, x, y, initials.get(m), max_iter=max_iter, backend='metal')

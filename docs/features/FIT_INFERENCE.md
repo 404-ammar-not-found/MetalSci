@@ -76,9 +76,15 @@ parametric resampling and 92/100 for residual resampling in this seeded run:
 
 | Refits per dispatch | Parametric | Residual |
 |---:|---:|---:|
-| 100 | 72.4 ms | 69.7 ms |
-| 1,024 | 32.3 ms | 31.6 ms |
-| 25,000 | 26.5 ms | 25.7 ms |
+| 100 | 71.6 ms | 66.6 ms |
+| 1,024 | 25.6 ms | 23.6 ms |
+| 25,000 | 21.4 ms | 21.1 ms |
+
+Before buffer reuse and vectorized percentiles, the same default-chunk
+benchmark measured 32.3 ms parametric and 31.6 ms residual. Bootstrap draws
+now reuse their private noise array. When all refits converge,
+percentiles use a single vectorized quantile reduction. Otherwise the NaN-aware
+path excludes failed refits and still enforces the minimum success fraction.
 
 One dispatch per replicate was slower than grouping replicates. The default
 1,024 trades a little time for smaller temporary arrays than a single full

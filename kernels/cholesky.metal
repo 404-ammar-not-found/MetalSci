@@ -302,39 +302,3 @@ kernel void chol_zero_upper(device float*      A [[buffer(0)]],
     uint i = gid / n, j = gid % n;
     if (j > i) A[gid] = 0.0f;
 }
-
-// ---- triangular solves against an already-computed L ----------------------------
-//
-// Both solve for all `nrhs` right-hand sides at once, one thread per column of B, so
-// the parallelism is nrhs-wide. Each thread walks the triangle sequentially, which is
-// the inherent dependency of a triangular solve.
-//
-// B is [n, nrhs] row-major with row stride `nrhs` (packed).
-
-// Forward: solve L·X = B (lower, non-transposed).
-kernel void chol_solve_fwd(device const float* L [[buffer(0)]],
-                           device float*       B [[buffer(1)]],
-                           constant CholDims&  d [[buffer(2)]],
-                           uint gid [[thread_position_in_grid]]) {
-    const uint n = d.n, nrhs = d.nb;   // nb field carries nrhs here
-    if (gid >= nrhs) return;
-    for (uint i = 0; i < n; ++i) {
-        float s = B[(ulong)i * nrhs + gid];
-        for (uint p = 0; p < i; ++p) s -= L[(ulong)i * n + p] * B[(ulong)p * nrhs + gid];
-        B[(ulong)i * nrhs + gid] = s / L[(ulong)i * n + i];
-    }
-}
-
-// Backward: solve L^T·X = B (lower stored, transposed).
-kernel void chol_solve_bwd(device const float* L [[buffer(0)]],
-                           device float*       B [[buffer(1)]],
-                           constant CholDims&  d [[buffer(2)]],
-                           uint gid [[thread_position_in_grid]]) {
-    const uint n = d.n, nrhs = d.nb;
-    if (gid >= nrhs) return;
-    for (int i = int(n) - 1; i >= 0; --i) {
-        float s = B[(ulong)i * nrhs + gid];
-        for (uint p = uint(i) + 1; p < n; ++p) s -= L[(ulong)p * n + i] * B[(ulong)p * nrhs + gid];
-        B[(ulong)i * nrhs + gid] = s / L[(ulong)i * n + i];
-    }
-}

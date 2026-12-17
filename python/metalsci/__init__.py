@@ -21,7 +21,8 @@ Submodules
     metalsci.ffi          native jax.jit integration (XLA FFI custom call)
     metalsci.data         MNIST download / cache / parse
     metalsci.reference    NumPy golden reference (matches jax.grad)
-    metalsci.plugin       archived PJRT registration experiment
+    metalsci.signal       spectral preprocessing on NumPy or MLX
+    metalsci.stats        bootstrap intervals and model comparison
 
 `metalsci.matmul(device=...)` is an eager convenience bridge (JAX ops have no
 `device=` kwarg); `metalsci.ffi.matmul` is the jit-native path; there is no PJRT device.

@@ -5,6 +5,18 @@ import pytest
 import metalsci as ms
 
 
+def test_preprocessing_preserves_readonly_strided_inputs():
+    x = np.linspace(-4, 4, 65)
+    traces = np.column_stack([np.exp(-x**2), np.exp(-2*x**2)]).T
+    traces.flags.writeable = False
+    before = traces.copy()
+    corrected = ms.signal.baseline_correct(x, traces)
+    assert not np.shares_memory(corrected, traces)
+    result = ms.optimize.fit_peaks(x, traces, 1, initial=[[1, 0, .6]])
+    assert result.converged.all()
+    np.testing.assert_array_equal(traces, before)
+
+
 def test_signal_to_host_peaks_and_inference():
     x = np.linspace(-4, 4, 81)
     y = ms.signal.savgol_filter(np.exp(-.5*x*x), 5, 2)

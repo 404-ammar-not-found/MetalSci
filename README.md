@@ -368,7 +368,7 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 ```
 pyproject.toml      PEP 621 metadata; version single-sourced from metalsci.__version__
 python/metalsci/    The package: __init__ (public API), _capi (ctypes), routing, mlp,
-                    repro, refine, bsolve, oracles, ffi, data, reference, plugin
+                    repro, refine, bsolve, oracles, ffi, data, reference, signal, stats
 kernels/            Hand-written MSL, embedded at build time and compiled at runtime
 include/metalsci/   Public C++ headers (metal/, runtime/, ops/, cpu/, capi/)
 src/                C++ / Objective-C++ implementation: metal/, runtime/, ops/, capi/, ffi/

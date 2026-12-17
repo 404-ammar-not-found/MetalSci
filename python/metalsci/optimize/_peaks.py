@@ -133,12 +133,18 @@ def fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant',
     axes = y.shape[:-1]
     rows = y.reshape(batch, m)
     valid = np.isfinite(rows).all(axis=1, keepdims=True)
-    rows = np.where(valid, rows, 0.)
-    offset = .5*rows.max(axis=1, keepdims=True)+.5*rows.min(axis=1, keepdims=True)
-    rows -= offset
-    scale = np.max(np.abs(rows), axis=1, keepdims=True)
+    if not valid.all():
+        rows = np.where(valid, rows, 0.)
+    lo = rows.min(axis=1, keepdims=True)
+    hi = rows.max(axis=1, keepdims=True)
+    offset = .5*hi + .5*lo
+    # The maximum absolute deviation is at an endpoint, even after rounding.
+    scale = np.maximum(hi-offset, offset-lo)
     scale[scale == 0] = 1
-    data = np.ascontiguousarray(rows/scale, np.float32)
+    centered = rows - offset
+    centered /= scale
+    data = np.ascontiguousarray(centered, np.float32)
+    del centered
     p = np.zeros((batch, n), np.float32)
     shape = p[:, k+bg:].reshape(batch, k, fields-1)
     with np.errstate(over='ignore', invalid='ignore'):

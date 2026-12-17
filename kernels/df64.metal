@@ -102,8 +102,6 @@ inline df64 df_div(df64 a, df64 b) {
     return df64{s, e};
 }
 
-inline df64 df_from_f32(float x) { return df64{x, 0.0f}; }
-
 // ---- kernels --------------------------------------------------------------------
 
 kernel void df64_add(device const float2* a [[buffer(0)]],

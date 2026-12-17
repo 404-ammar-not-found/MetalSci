@@ -55,6 +55,11 @@ those sweeps.
 
 ## Load-bearing invariants
 
+Only the GEMM panel solve needs temporary buffers. At the default block width
+of 64, matrices with N ≤ 64 need no panel solve. Larger matrices need a 64 × 64
+inverse and at most (N − 64) × 64 scratch elements. The alternative triangular
+solvers allocate neither buffer. Pipeline lookup follows the same selection.
+
 > **`CHOL_TG` in `kernels/cholesky.metal` must equal `kCholTG` in
 > `src/ops/cholesky.mm`.** The panel kernel strides its column loop by exactly that
 > width, so a mismatch silently skips rows rather than failing loudly. NB is no longer

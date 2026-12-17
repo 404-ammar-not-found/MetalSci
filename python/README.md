@@ -20,7 +20,8 @@ m.upload_batch(x, y); loss = m.train_step(lr=0.5)
 | `metalsci.ffi` | `matmul` as a jittable XLA FFI custom call |
 | `metalsci.data` | MNIST download / cache / parse |
 | `metalsci.reference` | Pure-NumPy golden reference (matches `jax.grad`) |
-| `metalsci.plugin` | PJRT-device scaffold (roadmap) |
+| `metalsci.signal` | Batched spectral filtering and peak detection |
+| `metalsci.stats` | Bootstrap intervals and model comparison |
 
 Build the dylib first (`cmake --build build`), then `import metalsci` works from the
 repo, or `uv pip install --python .venv -e .` to install. See the root

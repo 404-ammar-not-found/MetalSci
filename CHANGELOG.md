@@ -36,7 +36,10 @@ measured worse, it is recorded rather than dropped — see
 - Add JAX batched solves (`metalsci.bsolve`), reverse-mode differentiation and control simulations.
 - Separate timing gates from correctness tests with `METALSCI_PERF=1`. See the
   [feature notes](docs/README.md) for measurements and limitations.
-- Archive the PJRT proposal. Existing eager, resident and matmul FFI APIs remain available.
+- Remove the nonfunctional PJRT registration stub, retaining the archived design.
+  Existing eager, resident and matmul FFI APIs remain available.
+- Reduce temporary allocations in spectral preprocessing, multi-peak fitting and
+  bootstrap refits. Skip unused Metal pipelines and scratch buffers in Cholesky.
 
 ## [0.7.0] — 2026-08-13
 

@@ -99,8 +99,9 @@ def baseline_correct(x, y, degree=2, *, device='auto'):
         if x.shape != (n,) or not 0 <= degree < min(n, 9):
             raise ValueError('require x[samples] and 0 <= degree <= 8 below sample count')
         # Center first to avoid losing small peaks on a large constant offset.
-        delta = y - y[..., :1]
-        centered = delta - xp.mean(delta, axis=-1, keepdims=True)
+        # Only reuse the private difference array, never the caller's samples.
+        centered = y - y[..., :1]
+        centered -= xp.mean(centered, axis=-1, keepdims=True)
         if not degree:
             return centered
         lo, hi = xp.min(x), xp.max(x)
@@ -119,7 +120,8 @@ def baseline_correct(x, y, degree=2, *, device='auto'):
             q = v / xp.where(norm > tol, norm, float('nan'))
             basis.append(q)
         design = xp.stack(basis[1:], axis=1)
-        return centered - (centered @ design) @ design.T
+        centered -= (centered @ design) @ design.T
+        return centered
 
     return _run(correct, device, y, x)
 

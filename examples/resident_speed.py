@@ -1,11 +1,10 @@
 """Example 3 — the GPU win is real, but only for *resident* operands.
 
-    python examples/03_resident_speed.py
+    python examples/resident_speed.py
 
 Compares MPS on GPU-resident buffers vs Accelerate (CPU BLAS). MPS wins at large
 N — but only because the operands already live on the GPU (no per-call copies).
-This is the whole reason device placement matters (and why the PJRT plugin, which
-keeps arrays resident, is the endgame). See docs/PJRT_PLUGIN.md.
+Compare this with the host-array timings in benchmarks/bench_matmul.py.
 """
 
 import os
