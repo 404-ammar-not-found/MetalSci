@@ -1,4 +1,4 @@
-"""Batched, GPU-resident nonlinear least squares for shared sample grids."""
+"""Batched nonlinear least squares for shared sample grids."""
 from __future__ import annotations
 
 from ctypes import POINTER, c_float, c_int, c_int32, c_int64
@@ -68,7 +68,7 @@ def _native(peaks):
     return fn
 
 
-def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precision=None,
+def curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None,
               weights=None, loss='linear', f_scale=1., bounds=None,
               covariance=False, absolute_sigma=False):
     """Fit independent traces. See docs/features/CURVE_FITTING.md for model conventions.
@@ -76,10 +76,13 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     A single shared grid x and y[..., samples], or (x_axis, y_axis) and
     y[..., height, width] for gaussian2d. Omit initial for built-in estimates.
     Custom model(x, *params) needs initial. Weights are inverse variances.
-    Auto selects Metal for built-in linear-loss fits, SciPy for custom models
-    or robust losses, and hybrid for precision='refined'. Explicit backends never fall back.
+    By default use Metal for built-in linear-loss fits, SciPy for custom models
+    or robust losses, and hybrid for precision='refined'. Explicit 'auto' also
+    considers native CPU for plain host fits without a precision override.
+    'cpu' supports Gaussian and exponential fits in f32 (default) or f64.
+    Explicit solvers never fall back.
     """
-    if backend not in ('auto', 'metal', 'scipy', 'hybrid'):
+    if backend not in (None, 'auto', 'cpu', 'metal', 'scipy', 'hybrid'):
         raise ValueError('unknown backend')
     if precision not in (None, 'f32', 'f64', 'refined'):
         raise ValueError('precision must be f32, f64 or refined')
@@ -123,8 +126,18 @@ def curve_fit(model, x, y, initial=None, *, max_iter=40, backend='auto', precisi
     if loss not in ('linear', 'soft_l1', 'huber', 'cauchy', 'arctan') or not 0 < f_scale < np.inf:
         raise ValueError('invalid loss or f_scale')
     requested = {'f32': 'metal', 'f64': 'scipy', 'refined': 'hybrid'}.get(precision)
-    if backend == 'auto':
+    plain = not advanced and not options and model in ('gaussian', 'exponential')
+    if backend == 'auto' and plain and precision is None:
+        from ._cpu import prefer_cpu
+        if prefer_cpu(model, math.prod(y.shape[:-1]), y.shape[-1]):
+            backend = 'cpu'
+    if backend in (None, 'auto'):
         backend = requested or ('scipy' if advanced else 'metal')
+    if backend == 'cpu':
+        if not plain or precision == 'refined':
+            raise ValueError('cpu supports only plain gaussian and exponential fits in f32 or f64')
+        from ._cpu import cpu_fit
+        return cpu_fit(x, y, initial, max_iter, precision)
     if requested and backend != requested:
         raise ValueError('backend and precision disagree')
     if advanced and backend != 'scipy':

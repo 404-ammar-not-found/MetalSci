@@ -87,7 +87,9 @@ add_dependencies(metal_rt embed_kernels)  # ensure kernels are embedded first
 #   -DJAX_FFI_INCLUDE_DIR=$(python -c "import jax.ffi; print(jax.ffi.include_dir())")
 set(JAX_FFI_INCLUDE_DIR "" CACHE PATH "jaxlib include dir providing xla/ffi/api headers")
 
+set_source_files_properties(src/cpu/fit_cpu.cpp PROPERTIES COMPILE_OPTIONS "-fblocks")
 set(CAPI_SOURCES
+    src/cpu/fit_cpu.cpp
     src/capi/capi_buffers.mm
     src/capi/capi_curve_fit.mm
     src/capi/capi_matmul.mm

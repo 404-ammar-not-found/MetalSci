@@ -83,7 +83,9 @@ robust = curve_fit(line, x, measurements, [1, 1], bounds=([0, -np.inf], [2, np.i
 
 ## Precision
 
-`precision='f32'` forces Metal. `precision='f64'` forces SciPy.
+With the default backend or explicit `auto`, `precision='f32'` forces Metal and
+`precision='f64'` forces SciPy. Explicit [native CPU](CPU_FIT_ROUTING.md) supports
+both arithmetic types for plain Gaussian and exponential fits.
 `precision='refined'` starts from successful Metal Gaussian or exponential fits,
 then forms residuals and analytic Jacobians in host float64 and solves scaled
 Gauss–Newton corrections using [three-limb Metal arithmetic](REFINED_BATCH.md).

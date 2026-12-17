@@ -10,6 +10,13 @@ extern "C" {
 int metal_curve_fit_f32(const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,
                         int64_t batch, int64_t samples, int n, int limit);
+// Native CPU, same two models, layout and per-row status as metal_curve_fit_f32.
+int metal_cpu_curve_fit_f32(const float* x, const float* y, const float* initial,
+                            float* params, float* rss, int32_t* status, int32_t* iterations,
+                            int64_t batch, int64_t samples, int n, int limit);
+int metal_cpu_curve_fit_f64(const double* x, const double* y, const double* initial,
+                            double* params, double* rss, int32_t* status, int32_t* iterations,
+                            int64_t batch, int64_t samples, int n, int limit);
 // Same layout for Lorentzian (n=4), Gaussian images (n=6, x[2,samples]).
 int metal_fit_peaks_f32(const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,
