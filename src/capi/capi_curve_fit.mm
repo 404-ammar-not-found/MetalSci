@@ -1,10 +1,24 @@
 #include "metalsci/capi/metal_capi_curve_fit.h"
 #include "metalsci/ops/curve_fit.h"
 #include "kernels_curve_fit.h"
+#include "../ops/fit_workspace.h"
 #include <cstdio>
 #include <stdexcept>
 
 const char* metal_curve_fit_source() { return metalsci::kernels::curve_fit_msl; }
+
+// Private benchmark/test counters, cumulative for this dylib.
+extern "C" int metal_fit_pool_stats(uint64_t out[4]) {
+  if (!out) return 2;
+  try {
+    const auto s = metalsci::detail::fit_pool().stats();
+    out[0] = s.allocations;
+    out[1] = s.hits;
+    out[2] = s.entries;
+    out[3] = s.bytes;
+    return 0;
+  } catch (...) { return 1; }
+}
 
 static int fit(bool peaks, const float* x, const float* y, const float* initial,
                         float* params, float* rss, int32_t* status, int32_t* iterations,

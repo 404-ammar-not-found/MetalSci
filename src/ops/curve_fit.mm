@@ -1,8 +1,6 @@
 #include "metalsci/ops/curve_fit.h"
 #include "metalsci/metal/kernel_library.h"
-#include "metalsci/metal/metal_buffer.h"
-#include "metalsci/metal/metal_context.h"
-#include "metalsci/runtime/dispatcher.h"
+#include "fit_workspace.h"
 #include "kernels_curve_fit.h"
 #include "kernels_fit_peaks.h"
 #include "kernels_voigt.h"
@@ -33,7 +31,6 @@ void fit_loss_f32(const float* x, const float* y, const float* initial,
       (bounds ? (n<3 || n>6) : (n != 4 && n != (peaks ? 6 : 3))) || samples < n || samples > INT32_MAX ||
       batch < 1 || batch > INT32_MAX / samples || batch > INT32_MAX / 32 ||
       limit < 1 || limit > 256) throw std::invalid_argument("invalid curve fit arguments");
-  auto& ctx = MetalContext::instance();
   static auto load = [](const char* name, const char* source) {
     auto lib = std::make_unique<KernelLibrary>(MetalContext::instance());
     lib->add_source(name, source);
@@ -50,41 +47,32 @@ void fit_loss_f32(const float* x, const float* y, const float* initial,
     static auto state = load("curve_fit_f32", kernels::curve_fit_msl);
     pipeline = state.second;
   }
-  auto dx = ctx.from_host(x, {n == 6 ? 2 : 1, samples}, DType::F32);
-  auto dy = ctx.from_host(y, {batch, samples}, DType::F32);
-  auto start = ctx.from_host(initial, {batch, n}, DType::F32);
-  auto p = ctx.alloc({batch, n}, DType::F32);
-  auto cost = ctx.alloc({batch}, DType::F32);
-  auto flags = ctx.alloc({batch}, DType::I32);
-  auto count = ctx.alloc({batch}, DType::I32);
+  detail::FitWorkspace ws(x, y, initial, batch, samples, n, n == 6 ? 2 : 1);
+  auto* p = ws.lease.alloc({batch, n});
+  auto* cost = ws.lease.alloc({batch});
   uint32_t dims[] = {uint32_t(samples), uint32_t(n), uint32_t(limit), uint32_t(peaks),
                      uint32_t(weights!=nullptr), uint32_t(cov!=nullptr), uint32_t(absolute),
                      uint32_t(loss), 0, uint32_t(objective!=nullptr)};
   std::memcpy(&dims[8], &scale, sizeof(scale));
-  std::vector<MetalBuffer*> args{dx.get(),dy.get(),start.get(),p.get(),cost.get(),flags.get(),count.get()};
-  std::shared_ptr<MetalBuffer> w, box, covariance, obj;
+  std::vector<MetalBuffer*> args{ws.grid, ws.data, ws.start, p, cost, ws.flags, ws.count};
+  MetalBuffer *covariance = nullptr, *obj = nullptr;
   if (peaks || bounds) {
     float defaults[12];
     for (int k=0; k<n; ++k) {
       defaults[k] = (k==n-2 || (n==6 && k==3)) ? 1e-37f : -INFINITY;
       defaults[n+k] = INFINITY;
     }
-    box = ctx.from_host(bounds ? bounds : defaults, {2,n}, DType::F32);
-    if (weights) w = ctx.from_host(weights, {batch,samples}, DType::F32);
-    covariance = ctx.alloc({cov ? batch*n*n : 1}, DType::F32);
-    if (objective) obj = ctx.alloc({batch}, DType::F32);
-    args.insert(args.end(), {weights ? w.get() : dy.get(),box.get(),covariance.get(),
-                             objective ? obj.get() : cost.get()});
+    auto* box = ws.lease.upload(bounds ? bounds : defaults, {2, n});
+    auto* w = weights ? ws.lease.upload(weights, {batch, samples}) : ws.data;
+    covariance = cov ? ws.lease.alloc({batch, n, n}) : ws.lease.alloc({1});
+    obj = objective ? ws.lease.alloc({batch}) : cost;
+    args.insert(args.end(), {w, box, covariance, obj});
   }
-  Dispatcher disp(ctx);
-  disp.dispatch_threadgroups(pipeline, args, batch, 1, 1, 32, 1, 1, dims,
-                             peaks || bounds ? sizeof(dims) : 3*sizeof(uint32_t));
-  disp.wait();
-  if (objective) std::memcpy(objective,obj->contents(),batch*sizeof(float));
-  if (cov) std::memcpy(cov,covariance->contents(),batch*n*n*sizeof(float));
-  std::memcpy(params, p->contents(), batch*n*sizeof(float));
-  std::memcpy(rss, cost->contents(), batch*sizeof(float));
-  std::memcpy(status, flags->contents(), batch*sizeof(int32_t));
-  std::memcpy(iterations, count->contents(), batch*sizeof(int32_t));
+  ws.dispatch(pipeline, args, dims, peaks || bounds ? sizeof(dims) : 3*sizeof(uint32_t));
+  if (objective) std::memcpy(objective, obj->contents(), obj->size_bytes());
+  if (cov) std::memcpy(cov, covariance->contents(), covariance->size_bytes());
+  std::memcpy(params, p->contents(), p->size_bytes());
+  std::memcpy(rss, cost->contents(), cost->size_bytes());
+  ws.diagnostics(status, iterations);
 }
 }  // namespace metalsci
