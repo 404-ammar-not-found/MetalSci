@@ -15,7 +15,7 @@ if fit.converged:
 <table aria-label="Choosing an API">
 <thead><tr><th>Task</th><th>Entry point</th><th>What to check</th></tr></thead>
 <tbody>
-<tr><td>Map two overlapping spectral bands</td><td><a href="{{link:api.html}}#fit-peaks"><code>optimize.fit_peaks</code></a></td><td>Compare fitted centers to the synthetic maps</td></tr>
+<tr><td>Map two overlapping spectral bands</td><td><a href="{{link:api.html}}#fit-peaks"><code>optimize.fit_peaks</code></a></td><td>Compare fitted centres to the synthetic maps</td></tr>
 <tr><td>Fit independent peaks or decays</td><td><a href="{{link:api.html}}#curve-fit"><code>optimize.curve_fit</code></a></td><td><code>result.converged</code> for every row</td></tr>
 <tr><td>Same float32 bits after reordering a sum or dot</td><td><a href="{{link:api.html}}#repro"><code>repro.sum</code>, <code>repro.dot</code>, <code>repro.gemv</code></a></td><td>Compare bit patterns, not tolerances</td></tr>
 <tr><td>Solve one dense SPD system</td><td><a href="{{link:api.html}}#solve"><code>solve</code></a></td><td><code>info.converged</code> and backward error</td></tr>

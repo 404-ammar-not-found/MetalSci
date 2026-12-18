@@ -2,7 +2,7 @@
 
 Each row of y is an independent trace on a shared x grid. With initial omitted,
 MetalSci estimates starting parameters. The parameter order for 'gaussian' is
-(amplitude, center, sigma, baseline). Only use rows where result.converged.
+(amplitude, centre, sigma, baseline). Only use rows where result.converged.
 
     .venv/bin/python fit_gaussians.py
 """
@@ -15,7 +15,7 @@ batch, samples = 10_000, 64
 x = np.linspace(-5, 5, samples)
 true = np.column_stack([
     rng.uniform(0.5, 2.0, batch),    # amplitude
-    rng.uniform(-1.5, 1.5, batch),   # center
+    rng.uniform(-1.5, 1.5, batch),   # centre
     rng.uniform(0.4, 1.2, batch),    # sigma
     rng.uniform(-0.1, 0.1, batch),   # baseline
 ])
@@ -33,7 +33,7 @@ p = np.asarray(result.params)
 print(f"{batch:,} traces x {samples} samples, backend = {result.backend}, {ms:.1f} ms")
 print(f"converged: {ok.sum():,} / {batch:,}")
 print(f"{'parameter':<11}{'median |error|':>16}{'p99 |error|':>14}")
-for i, name in enumerate(["amplitude", "center", "sigma", "baseline"]):
+for i, name in enumerate(["amplitude", "centre", "sigma", "baseline"]):
     err = np.abs(p[ok, i] - true[ok, i])
     print(f"{name:<11}{np.median(err):>16.2e}{np.percentile(err, 99):>14.2e}")
 print("\nfirst trace  true:", np.round(true[0], 4))

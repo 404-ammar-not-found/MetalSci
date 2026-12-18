@@ -98,7 +98,7 @@ def highlight_python(code: str) -> str:
                 cls = "bi"
         elif tok.type == tokenize.OP and text == "@":
             cls = "kw"
-        # Python 3.12 tokenizes f-strings into parts; colour them as strings.
+        # Python 3.12 tokenises f-strings into parts; colour them as strings.
         if tok.type in _fstring_types():
             cls = "str"
         out.append(_span(cls, text) if cls else html.escape(text, quote=False))

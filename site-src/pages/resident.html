@@ -1,8 +1,8 @@
 <!--meta {"title":"GPU-resident workflows", "section":"Get started", "description":"Keep spectral processing, multi-peak fits and bootstrap refits on the Apple GPU. Compare timings, calibrate CPU routing and submit asynchronous MPS products."} -->
-<p class="lede">Keep intermediate arrays on the GPU when several operations use the same data. Start with a spectral cube, fit two bands at each pixel, then check the fitted centers against known values.</p>
+<p class="lede">Keep intermediate arrays on the GPU when several operations use the same data. Start with a spectral cube, fit two bands at each pixel, then check the fitted centres against known values.</p>
 <h2 id="performance">What changes when data stays on the GPU?</h2>
 <p>These warmed medians were measured on an Apple M4 Pro. Each row compares the same workload, including completion waits. The inputs start on the backend named in each column.</p>
-<table aria-label="M4 Pro workflow measurements"><thead><tr><th>Workload</th><th>Reference</th><th>Optimized</th></tr></thead><tbody>
+<table aria-label="M4 Pro workflow measurements"><thead><tr><th>Workload</th><th>Reference</th><th>Optimised</th></tr></thead><tbody>
 <tr><td><a href="#spectra">4,096 spectra × 1,024 samples</a></td><td>Three MLX operations (1.657 ms)</td><td>Fused plan (0.440 ms)</td></tr>
 <tr><td><a href="#seeds">2,048 doublets, automatic starts</a></td><td>Metal from NumPy (9.12 ms)</td><td>Resident MLX (4.73 ms)</td></tr>
 <tr><td><a href="#bootstrap">16,384 parametric refits</a></td><td>NumPy draws + Metal fits (15.37 ms)</td><td>Resident MLX (3.97 ms)</td></tr>
@@ -26,7 +26,7 @@ mx.eval(fit.status, fit.centers)
 print(fit.converged.sum().item(), "of", fit.status.size)</code></pre>
 <p><code>SpectralPlan</code> combines Savitzky–Golay smoothing, polynomial baseline subtraction and a strict local-maximum mask. Reuse the plan for new observations on the same grid. For baseline subtraction alone, use <code>signal.BaselinePlan(x, degree=1)</code>. The fused Metal path handles up to 4,096 samples and odd windows up to 63. Near ties or thresholds, float32 rounding can change a mask bit.</p>
 <h2 id="seeds">Check peak identity, not just convergence</h2>
-<p>Each starting triple is height, center in nm and Gaussian width. The mask is diagnostic; it does not determine the number of components. Omitting <code>initial</code> lets the GPU estimate starts for positive peaks. The fitter supports one to three Gaussian, Lorentzian or Voigt components.</p>
+<p>Each starting triple is height, centre in nm and Gaussian width. The mask is diagnostic; it does not determine the number of components. Omitting <code>initial</code> lets the GPU estimate starts for positive peaks. The fitter supports one to three Gaussian, Lorentzian or Voigt components.</p>
 <pre><code class="language-python">import numpy as np
 
 auto = mlx.fit_peaks(x, corrected, 2, background="linear")
@@ -34,8 +34,8 @@ for result in (fit, auto):
     ok = np.asarray(result.converged)
     if ok.any():
         error = np.asarray(result.centers)[ok] - truth[ok]
-        print(ok.sum(), "pixels; center RMSE (nm):", np.sqrt(np.mean(error**2)))</code></pre>
-<div class="callout warn"><strong>On this synthetic cube:</strong> shared starts recovered 2,304 of 2,304 pixels with 0.00359 nm center RMSE. Automatic starts converged on 2,297 pixels but gave 0.170 nm RMSE on those successes. A local optimum can put a peak in the wrong place.</div>
+        print(ok.sum(), "pixels; centre RMSE (nm):", np.sqrt(np.mean(error**2)))</code></pre>
+<div class="callout warn"><strong>On this synthetic cube:</strong> shared starts recovered 2,304 of 2,304 pixels with 0.00359 nm centre RMSE. Automatic starts converged on 2,297 pixels but gave 0.170 nm RMSE on those successes. A local optimum can put a peak in the wrong place.</div>
 <p><a href="{{link:api.html}}#fit-peaks">View the reference maps</a> · <a href="{{gh:docs/features/MLX_PEAKS.md}}">Model parameters</a> · <a href="{{gh:docs/features/SIGNAL_PLANS.md}}">Plan limits</a></p>
 <h2 id="bootstrap">Bootstrap intervals for single curves</h2>
 <p>This is a separate example for Gaussian or exponential fits, not a bootstrap of the two-band model. The seed and initial parameters are required. The GPU generates draws, refits each trace and computes percentile intervals.</p>
@@ -49,7 +49,7 @@ r = mlx.bootstrap("gaussian", x, y, [1, 0.3, 0.8, 0],
                   seed=123, n_resamples=256, chunk_size=4096)
 mx.eval(r.lower, r.upper)
 print(r.n_converged.sum().item(), r.lower.shape)</code></pre>
-<p>Use <code>method="residual"</code> to resample centered residuals instead. Check <code>n_converged</code>: intervals are NaN below two successes or the configured success fraction (default 80%). The implementation synchronizes between chunks to bound pending work. <a href="{{gh:docs/features/MLX_BOOTSTRAP.md}}">Reproducibility and memory limits</a></p>
+<p>Use <code>method="residual"</code> to resample centred residuals instead. Check <code>n_converged</code>: intervals are NaN below two successes or the configured success fraction (default 80%). The implementation synchronises between chunks to bound pending work. <a href="{{gh:docs/features/MLX_BOOTSTRAP.md}}">Reproducibility and memory limits</a></p>
 <h2 id="async">Queue resident matrix products</h2>
 <p>For independent float32 MPS products, submit first and wait later. Keep each output separate. Wait for every job before reading its output or overwriting shared inputs. Closing a job does not cancel GPU work.</p>
 <pre><code class="language-python">import numpy as np

@@ -1,7 +1,7 @@
 <!--meta {"title":"Fitting real measurements", "section":"Examples", "description":"Fit a measured optical spectrum from NIST, inspect residuals, and see where Gaussian fitting fails on real microscopy data."} -->
 <h1>Fit a measured optical spectrum</h1>
 <p class="lede">Where does a circular interference filter transmit the most light? Estimate its peak wavelength from 35 observations in NIST’s Eckerle4 dataset, then check whether the model explains the measurements.</p>
-<figure><img src="{{root}}assets/eckerle.svg" alt="Observed transmittance rises toward a narrow peak near 451.54. Residuals above and below zero remain around the peak."><figcaption>Measured transmittance and a Metal Gaussian fit with a free baseline. The lower panel shows observed minus fitted transmittance.</figcaption></figure>
+<figure><img src="{{root}}assets/eckerle.svg" alt="Observed transmittance rises towards a narrow peak near 451.54. Residuals above and below zero remain around the peak."><figcaption>Measured transmittance and a Metal Gaussian fit with a free baseline. The lower panel shows observed minus fitted transmittance.</figcaption></figure>
 <h2 id="run">Run the experiment</h2>
 <p>Start from the <a href="{{link:install.html}}">source installation</a>. The validation script downloads the original data, checks SHA-256 and caches it. It also runs the adsorption and microscopy comparisons below.</p>
 <pre><code class="language-bash">uv pip install --python .venv scipy tifffile
@@ -15,11 +15,11 @@ y, x = np.loadtxt(fetch("Eckerle4"), skiprows=60).T
 r = curve_fit("gaussian", x, y, backend="metal", covariance=True)
 if not r.converged:
     raise RuntimeError(f"Fit failed: {r.status}")
-a, center, width, baseline = r.params
-residual = y - (a*np.exp(-0.5*((x-center)/width)**2) + baseline)
-print(center, r.stderr[1], np.max(abs(residual)))</code></pre>
+a, centre, width, baseline = r.params
+residual = y - (a*np.exp(-0.5*((x-centre)/width)**2) + baseline)
+print(centre, r.stderr[1], np.max(abs(residual)))</code></pre>
 <h2 id="interpret">Interpret the result</h2>
-<p>Expect a center near <strong>451.54</strong>. The standard error describes local uncertainty under the model’s assumptions. It does not account for an incorrect line shape. NIST’s certified equation fixes the baseline to zero. Comparing all four fitted parameters directly against the three certified parameters would be misleading.</p>
+<p>Expect a centre near <strong>451.54</strong>. The standard error describes local uncertainty under the model’s assumptions. It does not account for an incorrect line shape. NIST’s certified equation fixes the baseline to zero. Comparing all four fitted parameters directly against the three certified parameters would be misleading.</p>
 <h2 id="limits">When a peak model fails</h2>
-<p>On 152 fluorescent image patches from ImageJ, the <a href="{{gh:docs/features/FIT_RELIABILITY.md}}">updated solver and initializer</a> yielded 113 converged Metal fits and 121 converged SciPy fits. Agreement on the 105 shared successes does not establish localization accuracy. Always retain the status array and inspect failures. Cell structures need not resemble isolated Gaussian spots.</p>
-<p><a href="{{gh:examples/validate_measurements.py}}">Validation source</a> · <a href="{{gh:docs/features/MEASUREMENTS.md}}">Data provenance and results</a> · <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">Optimized CPU comparison</a></p>
+<p>On 152 fluorescent image patches from ImageJ, the <a href="{{gh:docs/features/FIT_RELIABILITY.md}}">updated solver and initialiser</a> yielded 113 converged Metal fits and 121 converged SciPy fits. Agreement on the 105 shared successes does not establish localisation accuracy. Always retain the status array and inspect failures. Cell structures need not resemble isolated Gaussian spots.</p>
+<p><a href="{{gh:examples/validate_measurements.py}}">Validation source</a> · <a href="{{gh:docs/features/MEASUREMENTS.md}}">Data provenance and results</a> · <a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">Optimised CPU comparison</a></p>

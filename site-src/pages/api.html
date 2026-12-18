@@ -117,8 +117,8 @@ GPU-resident MLX arrays.
 
 fit = fit_peaks(x, cube, 2, background="linear", backend="metal",
                 initial=[[1, 518.7, 1], [1, 521.3, 1.2]])
-centers = fit.centers[fit.converged]</code></pre>
-<figure><img src="{{root}}assets/img/hyperspectral_peaks.png" alt="True and fitted center maps for two bands. The first varies vertically and the second horizontally."><figcaption>All 2,304 fits converged on an M4 Pro. Across both bands the center RMSE was 0.00359 nm. This checks recovery of known synthetic peaks, not accuracy on experimental data.</figcaption></figure>
+centres = fit.centers[fit.converged]</code></pre>
+<figure><img src="{{root}}assets/img/hyperspectral_peaks.png" alt="True and fitted centre maps for two bands. The first varies vertically and the second horizontally."><figcaption>All 2,304 fits converged on an M4 Pro. Across both bands the centre RMSE was 0.00359 nm. This checks recovery of known synthetic peaks, not accuracy on experimental data.</figcaption></figure>
 <pre><code class="language-bash">.venv/bin/python examples/hyperspectral_peaks.py --save maps.png</code></pre>
 <p>Run from the checkout with Matplotlib installed. Inspect the per-pixel convergence mask before using the maps. For poorly separated peaks, convergence alone does not identify the correct physical components.</p>
 <p><a href="{{gh:examples/hyperspectral_peaks.py}}">Demo source</a> · <a href="{{gh:docs/features/MULTI_PEAK.md}}">Models and benchmarks</a> · <a href="{{gh:docs/features/SIGNAL.md}}">Filtering and baselines</a> · <a href="{{gh:docs/features/FIT_INFERENCE.md}}">Single-model fit uncertainty</a></p>

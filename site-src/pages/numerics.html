@@ -27,8 +27,8 @@ float64 magnitudes survive, but df64 values themselves can overflow or underflow
 <h2 id="invariants">Load-bearing invariants</h2>
 <p>These settings are easy to change by accident, and each one has a test that catches it:</p>
 <ul>
-  <li><strong>Safe math for Metal kernels (<code>MTLMathModeSafe</code>).</strong> Each compensation term has the form
-  <code>(a − (a + b)) + b</code>, which is algebraically zero. Fast math may fold it away, which silently turns a
+  <li><strong>Safe arithmetic in Metal kernels (<code>MTLMathModeSafe</code>).</strong> Each compensation term has the form
+  <code>(a − (a + b)) + b</code>, which is algebraically zero. The compiler’s fast-math mode may fold it away, which silently turns a
   compensated sum into a tree sum. <code>TEST(ReduceCompensatedBeatsNaive)</code> asserts that the tree sum
   <em>does</em> lose accuracy, so it cannot pass vacuously.</li>
   <li><strong><code>-ffp-contract=off</code> on the CPU reproducibility reference</strong>, so the compiler cannot fuse operations into an FMA behind your back.</li>
@@ -54,7 +54,7 @@ METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 bash tools/verify_numerics.sh</code></pre>
 
 <h2 id="local-only">GPU tests run locally</h2>
-<p>MetalSci has no CI pipeline for the GPU. Hosted macOS runners are virtualized and expose no Metal device.
+<p>MetalSci has no CI pipeline for the GPU. Hosted macOS runners are virtualised and expose no Metal device.
 There, GPU-dependent C++ tests report <code>[ SKIP ]</code> with return code 125 instead of failing. GPU regressions
 are caught only on physical Apple Silicon. The authoritative results come from an M4 Pro. The workflow that publishes
 this site only builds static HTML and runs no numerics.</p>
