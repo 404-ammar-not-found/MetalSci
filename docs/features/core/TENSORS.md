@@ -23,6 +23,9 @@ np.testing.assert_allclose(result, a.astype(float) @ b.astype(float), atol=1e-4,
 
 ## Contracts
 
+- For exact integer uploads use `ms.tensor(data, dtype=ms.int32)`. This returns
+  [IntTensor](../engineering/EXECUTION.md), with equal-shape integer arithmetic,
+  not the float32 view, reduction or graph API described below.
 - `ms.tensor(data)` copies real host data into contiguous float32 GPU storage.
   Upload rounds to float32. `ms.empty(shape)` skips the upload; write before
   reading. Shapes must be nonempty and positive. `.numpy()` downloads a copy.

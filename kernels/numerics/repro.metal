@@ -228,7 +228,7 @@ kernel void repro_sum_partials(device const uint* x      [[buffer(0)]],
     threadgroup TgScratch t;
     RAcc a;
     racc_init(a);
-    for (uint i = gid; i < d.n; i += gsz) racc_add(a, x[i]);
+    for (ulong i = gid; i < d.n; i += gsz) racc_add(a, x[i]);
     racc_tg_reduce(a, t, lid, tg, sgid, lane, nsg);
     for (uint k = lid; k < uint(NL); k += tg) part[tgid * NL + k] = t.acc[k];
     if (lid == 0) pflags[tgid] = t.flags;
@@ -250,7 +250,7 @@ kernel void repro_dot_partials(device const uint* x      [[buffer(0)]],
     threadgroup TgScratch t;
     RAcc a;
     racc_init(a);
-    for (uint i = gid; i < d.n; i += gsz) racc_add_prod(a, x[i], y[i], false);
+    for (ulong i = gid; i < d.n; i += gsz) racc_add_prod(a, x[i], y[i], false);
     racc_tg_reduce(a, t, lid, tg, sgid, lane, nsg);
     for (uint k = lid; k < uint(NL); k += tg) part[tgid * NL + k] = t.acc[k];
     if (lid == 0) pflags[tgid] = t.flags;
@@ -308,10 +308,10 @@ kernel void repro_rows(device const uint* A    [[buffer(0)]],
                        uint lane  [[thread_index_in_simdgroup]],
                        uint nsg   [[simdgroups_per_threadgroup]]) {
     threadgroup TgScratch t;
-    for (uint r = tgid; r < d.rows; r += ngrp) {
+    for (ulong r = tgid; r < d.rows; r += ngrp) {
         RAcc a;
         racc_init(a);
-        for (uint c = lid; c < d.cols; c += tg) {
+        for (ulong c = lid; c < d.cols; c += tg) {
             ulong idx = ulong(r) * d.rs + ulong(c) * d.cs;
             if (d.mode == 1) racc_add_prod(a, A[idx], x[c], false);
             else             racc_add(a, A[idx]);

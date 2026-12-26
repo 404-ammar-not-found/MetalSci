@@ -8,10 +8,15 @@ from .._capi import planning, tensor as native
 from .._validation import Scalar, scalar as _scalar
 from .tensor import Tensor, prepare_output
 from .views import StridedView
+from .integer import IntTensor
 from ..errors import ShapeError
 
 
 def _binary(op, a, b, out=None):
+    if isinstance(a, IntTensor):
+        return a._apply(op, b, out)
+    if isinstance(b, IntTensor):
+        return b._apply(op, a, out, first=True)
     if isinstance(a, StridedView):
         return a._compute(op, b, out=out)
     if isinstance(b, StridedView):
@@ -40,6 +45,8 @@ def _binary(op, a, b, out=None):
 
 
 def _unary(op, a, out):
+    if isinstance(a, IntTensor):
+        return a._apply(op, None, out)
     if isinstance(a, StridedView):
         return a._compute(op, out=out)
     if not isinstance(a, Tensor):

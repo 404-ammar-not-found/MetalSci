@@ -86,6 +86,7 @@ Plan Plan::expression(std::vector<Node> nodes) {
       if (use.a==s.out && !use.b && !it->rank && !next.rank &&
           s.op==ops::neg.code && use.op==ops::abs.code) {
         use.a=s.a;
+        next.parameter_a=it->parameter_a;
         live.insert(s.a.get());
         continue;
       }
@@ -97,8 +98,8 @@ Plan Plan::expression(std::vector<Node> nodes) {
         bool left=use.a==s.out, right=use.b==s.out;
         if ((!left || (!(next.flags&1) && it->left[0]==next.left[0] && it->left[1]==next.left[1])) &&
             (!right || (!(next.flags&2) && it->left[0]==next.left[1] && it->left[1]==next.left[2]))) {
-          if (left) { use.a=s.a; next.flags|=1; }
-          if (right) { use.b=s.a; next.flags|=2; }
+          if (left) { use.a=s.a; next.parameter_a=it->parameter_a; next.flags|=1; }
+          if (right) { use.b=s.a; next.parameter_b=it->parameter_a; next.flags|=2; }
           live.insert(s.a.get());
           continue;
         }
@@ -110,6 +111,27 @@ Plan Plan::expression(std::vector<Node> nodes) {
   }
   std::reverse(kept.begin(), kept.end());
   return Plan(std::move(kept));
+}
+
+Plan Plan::bind_parameters(const std::vector<Storage>& inputs) const {
+  std::unordered_set<MetalBuffer*> written;
+  for (const auto& v : nodes_) written.insert(v.step.out.get());
+  for (const auto& input : inputs)
+    if (!input || input->dtype()!=DType::F32 || written.count(input.get()))
+      throw std::invalid_argument("invalid parameter storage");
+  auto nodes=nodes_;
+  auto replace=[&](Storage& operand, int slot) {
+    if (slot==-1) return;
+    if (!operand || slot<0 || size_t(slot)>=inputs.size() || written.count(operand.get()) ||
+        operand->num_elements()!=inputs[slot]->num_elements())
+      throw std::invalid_argument("incompatible parameter");
+    operand=inputs[slot];
+  };
+  for (auto& v : nodes) {
+    replace(v.step.a,v.parameter_a);
+    replace(v.step.b,v.parameter_b);
+  }
+  return Plan(std::move(nodes));
 }
 
 Plan Plan::bind(const std::vector<std::pair<Storage,Storage>>& inputs) const {
@@ -159,10 +181,7 @@ std::shared_ptr<Event> Plan::submit(std::shared_ptr<Event> after) const {
   return event;
 }
 void Plan::run() const {
-  Dispatcher disp(MetalContext::instance());
-  disp.begin_batch();
-  for (auto& v : nodes_) encode_node(arithmetic(),disp,v);
-  disp.wait();
+  submit()->wait();
 }
 void Plan::repeat(Storage initial, Storage state, int64_t repetitions) const {
   if (repetitions<1 || initial==state) throw std::invalid_argument("invalid recurrence");

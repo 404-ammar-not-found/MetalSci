@@ -7,7 +7,7 @@ namespace metalsci {
 using Shuffle = int (*)(uint32_t*);
 void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32_t* revivals,
                     uint32_t n, uint32_t d, uint32_t k, uint32_t batch, uint32_t epochs,
-                    double peak, double threshold, uint32_t seed, Shuffle shuffle);
+                    double peak, double threshold, uint32_t seed, Shuffle shuffle, bool parallel_shuffle=false);
 // Host state is contiguous, row-major float64. Order is supplied by the caller
 // so the Python frontend can preserve its exact seeded shuffle and donor draws.
 using Assignment = std::function<void(const double*, const double*, int64_t, int64_t*)>;

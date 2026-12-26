@@ -82,23 +82,24 @@ int metal_repro_dot_resident(void* x, void* y, int64_t n, int groups, int tg, fl
 }
 
 int metal_repro_sum_cpu_f32(const float* x, int64_t n, float* out) {
-  if (!out || n < 0 || (n > 0 && !x)) return 2;
+  if (!out || n < 0 || n>UINT32_MAX || (n > 0 && !x)) return 2;
   return guarded([&] { *out = repro_sum_cpu(x, n); });
 }
 
 int metal_repro_dot_cpu_f32(const float* x, const float* y, int64_t n, float* out) {
-  if (!out || n < 0 || (n > 0 && (!x || !y))) return 2;
+  if (!out || n < 0 || n>UINT32_MAX || (n > 0 && (!x || !y))) return 2;
   return guarded([&] { *out = repro_dot_cpu(x, y, n); });
 }
 
 int metal_repro_gemv_cpu_f32(const float* A, const float* x, float* y, int64_t M, int64_t N) {
-  if (M < 0 || N < 0 || (M > 0 && (!A || !x || !y))) return 2;
+  if (M < 0 || N < 0 || M>UINT32_MAX || N>UINT32_MAX ||
+      (M > 0 && (N>UINT32_MAX/M || !A || !x || !y))) return 2;
   return guarded([&] { repro_gemv_cpu(A, x, y, M, N); });
 }
 
 int metal_repro_residual_cpu_f64(const double* A, const double* x, const double* b,
                                  double* out, int64_t n) {
-  if (n < 0 || (n > 0 && (!A || !x || !b || !out))) return 2;
+  if (n < 0 || n>65535 || (n > 0 && (!A || !x || !b || !out))) return 2;
   return guarded([&] { repro_residual_cpu_f64(A, x, b, out, n); });
 }
 

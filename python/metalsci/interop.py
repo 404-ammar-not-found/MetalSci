@@ -5,6 +5,7 @@ import numpy as np
 
 from ._core.creation import tensor
 from ._core.tensor import Tensor
+from ._core.integer import IntTensor
 from ._core.views import StridedView
 
 __all__ = ['from_numpy', 'to_numpy', 'from_jax', 'to_jax', 'from_mlx', 'to_mlx', 'scipy_call']
@@ -17,9 +18,9 @@ def from_numpy(x: np.ndarray) -> Tensor:
     return tensor(x)
 
 
-def to_numpy(x: Tensor | StridedView) -> np.ndarray:
+def to_numpy(x: Tensor | StridedView | IntTensor) -> np.ndarray:
     """Download an independent NumPy copy, including for a strided layout."""
-    if not isinstance(x, (Tensor, StridedView)):
+    if not isinstance(x, (Tensor, StridedView, IntTensor)):
         raise TypeError('expected resident storage')
     return x.numpy()
 
@@ -63,6 +64,6 @@ def to_mlx(x: Tensor | StridedView):
 def scipy_call(function, *args, **kwargs):
     """Download direct resident arguments for a SciPy callable. Return its host result unchanged."""
     def host(value):
-        return to_numpy(value) if isinstance(value, (Tensor, StridedView)) else value
+        return to_numpy(value) if isinstance(value, (Tensor, StridedView, IntTensor)) else value
 
     return function(*(host(a) for a in args), **{k: host(v) for k, v in kwargs.items()})

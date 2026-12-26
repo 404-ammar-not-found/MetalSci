@@ -14,6 +14,7 @@ struct Node {
   Step step;
   int rank = 0, flags = 0;
   int64_t left[16]{}, right[16]{}, offset = 0;
+  int parameter_a = -1, parameter_b = -1;
 };
 struct Value { int64_t elements, lhs, rhs; }; // -1 for external inputs
 std::vector<int> assign_slots(const std::vector<Value>& values);
@@ -37,6 +38,7 @@ class Plan {
   // Only for single-result expressions with private intermediate storage.
   static Plan expression(std::vector<Node> nodes);
   size_t size() const { return nodes_.size(); }
+  Plan bind_parameters(const std::vector<Storage>& inputs) const;
   Plan bind(const std::vector<std::pair<Storage,Storage>>& inputs) const;
   std::shared_ptr<Event> submit(std::shared_ptr<Event> after = {}) const;
   void run() const;

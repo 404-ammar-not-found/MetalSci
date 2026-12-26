@@ -36,7 +36,9 @@ not fully GPU-resident. Float64 accumulation order can change low bits.
 counts and sums, dead-slot splits, last-epoch means and refreshed labels. GPU
 state remains live through all epochs. The [native driver](../../../src/ops/cluster/resident.cpp)
 waits after at most 256 batches or at each epoch boundary. NumPy supplies the default permutation each epoch. Use `gpu_shuffle=True`
-for seeded device-side Fisher-Yates instead. Inputs, initial centers and final
+for seeded device-side Fisher-Yates instead. Use `gpu_shuffle='parallel'` for a
+[deterministic parallel permutation](../engineering/EXECUTION.md); this is a different
+stream and is not uniform sampling over all permutations. Inputs, initial centers and final
 float64 inertia evaluation remain host-side.
 
 Use for float32-tolerant workloads only: update rounding, near ties and revival

@@ -13,7 +13,7 @@ MetalBuffer& buffer(const Storage& handle) {
 
 void encode_step(KernelLibrary& lib, Dispatcher& disp, int op, const Storage& a,
                  const Storage& b, const Storage& out, float scalar, bool first) {
-  if (op < 0 || op > ops::sqrt.code || (op >= ops::neg.code && b)) throw std::invalid_argument("invalid tensor op");
+  if (out==a || out==b || op < 0 || op > ops::sqrt.code || (op >= ops::neg.code && b)) throw std::invalid_argument("invalid tensor op");
   if (op >= ops::neg.code) {
     elementwise_unary_into(lib, disp, static_cast<UnaryOp>(op - ops::neg.code), buffer(a), buffer(out));
   } else if (b) {
@@ -91,7 +91,8 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
   auto& a = buffer(s.a);
   auto& out = buffer(s.out);
   const auto size = a.num_elements();
-  if (size <= 0 || size > UINT32_MAX || out.num_elements() > UINT32_MAX)
+  if (size <= 0 || size > UINT32_MAX || out.num_elements() > UINT32_MAX ||
+      (s.b && buffer(s.b).num_elements()>UINT32_MAX))
     throw std::invalid_argument("graph capacity");
   if (s.op <= ops::sqrt.code) {
     if (v.rank) broadcast(lib, disp, s.op, s.a, s.b, s.out, v.rank, v.left, v.right);

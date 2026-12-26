@@ -31,24 +31,54 @@ CSR::CSR(int m,int n,int nz,const int32_t* ptr,const int32_t* index,const float*
     positive_ &= diag[i]>0 && std::isfinite(diag[i]);
   }
   auto& ctx=MetalContext::instance();
+  // Bucket by log2(length) in O(rows); no reordering of CSR data or indices.
+  int offsets[33]={};
+  auto bucket=[&](int i) { unsigned len=ptr[i+1]-ptr[i]; return len ? 32-__builtin_clz(len) : 0; };
+  int longest=0;
+  for (int i=0; i<m; ++i) {
+    ++offsets[bucket(i)+1];
+    longest=std::max(longest,ptr[i+1]-ptr[i]);
+  }
+  skewed_=int64_t(longest)*m>8LL*nz;
+  if (skewed_) {
+    for (int i=1; i<=32; ++i) offsets[i]+=offsets[i-1];
+    std::vector<int> order(m);
+    for (int i=0; i<m; ++i) order[offsets[bucket(i)]++]=i;
+    order_=ctx.from_host(order.data(),{m},DType::I32);
+  }
   ptr_=ctx.from_host(ptr,{int64_t(m)+1},DType::I32);
   index_=nz ? ctx.from_host(index,{nz},DType::I32) : ctx.alloc({1},DType::I32);
   data_=nz ? ctx.from_host(data,{nz},DType::F32) : ctx.alloc({1},DType::F32);
   diagonal_=ctx.from_host(diag.data(),{m},DType::F32);
 }
-void CSR::encode(Dispatcher& d,MetalBuffer& x,MetalBuffer& out,int width) const {
+void CSR::encode(Dispatcher& d,MetalBuffer& x,MetalBuffer& out,int width, Schedule schedule) const {
+  // A single RHS loses occupancy when all long rows cluster in a few groups.
+  // Keep unmeasured widths on the original path in auto mode.
+  if (order_ && (schedule==Schedule::Length ||
+                 (schedule==Schedule::Auto && (width==4 || width==16)))) {
+    auto pipeline=kernel("csr_ordered");
+    const int lanes=Dispatcher::execution_width(pipeline);
+    if (schedule==Schedule::Length || (width<lanes && rows_>=lanes*lanes)) {
+      d.dispatch_1d(pipeline,{ptr_.get(),index_.get(),data_.get(),&x,&out,order_.get()},
+                    out.num_elements(),&width,sizeof(width));
+      return;
+    }
+  }
   const bool packed = width%4==0;
   d.dispatch_1d(kernel(packed ? "csr_spmm4" : "csr_product"),
                 {ptr_.get(),index_.get(),data_.get(),&x,&out},
                 out.num_elements()/(packed ? 4 : 1),&width,sizeof(width));
 }
 void CSR::multiply(MetalBuffer& x,MetalBuffer& out) const {
+  multiply(x,out,Schedule::Stored);
+}
+void CSR::multiply(MetalBuffer& x,MetalBuffer& out,Schedule schedule) const {
   auto width=x.num_elements()/cols_;
   check(x.dtype()==DType::F32 && out.dtype()==DType::F32 && &x!=&out && width>0 &&
         width<=INT32_MAX && x.num_elements()<=UINT32_MAX && out.num_elements()<=UINT32_MAX &&
         x.num_elements()==cols_*width && out.num_elements()==rows_*width);
   Dispatcher d(MetalContext::instance());
-  encode(d,x,out,width);
+  encode(d,x,out,width,schedule);
   d.wait();
 }
 int CSR::cg(MetalBuffer& b,MetalBuffer& x,int steps,float rtol,bool jacobi) const {

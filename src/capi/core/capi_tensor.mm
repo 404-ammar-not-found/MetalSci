@@ -59,13 +59,16 @@ int metal_copy_into(metal_buffer_t a, metal_buffer_t out) {
 
 int metal_pointwise_batch(const metal_step_t* steps, int count) {
   if (!steps || count < 1 || count > 1024) return 2;
-  return submit(false, [&](KernelLibrary& lib, Dispatcher& disp) {
-    disp.begin_batch();
-    for (int i = 0; i < count; ++i) {
-      const auto& s = steps[i];
-      encode_step(lib, disp, s.op, storage(s.a), storage(s.b), storage(s.out), s.scalar, false);
+  try {
+    std::vector<Node> nodes(count);
+    for (int i=0; i<count; ++i) {
+      const auto& s=steps[i];
+      if (s.op<0 || s.op>ops::sqrt.code) return 2;
+      nodes[i].step={storage(s.a),storage(s.b),storage(s.out),s.op,s.scalar};
     }
-  });
+    Plan(std::move(nodes)).run();
+    return 0;
+  } catch (...) { return 1; }
 }
 
 
@@ -78,10 +81,11 @@ int metal_graph(const metal_node_t* nodes, int count) {
       return 0;
     } catch (...) { return 1; }
   }
-  return submit(false, [&](KernelLibrary& lib, Dispatcher& disp) {
-    disp.begin_batch();
-    for (int i=0; i<count; ++i) encode_node(lib,disp,decode(nodes[i]));
-  });
+  auto plan=metal_plan_create(nodes,count);
+  if (!plan) return 2;
+  int status=metal_plan_run(plan,nullptr,nullptr,1);
+  metal_plan_free(plan);
+  return status;
 }
 
 int metal_graph_repeat(const metal_node_t* nodes, int count, metal_buffer_t initial,

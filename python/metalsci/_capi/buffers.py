@@ -35,6 +35,36 @@ def device_name() -> str:
     return lib.metal_device_name().decode()
 
 
+_ints = _bind('metal_i32_alloc', c_void_p, c_int64)
+_transfer = _bind('metal_i32_transfer', ctypes.c_int, c_void_p, c_void_p, c_int64, ctypes.c_int)
+_apply = _bind('metal_i32_apply', ctypes.c_int, ctypes.c_int, c_void_p, c_void_p, c_void_p,
+               ctypes.c_int32, ctypes.c_int)
+
+
+class IntStorage:
+    def __init__(self, size):
+        self.handle = _ints(size)
+        if not self.handle:
+            raise RuntimeError('int32 allocation failed')
+
+    def transfer(self, host, upload):
+        if host.dtype != np.int32 or not host.flags.c_contiguous or (not upload and not host.flags.writeable):
+            raise TypeError('expected contiguous int32 transfer')
+        if _transfer(self.handle, host.ctypes.data, host.size, upload):
+            raise RuntimeError('int32 transfer failed')
+
+    def apply(self, op, rhs, out, scalar, first):
+        if _apply(op, self.handle, rhs and rhs.handle, out.handle, scalar, first):
+            raise RuntimeError('int32 kernel failed')
+
+    def __del__(self, free=lib.metal_buffer_free):
+        if getattr(self, 'handle', None):
+            free(self.handle)
+
+    def __reduce__(self):
+        raise TypeError('native storage cannot be copied')
+
+
 class DeviceBuffer:
     """RAII handle over a GPU-resident f32 buffer."""
     def __init__(self, nelem: int):

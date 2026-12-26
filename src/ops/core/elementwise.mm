@@ -25,6 +25,21 @@ KernelLibrary& arithmetic() {
   return lib;
 }
 
+void integer_into(Dispatcher& disp, int op, MetalBuffer& a, MetalBuffer* b, MetalBuffer& out,
+                  int32_t scalar, bool first) {
+  const auto n=a.num_elements();
+  if (op==8 && &a==&out && !b && n>0 && n<=UINT32_MAX && out.dtype()==DType::I32) {
+    disp.dispatch_1d(arithmetic().pipeline("ew_integer_fill"),{&out},n,&scalar,sizeof(scalar));
+    return;
+  }
+  if (n<1 || n>UINT32_MAX || a.dtype()!=DType::I32 || out.dtype()!=DType::I32 ||
+      out.num_elements()!=n || &a==&out || b==&out || op<0 || op>7 || op==3 ||
+      (b && (op>=6 || b->dtype()!=DType::I32 || b->num_elements()!=n)))
+    throw std::invalid_argument("invalid int32 operation");
+  uint32_t params[]={uint32_t(op),uint32_t(scalar),uint32_t(b!=nullptr),uint32_t(first)};
+  disp.dispatch_1d(arithmetic().pipeline("ew_integer"),{&a,b ? b : &a,&out},n,params,sizeof(params));
+}
+
 const char* kernel_name(BinaryOp op) {
   switch (op) {
     case BinaryOp::Add: return "ew_add";

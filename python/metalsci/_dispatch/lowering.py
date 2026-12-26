@@ -20,6 +20,8 @@ def lower(root: _Value, symbols: list[_Value], inputs: tuple[Tensor, ...], *, op
         rows.append((math.prod(v.shape), *(deps + [-1, -1])[:2]))
     live = dict(zip(symbols, inputs))
     graph = Graph()
+    positions = {symbol: i for i, symbol in enumerate(symbols)}
+    parameters: list[int] = []
     for i, (v, slot) in enumerate(zip(order, slots(rows))):
         if slot != i:
             out = live[order[slot]].reshape(v.shape)
@@ -28,6 +30,8 @@ def lower(root: _Value, symbols: list[_Value], inputs: tuple[Tensor, ...], *, op
             if v is not root:
                 graph._scratch_bytes += out.size * 4
                 graph._scratch_slots += 1
+        parameters.extend(positions.get(a, -1) if isinstance(a, _Value) else -1
+                          for a in (*v.args, None)[:2])
         args = [live[a] if isinstance(a, _Value) else a for a in v.args]
         if v.op == 'transpose':
             graph._record(13, args[0], None, v.shape, out, rank=2, left=v.shape,
@@ -45,5 +49,5 @@ def lower(root: _Value, symbols: list[_Value], inputs: tuple[Tensor, ...], *, op
             graph.pointwise(v.op, *args, out=out)
         live[v] = out
     graph._inputs = inputs
-    graph._freeze(expression=optimize)
+    graph._freeze(expression=optimize, parameters=parameters)
     return graph

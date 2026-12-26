@@ -19,6 +19,15 @@ which operations can be traced:
 | `_capi.buffers` | `capi_buffers.mm` | Device discovery and resident buffer ownership. |
 | `_capi` feature modules | Matching `capi_<feature>.mm` | Matmul, reductions, Cholesky, batched solves, df64 and MLP training. |
 
+## Binding and execution
+
+Compiled expressions assign argument positions in `_dispatch/lowering.py`, not from
+buffer identity. The ABI passes these as a separate array to preserve the existing
+node layout. Native `graph::Plan` validates bindings and submits ordered commands;
+`Event` retains the actual storage. The ordinary float32 Tensor and eager int32
+storage are separate types. See [execution contracts](features/engineering/EXECUTION.md)
+for supported dtype combinations and explicit scheduling options.
+
 ## Where to make a change
 
 [Framework design decisions](FRAMEWORK_DESIGN.md) links the upstream guidance and

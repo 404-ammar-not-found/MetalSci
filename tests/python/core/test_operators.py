@@ -4,6 +4,7 @@ from inspect import signature
 
 import numpy as np
 import pytest
+from hypothesis import given, settings, strategies as st
 
 import metalsci as ms
 from metalsci import operators
@@ -42,33 +43,35 @@ def test_registry_integrity():
     (name, backend) for name in operators.registered()
     for backend in operators.lookup(name).resident
 ])
-def test_registered_resident_operator(name, backend):
+@settings(max_examples=10, deadline=None, derandomize=True)
+@given(m=st.integers(2, 8), n=st.integers(2, 8), offset=st.integers(1, 16))
+def test_registered_resident_operator(name, backend, m, n, offset):
     entry = operators.lookup(name)
     public = ms.linalg if name.startswith('linalg.') else ms
     assert entry.function is getattr(public, name.split('.')[-1])
     if hasattr(ms, name.split('.')[-1]):
         assert entry.function is getattr(ms, name.split('.')[-1])
     assert entry.supports_out and 'out' in signature(entry.function).parameters
-    a = np.arange(1, 7, dtype=np.float32).reshape(2, 3) / 4
+    a = np.arange(offset, offset+m*n, dtype=np.float32).reshape(m, n) / 32
     b = a.T if name == 'linalg.matmul' else a + 1
     binary = 'b' in signature(entry.function).parameters
     kwargs = {'device': backend} if 'device' in signature(entry.function).parameters else {}
     if name == 'linalg.norm':
         expected = np.array([np.linalg.norm(a)])
     elif name == 'linalg.solve_triangular':
-        a = np.array([[2., 0.], [1., 3.]], 'f')
+        a = np.eye(m, dtype='f') * 2 + np.tril(np.ones((m, m), 'f'), -1)/8
         expected = np.linalg.solve(a, b)
     elif name == 'interp':
         b = b.ravel()
         binary = True
         expected = np.interp(a, np.arange(b.size), b)
     elif name == 'histogram':
-        a = np.array([0, 2, 2, 0])
+        a = (np.arange(m*n) + offset) % 3
         kwargs['bins'] = 4
         expected = np.bincount(a, minlength=4)
     elif name in ('scatter_add', 'segment_sum'):
-        ids = np.array([1, 1])
-        expected = np.zeros((3, 3))
+        ids = (np.arange(m) + offset) % 3
+        expected = np.zeros((3, n))
         np.add.at(expected, ids, a)
         binary = True
         if name == 'segment_sum':
@@ -81,10 +84,11 @@ def test_registered_resident_operator(name, backend):
         kwargs['axis'] = 1
         expected = REFERENCE[name](a, axis=1)
     elif name == 'linalg.cholesky':
-        a = a @ a.T + np.eye(2, dtype='f')
+        a = np.eye(m, dtype='f')*2 + np.tril(np.ones((m, m), 'f'), -1)/16
+        a = a @ a.T
         expected = np.linalg.cholesky(a)
     elif name == 'linalg.batched_solve':
-        a = np.stack([np.eye(3, dtype='f') * 2] * 2)
+        a = np.stack([np.eye(n, dtype='f') * 2] * m)
         binary = True
         expected = np.linalg.solve(a, b[..., None])[..., 0]
     else:
@@ -93,6 +97,8 @@ def test_registered_resident_operator(name, backend):
         args = (x, y) if binary else (x,)
         assert entry.function(*args, out=out, **kwargs) is out
         assert out.dtype.name == entry.dtype
+        with pytest.raises((ValueError, TypeError)):
+            entry.function(*args, out=x, **kwargs)
         np.testing.assert_allclose(out.numpy(), expected, rtol=1e-6, atol=0)
 
 

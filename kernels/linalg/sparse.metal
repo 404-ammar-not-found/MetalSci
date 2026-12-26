@@ -9,6 +9,16 @@ kernel void csr_product(device const int* ptr [[buffer(0)]], device const int* c
   for (int j=ptr[row]; j<ptr[row+1]; ++j) sum=fma(data[j],x[uint(col[j])*width+i%width],sum);
   y[i]=sum;
 }
+// Group similar loop lengths in SIMD groups without changing any dot product.
+kernel void csr_ordered(device const int* ptr [[buffer(0)]], device const int* col [[buffer(1)]],
+                        device const float* data [[buffer(2)]], device const float* x [[buffer(3)]],
+                        device float* y [[buffer(4)]], device const uint* order [[buffer(5)]],
+                        constant uint& width [[buffer(6)]], uint i [[thread_position_in_grid]]) {
+  uint row=order[i/width], c=i%width;
+  float sum=0;
+  for (int j=ptr[row]; j<ptr[row+1]; ++j) sum=fma(data[j],x[uint(col[j])*width+c],sum);
+  y[row*width+c]=sum;
+}
 // Each lane processes four RHS columns, retaining the CSR traversal and
 // explicit FMA sequence for every individual result (including duplicates).
 kernel void csr_spmm4(device const int* ptr [[buffer(0)]], device const int* col [[buffer(1)]],

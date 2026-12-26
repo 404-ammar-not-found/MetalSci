@@ -3,8 +3,7 @@
 
 namespace metalsci {
 
-// Scalar element types. f32 is the only compute type for now;
-// i32/bool exist for future convert/compare/select support.
+// F32 scientific operations, I32 arithmetic and sparse indices; Bool is storage only.
 enum class DType { F32, I32, Bool };
 
 inline size_t dtype_size(DType dt) {

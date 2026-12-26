@@ -10,7 +10,7 @@ _run = _bind('metal_fftn_run', _i, _p, _p, _p)
 _free = _bind('metal_fftn_free', None, _p)
 _csr = _bind('metal_csr_create', _p, _i, _i, _i, _p, _p, _p)
 _drop = _bind('metal_csr_free', None, _p)
-_mul = _bind('metal_csr_matmul', _i, _p, _p, _p)
+_mul = _bind('metal_csr_scheduled', _i, _p, _p, _p, _i)
 _metrics = _bind('metal_csr_cg_metrics', _i, _p, _p, _p, _i, c_float, _i, POINTER(c_double))
 _cg = _bind('metal_csr_cg', _i, _p, _p, _p, _i, c_float, _i)
 
@@ -42,8 +42,8 @@ class Sparse(_Owner):
         if not self.handle:
             raise ShapeError('invalid CSR structure or allocation failure')
 
-    def multiply(self, x, out):
-        if _mul(self.handle, x.handle, out.handle):
+    def multiply(self, x, out, schedule):
+        if _mul(self.handle, x.handle, out.handle, schedule):
             raise ExecutionError('sparse product failed')
 
     def metrics(self, rhs, out, steps, tol, jacobi):

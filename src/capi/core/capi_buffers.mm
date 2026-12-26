@@ -4,6 +4,8 @@
 #include "metalsci/metal/metal_context.h"
 #include "metalsci/core/workspace.h"
 #include <cstring>
+#include "metalsci/ops/elementwise.h"
+#include "metalsci/runtime/dispatcher.h"
 #include <string>
 
 using namespace metalsci;
@@ -54,6 +56,32 @@ void metal_pool_close(metal_pool_t pool) {
   if (!pool) return;
   std::unique_ptr<PoolHandle> owner(static_cast<PoolHandle*>(pool));
   try { (*owner)->close(); } catch (...) {}
+}
+
+metal_buffer_t metal_i32_alloc(int64_t n) {
+  if (n<1 || n>UINT32_MAX) return nullptr;
+  try { return new BufferHandle(MetalContext::instance().alloc({n},DType::I32)); }
+  catch (...) { return nullptr; }
+}
+int metal_i32_transfer(void* h, int32_t* data, int64_t n, int upload) {
+  if (!h || !data || n<1 || n>UINT32_MAX || (upload!=0 && upload!=1)) return 2;
+  try {
+    auto& buf=**static_cast<BufferHandle*>(h);
+    if (buf.dtype()!=DType::I32 || n!=buf.num_elements()) return 2;
+    if (upload) std::memcpy(buf.contents(),data,n*4);
+    else std::memcpy(data,buf.contents(),n*4);
+    return 0;
+  } catch (...) { return 1; }
+}
+int metal_i32_apply(int op, void* a, void* b, void* out, int32_t scalar, int first) {
+  if (!a || !out || (first!=0 && first!=1)) return 2;
+  try {
+    Dispatcher d(MetalContext::instance());
+    integer_into(d,op,**static_cast<BufferHandle*>(a),b ? static_cast<BufferHandle*>(b)->get() : nullptr,
+                 **static_cast<BufferHandle*>(out),scalar,first);
+    d.wait();
+    return 0;
+  } catch (...) { return 1; }
 }
 
 metal_buffer_t metal_buffer_alloc(int64_t nelem_f32) {

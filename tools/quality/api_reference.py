@@ -37,7 +37,7 @@ def render() -> str:
             lines.append('')
             if doc := inspect.getdoc(obj):
                 lines.extend([doc.split('\n\n')[0], ''])
-            if obj in (ms.Event, ms.fft.FFTPlan, ms.fft.ComplexTensor, ms.sparse.CSR, ms.Tensor, ms.PointwisePlan, ms.Graph, ms.StridedView, ms.MemoryPool, ms.linalg.MatmulPlan):
+            if obj in (ms.IntTensor, ms.Event, ms.fft.FFTPlan, ms.fft.ComplexTensor, ms.sparse.CSR, ms.Tensor, ms.PointwisePlan, ms.Graph, ms.StridedView, ms.MemoryPool, ms.linalg.MatmulPlan):
                 for method, fn in inspect.getmembers(obj, inspect.isfunction):
                     if not method.startswith('_'):
                         lines.append(f'- `{name}.{method}{inspect.signature(fn)}` — {inspect.getdoc(fn)}')

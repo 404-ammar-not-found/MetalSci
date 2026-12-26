@@ -21,7 +21,8 @@ from ._capi import (
 )
 from ._core.tensor import Tensor
 from . import fft, integrate, special, interpolate, interop, dtypes, sparse, memory
-from .dtypes import float32, result_type
+from .dtypes import float32, int32, result_type
+from ._core.integer import IntTensor
 from ._core.arrays import concatenate, stack, split, take, pad
 from ._core.scientific import interp_grid
 from ._core.pool import MemoryPool
@@ -77,7 +78,7 @@ __all__ = [
     "interpolate",
     "interop",
     "dtypes", "sparse", "memory",
-    "float32",
+    "float32", "int32", "IntTensor",
     "result_type",
     "concatenate",
     "stack",

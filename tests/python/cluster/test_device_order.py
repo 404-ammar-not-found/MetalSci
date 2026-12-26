@@ -3,9 +3,10 @@ import pytest
 import metalsci as ms
 
 
-def test_shuffle_permutation_and_tiled_assignment():
+@pytest.mark.parametrize('mode', [True, 'parallel'])
+def test_shuffle_permutation_and_tiled_assignment(mode):
     data = np.random.default_rng(5).normal(size=(4101, 7))
-    kwargs = dict(epochs=2, seed=13, device='resident', gpu_shuffle=True, batch_size=4097)
+    kwargs = dict(epochs=2, seed=13, device='resident', gpu_shuffle=mode, batch_size=4097)
     first, second = [ms.emeans(data, 11, **kwargs) for _ in range(2)]
     np.testing.assert_array_equal(first.centers, second.centers)
     distances = ((data[:, None]-first.centers)**2).sum(2)
@@ -16,6 +17,7 @@ def test_shuffle_permutation_and_tiled_assignment():
     rng = np.random.default_rng(13)
     initial = sample[rng.choice(len(sample), 3, replace=False)].copy()
     state = int(rng.bit_generator.random_raw()) & 0xffffffff
+    state0 = state
     order = np.zeros(len(sample), dtype=int)
     for i in range(len(sample)):
         while True:
@@ -27,6 +29,21 @@ def test_shuffle_permutation_and_tiled_assignment():
                 break
         j = draw % (i+1)
         order[i], order[j] = order[j], i
+    if mode == 'parallel':
+        bits = (len(sample)-1).bit_length()
+        mask = (1 << bits)-1
+        shift = max(1, bits//2)
+        for i in range(len(sample)):
+            x = i
+            while True:
+                x = (x+state0) & mask
+                x = ((x ^ (x >> shift))*0x7feb352d+(state0 >> 16)) & mask
+                x = ((x ^ (x >> max(1, bits//3)))*0x846ca68b+(state0 >> 8)) & mask
+                x = ((x ^ (x >> shift))*0x9e3779b9+(state0 >> 4)) & mask
+                x ^= x >> shift
+                if x < len(sample):
+                    break
+            order[i] = x
     np.testing.assert_array_equal(np.sort(order), np.arange(len(sample)))
     count = np.full(3, 1e-10)
     sums = initial*count[:, None]
@@ -40,7 +57,7 @@ def test_shuffle_permutation_and_tiled_assignment():
         np.add.at(sums, labels[sub], alpha*sample[sub])
         initial = sums/count[:, None]
     result = ms.emeans(sample, 3, seed=13, epochs=1, batch_size=7, peak_step=.5,
-                       threshold=0, device='resident', gpu_shuffle=True)
+                       threshold=0, device='resident', gpu_shuffle=mode)
     for j in np.unique(labels):
         np.testing.assert_allclose(result.centers[j], sample[labels == j].mean(0), atol=1e-6)
     with pytest.raises(ValueError):

@@ -56,7 +56,7 @@ with ms.compile_graph(lambda a: a.T @ a, x) as gram:
 
 - `execute(*inputs)` and `submit(*inputs)` substitute all positional inputs of
   a compiled expression for **one call**. The original wrappers must be live.
-  Repeated storage must receive consistent bindings. No shape changes, retracing,
+  Repeated example storage can receive independent positional bindings. No shape changes, retracing,
   alias with a destination, automatic transfer or replacement of explicit writes.
   A substituted call copies native descriptors, not the device data.
 - `submit` commits before returning. The single ordered Metal queue supplies

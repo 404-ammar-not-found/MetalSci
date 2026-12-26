@@ -25,6 +25,7 @@ class Dispatcher {
   // Bind `buffers` at indices 0..k-1; if push_constants != null, bind those
   // bytes at index k (via setBytes:). Launch `n_threads` threads (1-D grid).
   // Submits the command buffer but does not block; call wait() to synchronize.
+  static uint32_t execution_width(void* pipeline);
   void dispatch_1d(void* pipeline_state,
                    const std::vector<MetalBuffer*>& buffers,
                    int64_t n_threads,

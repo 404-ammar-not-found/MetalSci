@@ -25,7 +25,8 @@ struct Batch {
 
 void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32_t* revivals,
                     uint32_t n, uint32_t d, uint32_t k, uint32_t batch, uint32_t epochs,
-                    double peak, double threshold, uint32_t seed, Shuffle shuffle) {
+                    double peak, double threshold, uint32_t seed, Shuffle shuffle, bool parallel_shuffle) {
+  if (parallel_shuffle && shuffle) throw std::invalid_argument("conflicting shuffle modes");
   if (!data || !centers || !labels || !revivals || !n || !d || !k || !epochs ||
       !batch || batch > n || k > n || n > (1u<<24) || d > UINT32_MAX/n ||
       !(peak > 0 && peak <= 1) || !(threshold >= 0 && threshold < 1)) throw std::invalid_argument("invalid training dimensions or schedule");
@@ -45,7 +46,7 @@ void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32
   std::fill_n(static_cast<float*>(counts->contents()),k,1.e-10f);
   for (uint32_t i=0; i<k*d; ++i) static_cast<float*>(sums->contents())[i] = centers[i]*1.e-10f;
   auto tiled = module.lib.pipeline("assign_tile");
-  auto permute = module.lib.pipeline("shuffle_rows");
+  auto permute = module.lib.pipeline(parallel_shuffle ? "parallel_rows" : "shuffle_rows");
   Buckets buckets(n,k);
   std::vector<unsigned char> seen(shuffle ? n : 0);
   auto assign_batch=[&](Dispatcher& dispatch, const Batch& p) {
@@ -71,7 +72,7 @@ void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32
       dispatch.begin_batch();
       if (!shuffle && !start) {
         uint32_t args[]={n,seed+epoch*0x85ebca6bu};
-        dispatch.dispatch_1d(permute,{order.get()},1,args,sizeof(args));
+        dispatch.dispatch_1d(permute,{order.get()},parallel_shuffle ? n : 1,args,sizeof(args));
       }
       for (int part=0; part<256 && start<n; ++part, ++t) {
         const float alpha = peak*(.1+.45*(1+std::cos(std::acos(-1.)*t/steps)));

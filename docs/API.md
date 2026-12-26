@@ -42,7 +42,7 @@ Concrete implementations, not a hardware probe. `auto` is a routing policy. Host
 
 ### metalsci
 
-#### `metalsci.emeans(x: 'ArrayLike', k: 'int', *, epochs: 'int' = 10, batch_size: 'int | None' = None, peak_step: 'float | None' = None, threshold: 'float' = 0.1, seed: 'int | None' = 0, device: 'str' = 'cpu', gpu_shuffle: 'bool' = False) -> 'EMeansResult'`
+#### `metalsci.emeans(x: 'ArrayLike', k: 'int', *, epochs: 'int' = 10, batch_size: 'int | None' = None, peak_step: 'float | None' = None, threshold: 'float' = 0.1, seed: 'int | None' = 0, device: 'str' = 'cpu', gpu_shuffle: 'bool | str' = False) -> 'EMeansResult'`
 
 Cluster finite host rows by shuffled EMA updates and last-epoch means.
 
@@ -122,9 +122,16 @@ Record ordered writes to existing tensors. Replay synchronously or submit an Eve
 
 Trace arithmetic, matrix .T, @ and single-axis sum/mean. Optimize exact repeats, abs(-x) and single-use squares.
 
+#### `metalsci.IntTensor(shape, *, device='gpu') -> None`
+
+GPU int32 arithmetic with modular overflow. Use tensor(..., dtype=int32).
+
+- `IntTensor.close(self)` — Release this reference to integer storage.
+- `IntTensor.numpy(self)` — Copy to a new host array without float conversion.
+
 #### `metalsci.result_type(*operands) -> 'np.dtype'`
 
-Infer resident dtype from float32 storage and weak real scalars, never host arrays.
+Infer homogeneous storage with compatible weak scalars; never promote implicitly.
 
 #### `metalsci.concatenate(xs: 'Sequence[Tensor]', axis: 'int' = 0) -> 'Tensor'`
 
@@ -205,23 +212,23 @@ Apply steps in order to a running value, with one blocking GPU submission.
 - `PointwisePlan.close(self) -> 'None'` — Release scratch storage and operand references without closing caller tensors.
 - `PointwisePlan.execute(self, x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Replay with current operands, reusing output and at most one scratch buffer.
 
-#### `metalsci.tensor(data: 'ArrayLike', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
+#### `metalsci.tensor(data: 'ArrayLike', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor'`
 
-Copy real host data to a new GPU allocation, rounding to float32.
+Upload real data as float32, or exact in-range integers with dtype=int32.
 
-#### `metalsci.empty(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
+#### `metalsci.empty(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor'`
 
-Allocate an uninitialized float32 output with no host upload.
+Allocate uninitialized float32 or int32 GPU storage.
 
-#### `metalsci.full(shape: 'Shape', value: 'Scalar', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
+#### `metalsci.full(shape: 'Shape', value: 'Scalar', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor'`
 
 Fill on the GPU without uploading a host array.
 
-#### `metalsci.zeros(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
+#### `metalsci.zeros(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor'`
 
 Allocate a zero-filled GPU tensor.
 
-#### `metalsci.ones(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
+#### `metalsci.ones(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor'`
 
 Allocate a GPU tensor of ones.
 
@@ -404,7 +411,7 @@ Validate a resident storage request without falling back or silently narrowing.
 
 Upload a NumPy array, converting real data to float32.
 
-#### `metalsci.interop.to_numpy(x: 'Tensor | StridedView') -> 'np.ndarray'`
+#### `metalsci.interop.to_numpy(x: 'Tensor | StridedView | IntTensor') -> 'np.ndarray'`
 
 Download an independent NumPy copy, including for a strided layout.
 
@@ -474,7 +481,7 @@ Inverse transform, normalized by the product of transformed axis lengths.
 
 Upload CSR arrays once. Duplicate and unsorted columns retain storage order.
 
-- `CSR.matmul(self, x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Multiply by a dense vector or column-stacked matrix on the GPU.
+- `CSR.matmul(self, x: 'Tensor', *, out: 'Tensor | None' = None, schedule: 'str' = 'stored') -> 'Tensor'` — Multiply by a dense vector or column-stacked matrix on the GPU.
 
 #### `metalsci.sparse.coo(data, rows, cols, shape) -> 'CSR'`
 

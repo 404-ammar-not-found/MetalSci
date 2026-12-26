@@ -46,13 +46,14 @@ class CSR:
     def shape(self) -> tuple[int, int]:
         return self._shape
 
-    def matmul(self, x: Tensor, *, out: Tensor | None = None) -> Tensor:
+    def matmul(self, x: Tensor, *, out: Tensor | None = None, schedule: str = 'stored') -> Tensor:
         """Multiply by a dense vector or column-stacked matrix on the GPU."""
         if not isinstance(x, Tensor) or x.ndim not in (1, 2) or x.shape[0] != self.shape[1]:
             raise ShapeError('expected dense [cols] or [cols, rhs]')
         source = x._buffer()
         result, target = prepare_output((self.shape[0], *x.shape[1:]), out, source)
-        self._matrix.multiply(source, target)
+        mode = ('stored', 'length', 'auto').index(schedule)
+        self._matrix.multiply(source, target, mode)
         return result
 
     __matmul__ = matmul

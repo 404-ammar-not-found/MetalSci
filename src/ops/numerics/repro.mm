@@ -56,6 +56,12 @@ void check_n(int64_t n, const char* what) {
     throw std::invalid_argument(std::string("repro: ") + what + " out of range [0, 2^32)");
 }
 
+void check_matrix(int64_t m, int64_t n) {
+  check_n(m,"rows");
+  check_n(n,"columns");
+  if (m && n > kU32Max/m) throw std::invalid_argument("repro: matrix exceeds uint32 indexing");
+}
+
 // One command buffer + compute encoder; dispatches are serial (default dispatch
 // type), so later passes observe earlier writes.
 class Encoder {
@@ -101,7 +107,7 @@ uint32_t run_reduce(id<MTLComputePipelineState> p1, id<MTLComputePipelineState> 
                                 : std::max<int64_t>(1, std::min<int64_t>(
                                       kDefaultSumGroups, (n + tg * kElemsPerThread - 1) /
                                                              (tg * kElemsPerThread)));
-  if (groups > kU32Max / tg) throw std::invalid_argument("repro: groups too large");
+  if (groups > kU32Max / tg || groups > kU32Max / kNL) throw std::invalid_argument("repro: groups too large");
   MetalContext& ctx = MetalContext::instance();
   // partial limbs are int64: 2 f32 slots each
   auto part = ctx.alloc({groups * kNL * 2}, DType::F32);
@@ -140,14 +146,15 @@ KernelLibrary& repro_library() {
 }
 
 float repro_sum_f32(KernelLibrary& lib, MetalBuffer& x, int64_t n, ReproLaunch l) {
-  if (x.size_bytes() < static_cast<size_t>(n) * 4) throw std::invalid_argument("repro_sum: buffer too small");
+  if (x.dtype()!=DType::F32 || x.size_bytes() < static_cast<size_t>(n) * 4) throw std::invalid_argument("repro_sum: buffer too small");
   return as_float(run_reduce(pso_of(lib.pipeline("repro_sum_partials")),
                              pso_of(lib.pipeline("repro_finish")), x, nullptr, n, l));
 }
 
 float repro_dot_f32(KernelLibrary& lib, MetalBuffer& x, MetalBuffer& y, int64_t n,
                     ReproLaunch l) {
-  if (x.size_bytes() < static_cast<size_t>(n) * 4 || y.size_bytes() < static_cast<size_t>(n) * 4)
+  if (x.dtype()!=DType::F32 || y.dtype()!=DType::F32 ||
+      x.size_bytes() < static_cast<size_t>(n) * 4 || y.size_bytes() < static_cast<size_t>(n) * 4)
     throw std::invalid_argument("repro_dot: buffer too small");
   return as_float(run_reduce(pso_of(lib.pipeline("repro_dot_partials")),
                              pso_of(lib.pipeline("repro_finish")), x, &y, n, l));
@@ -156,6 +163,8 @@ float repro_dot_f32(KernelLibrary& lib, MetalBuffer& x, MetalBuffer& y, int64_t 
 namespace {
 void run_rows(KernelLibrary& lib, MetalBuffer& A, MetalBuffer& x, MetalBuffer& y,
               const RowDims& d, ReproLaunch l) {
+  if (&A==&y || &x==&y || A.dtype()!=DType::F32 || x.dtype()!=DType::F32 || y.dtype()!=DType::F32)
+    throw std::invalid_argument("repro: invalid row storage");
   if (d.rows == 0) return;
   id<MTLComputePipelineState> p = pso_of(lib.pipeline("repro_rows"));
   const int64_t tg = check_tg(p, l.tg);
@@ -168,8 +177,7 @@ void run_rows(KernelLibrary& lib, MetalBuffer& A, MetalBuffer& x, MetalBuffer& y
 
 void repro_gemv_f32(KernelLibrary& lib, MetalBuffer& A, MetalBuffer& x, MetalBuffer& y,
                     int64_t M, int64_t N, ReproLaunch l) {
-  check_n(M, "M");
-  check_n(N, "N");
+  check_matrix(M,N);
   if (A.size_bytes() < static_cast<size_t>(M * N) * 4 || x.size_bytes() < static_cast<size_t>(N) * 4 ||
       y.size_bytes() < static_cast<size_t>(M) * 4)
     throw std::invalid_argument("repro_gemv: buffer too small");
@@ -180,8 +188,7 @@ void repro_gemv_f32(KernelLibrary& lib, MetalBuffer& A, MetalBuffer& x, MetalBuf
 
 void reduce_sum_axis0_repro(KernelLibrary& lib, MetalBuffer& a, MetalBuffer& out,
                             int64_t M, int64_t N, ReproLaunch l) {
-  check_n(M, "M");
-  check_n(N, "N");
+  check_matrix(M,N);
   if (a.size_bytes() < static_cast<size_t>(M * N) * 4 || out.size_bytes() < static_cast<size_t>(N) * 4)
     throw std::invalid_argument("reduce_sum_axis0_repro: buffer too small");
   // "rows" of the kernel are the N output columns; each reduces M strided elements.
@@ -193,8 +200,11 @@ void repro_residual_df64(KernelLibrary& lib, MetalBuffer& a_hi, MetalBuffer* a_l
                          MetalBuffer& x_hi, MetalBuffer& x_lo,
                          MetalBuffer& b_hi, MetalBuffer& b_lo, MetalBuffer& r,
                          int64_t n, ReproLaunch l) {
-  check_n(n, "n");
+  check_matrix(n,n);
   if (n == 0) return;
+  for (auto* buf : {&a_hi,a_lo,&x_hi,&x_lo,&b_hi,&b_lo})
+    if (buf && (buf==&r || buf->dtype()!=DType::F32)) throw std::invalid_argument("repro: invalid limb");
+  if (r.dtype()!=DType::F32) throw std::invalid_argument("repro: invalid residual");
   const size_t nn = static_cast<size_t>(n) * static_cast<size_t>(n) * 4;
   if (a_hi.size_bytes() < nn || (a_lo && a_lo->size_bytes() < nn) ||
       x_hi.size_bytes() < static_cast<size_t>(n) * 4 || x_lo.size_bytes() < static_cast<size_t>(n) * 4 ||
@@ -236,8 +246,7 @@ float repro_dot(const float* x, const float* y, int64_t n, ReproLaunch l) {
 }
 
 void repro_gemv(const float* A, const float* x, float* y, int64_t M, int64_t N, ReproLaunch l) {
-  check_n(M, "M");
-  check_n(N, "N");
+  check_matrix(M,N);
   if (M == 0) return;
   if (!A || !x || !y) throw std::invalid_argument("repro_gemv: null pointer");
   auto bA = upload(A, M * N), bx = upload(x, N);
@@ -247,8 +256,7 @@ void repro_gemv(const float* A, const float* x, float* y, int64_t M, int64_t N, 
 }
 
 void repro_sum_axis0(const float* a, float* out, int64_t M, int64_t N, ReproLaunch l) {
-  check_n(M, "M");
-  check_n(N, "N");
+  check_matrix(M,N);
   if (N == 0) return;
   if (!a || !out) throw std::invalid_argument("repro_sum_axis0: null pointer");
   auto ba = upload(a, M * N);
@@ -259,7 +267,7 @@ void repro_sum_axis0(const float* a, float* out, int64_t M, int64_t N, ReproLaun
 
 void repro_residual(const double* A, const double* x, const double* b, double* out,
                     int n, int groups, int tg) {
-  if (n < 0) throw std::invalid_argument("repro_residual: n < 0");
+  check_matrix(n,n);
   if (n == 0) return;
   if (!A || !x || !b || !out) throw std::invalid_argument("repro_residual: null pointer");
   const int64_t nn = static_cast<int64_t>(n) * n;

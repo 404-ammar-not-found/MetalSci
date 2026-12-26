@@ -234,6 +234,10 @@ For repeated products [reuse a plan and output](docs/features/core/TENSORS.md).
 cover graph replay with replacement inputs, asynchronous submissions, tiled
 grouping, mixed-radix FFTs and sparse matrix products and solves.
 
+[Execution contracts](docs/features/engineering/EXECUTION.md) cover positional graph
+inputs, explicit int32 arithmetic, skewed CSR scheduling, parallel e-means permutations
+and comparing performance histories across machines.
+
 Contiguous GPU float32 tensors support broadcasting, reshape views, transpose,
 [scheduled arithmetic and axis reductions](docs/features/core/SCHEDULING.md),
 [Cholesky and tiny batched solves](docs/features/linalg/LINALG.md). See the

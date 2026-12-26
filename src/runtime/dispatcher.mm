@@ -40,12 +40,29 @@ void* Dispatcher::batch_command_buffer() {
   return (__bridge void*)impl_->batch;
 }
 
+namespace {
+void check_arguments(void* pipeline, const std::vector<MetalBuffer*>& buffers,
+                     const void* constants, size_t bytes) {
+  if (!pipeline || bytes>4096 || (bytes && !constants) || buffers.size()+(bytes!=0)>31)
+    throw std::invalid_argument("invalid Metal dispatch arguments");
+  for (auto* buffer : buffers)
+    if (!buffer || !buffer->mtl_handle()) throw std::invalid_argument("missing Metal storage");
+}
+}  // namespace
+
+uint32_t Dispatcher::execution_width(void* pipeline) {
+  if (!pipeline) throw std::invalid_argument("missing pipeline");
+  return [(__bridge id<MTLComputePipelineState>)pipeline threadExecutionWidth];
+}
+
 void Dispatcher::dispatch_1d(void* pipeline_state,
                              const std::vector<MetalBuffer*>& buffers,
                              int64_t n_threads,
                              const void* push_constants,
                              size_t push_constants_bytes) {
-  if (n_threads <= 0) return;
+  if (n_threads<0 || n_threads>UINT32_MAX) throw std::invalid_argument("invalid grid size");
+  if (!n_threads) return;
+  check_arguments(pipeline_state,buffers,push_constants,push_constants_bytes);
 
   auto pso = (__bridge id<MTLComputePipelineState>)pipeline_state;
   auto queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
@@ -85,9 +102,15 @@ void Dispatcher::dispatch_threadgroups(void* pipeline_state,
                                        int64_t tg_x, int64_t tg_y, int64_t tg_z,
                                        const void* push_constants,
                                        size_t push_constants_bytes) {
-  if (groups_x <= 0 || groups_y <= 0 || groups_z <= 0) return;
+  for (auto dim : {groups_x,groups_y,groups_z})
+    if (dim<0 || dim>UINT32_MAX) throw std::invalid_argument("invalid grid size");
+  if (!groups_x || !groups_y || !groups_z) return;
+  check_arguments(pipeline_state,buffers,push_constants,push_constants_bytes);
 
   id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pipeline_state;
+  const int64_t limit=pso.maxTotalThreadsPerThreadgroup;
+  if (tg_x<1 || tg_y<1 || tg_z<1 || tg_x>limit/tg_y/tg_z)
+    throw std::invalid_argument("invalid threadgroup size");
   id<MTLCommandQueue> queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
 
   id<MTLCommandBuffer> cmd = impl_->batch ?: [queue commandBuffer];

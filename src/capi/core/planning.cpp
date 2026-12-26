@@ -73,11 +73,28 @@ int metal_assign_slots(int n, const int64_t* rows, int* slots) {
 using graph::Plan;
 using Job = std::shared_ptr<graph::Event>;
 void* metal_plan_build(const metal_node_t* data, int n, int expression) {
+  return metal_plan_parameters(data,n,expression,nullptr);
+}
+void* metal_plan_apply(void* p, void** inputs, int n) {
+  if (!p || !inputs || n<1 || n>2048) return nullptr;
+  try {
+    std::vector<BufferHandle> values;
+    for (int i=0; i<n; ++i) values.push_back(storage(inputs[i]));
+    return new Plan(static_cast<Plan*>(p)->bind_parameters(values));
+  } catch (...) { return nullptr; }
+}
+void* metal_plan_parameters(const metal_node_t* data, int n, int expression, const int* slots) {
   if (!data || n<1 || n>1024) return nullptr;
   try {
     std::vector<graph::Node> nodes;
     nodes.reserve(n);
-    for (int i=0; i<n; ++i) nodes.push_back(decode(data[i]));
+    for (int i=0; i<n; ++i) {
+      nodes.push_back(decode(data[i]));
+      if (slots) {
+        nodes.back().parameter_a=slots[2*i];
+        nodes.back().parameter_b=slots[2*i+1];
+      }
+    }
     if (expression) return new Plan(Plan::expression(std::move(nodes)));
     return new Plan(std::move(nodes));
   } catch (...) { return nullptr; }

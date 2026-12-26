@@ -36,8 +36,9 @@ def test_rebind_validation_and_restore():
         with pytest.raises(ms.errors.ShapeError):
             plan.execute(*args)
     shared = ms.compile_graph(lambda a, b: a+b, x, x)
-    with pytest.raises(ms.errors.ShapeError):
-        shared.execute(x, y)
+    assert shared.execute(x, y).sum() == 12
+    assert shared.submit(y, x).wait().sum() == 12
+    assert shared.execute().sum() == 8
     assert shared.execute(y, y).sum() == 16
     with pytest.raises(TypeError):
         plan.submit(after=x)

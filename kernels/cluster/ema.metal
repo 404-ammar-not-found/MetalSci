@@ -45,6 +45,22 @@ kernel void assign_tile(device const float* x [[buffer(0)]], device const float*
   for (uint r=0; r<4 && tid*4+r<p.count; ++r) labels[row[r]]=group[r];
 }
 
+// A permutation of the next power-of-two domain, restricted by cycle walking.
+// Each operation is invertible modulo 2^bits (odd multipliers, xor shifts).
+kernel void parallel_rows(device uint* order [[buffer(0)]], constant uint2& p [[buffer(1)]],
+                          uint i [[thread_position_in_grid]]) {
+  uint bits=32u-clz(max(1u,p.x-1u)), mask=(1u<<bits)-1u;
+  uint shift=max(1u,bits/2u), x=i;
+  do {
+    x=(x+p.y)&mask;
+    x=((x^(x>>shift))*0x7feb352du+(p.y>>16))&mask;
+    x=((x^(x>>max(1u,bits/3u)))*0x846ca68bu+(p.y>>8))&mask;
+    x=((x^(x>>shift))*0x9e3779b9u+(p.y>>4))&mask;
+    x^=x>>shift;
+  } while (x>=p.x);
+  order[i]=x;
+}
+
 // Seeded Fisher-Yates. Reject incomplete ranges instead of biased modulo draws.
 kernel void shuffle_rows(device uint* order [[buffer(0)]], constant uint2& p [[buffer(1)]]) {
   uint state=p.y;

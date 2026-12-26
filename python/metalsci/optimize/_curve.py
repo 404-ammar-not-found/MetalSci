@@ -116,9 +116,10 @@ def curve_fit(
         if not np.all(lo < hi):
             raise ValueError("each lower bound must be less than its upper bound")
         if backend == "metal":
-            box = np.array([lo, hi], dtype=np.float32)
+            bounds64 = np.stack((lo, hi))
+            box = bounds64.astype(np.float32)
             box[0, list(positive)] = np.maximum(box[0, list(positive)], 1e-37)
-            if np.any(np.isfinite([lo, hi]) & ~np.isfinite(box)):
+            if np.any(np.isfinite(bounds64) & ~np.isfinite(box)):
                 raise ValueError("bounds overflow float32")
             if not np.all(box[0] < box[1]):
                 raise ValueError("bounds collapse at float32 precision")

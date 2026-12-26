@@ -20,8 +20,11 @@ void* metal_csr_create(int m,int n,int nz,const int32_t* ptr,const int32_t* idx,
 }
 void metal_csr_free(void* matrix) { delete static_cast<CSR*>(matrix); }
 int metal_csr_matmul(void* matrix,void* x,void* out) {
-  if (!matrix || !x || !out) return 2;
-  try { static_cast<CSR*>(matrix)->multiply(*storage(x),*storage(out)); return 0; }
+  return metal_csr_scheduled(matrix,x,out,0);
+}
+int metal_csr_scheduled(void* matrix,void* x,void* out,int schedule) {
+  if (!matrix || !x || !out || schedule<0 || schedule>2) return 2;
+  try { static_cast<CSR*>(matrix)->multiply(*storage(x),*storage(out),static_cast<CSR::Schedule>(schedule)); return 0; }
   catch (...) { return 1; }
 }
 int metal_csr_cg_metrics(void* matrix,void* rhs,void* x,int steps,float tol,int jacobi,double* residual) {

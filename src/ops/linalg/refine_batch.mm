@@ -32,7 +32,7 @@ void check_shape(int64_t batch, int64_t n, int iters) {
   if (n < 2 || n > kRefineBatchMaxN)
     throw std::invalid_argument("refine_batch: n must be in [2, " +
                                 std::to_string(kRefineBatchMaxN) + "]");
-  if (batch < 0 || batch > INT32_MAX || iters < 0 || iters > 64)
+  if (batch < 0 || batch > UINT32_MAX/(3*n*n) || iters < 0 || iters > 64)
     throw std::invalid_argument("refine_batch: invalid batch or iters");
 }
 

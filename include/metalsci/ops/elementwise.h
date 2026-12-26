@@ -15,6 +15,8 @@ class MetalBuffer;
 enum class BinaryOp { Add = 0, Sub = 1, Mul = 2, Div = 3, Max = 4, Min = 5 };
 enum class UnaryOp { Neg = 0, Abs = 1, Exp = 2, Sqrt = 3 };
 
+// Same-size int32 execution, using unsigned bit arithmetic for wraparound.
+void integer_into(Dispatcher&, int op, MetalBuffer&, MetalBuffer*, MetalBuffer&, int32_t scalar, bool first);
 // Encode into a distinct, equally sized f32 output. The caller owns the wait.
 void elementwise_binary_into(KernelLibrary&, Dispatcher&, BinaryOp, MetalBuffer&, MetalBuffer&, MetalBuffer&);
 void elementwise_unary_into(KernelLibrary&, Dispatcher&, UnaryOp, MetalBuffer&, MetalBuffer&);

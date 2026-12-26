@@ -11,6 +11,25 @@
 #include <metal_stdlib>
 using namespace metal;
 
+kernel void ew_integer_fill(device int* out [[buffer(0)]], constant int& value [[buffer(1)]],
+                            uint i [[thread_position_in_grid]]) { out[i]=value; }
+
+kernel void ew_integer(device const uint* a [[buffer(0)]], device const uint* b [[buffer(1)]],
+                       device uint* out [[buffer(2)]], constant uint4& p [[buffer(3)]],
+                       uint i [[thread_position_in_grid]]) {
+  uint x=a[i], y=p.z ? b[i] : p.y;
+  int sx=as_type<int>(x), sy=as_type<int>(y);
+  switch (p.x) {
+    case 0: out[i]=x+y; break;
+    case 1: out[i]=p.w ? y-x : x-y; break;
+    case 2: out[i]=x*y; break;
+    case 4: out[i]=sx>sy ? x : y; break;
+    case 5: out[i]=sx<sy ? x : y; break;
+    case 6: out[i]=0u-x; break;
+    case 7: out[i]=sx<0 ? 0u-x : x; break;
+  }
+}
+
 // ---- binary ----
 kernel void ew_add(device const float* a   [[buffer(0)]],
                    device const float* b   [[buffer(1)]],

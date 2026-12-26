@@ -11,6 +11,12 @@ measured worse, it is recorded rather than dropped — see
 
 ## 0.8.0 — Unreleased
 
+- [Execution contracts](docs/features/engineering/EXECUTION.md): bind compiled inputs by
+  argument position even when example storage repeats. Share native submission paths,
+  validate dispatch dimensions, add explicit int32 arithmetic, opt-in length-aware CSR
+  scheduling and parallel e-means permutations. Compare separate machine histories
+  offline and exercise generated cases across every registered resident path.
+
 - [Audit remediation](docs/features/engineering/RELIABILITY.md): correct host pivot diagnostics
   and SPD semantics, reject unsupported tracing and invalid inputs, check completion,
   protect extreme means, interpolation, reductions and sparse CG. Add CG diagnostics,

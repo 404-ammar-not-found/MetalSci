@@ -74,7 +74,10 @@ float reduce_sum_f32(MetalContext& ctx, KernelLibrary& lib, Dispatcher& disp,
 void reduce_sum_axis0_comp_into(KernelLibrary& lib, Dispatcher& disp,
                                 MetalBuffer& a, MetalBuffer& out,
                                 int64_t M, int64_t N) {
-  if (M <= 0 || N <= 0) return;
+  if (M<0 || N<0 || &a==&out) throw std::invalid_argument("invalid reduction");
+  if (!M || !N) return;
+  require_f32(a,checked_extent(M,N));
+  require_f32(out,checked_extent(N));
   ReduceDims d{static_cast<uint32_t>(M), static_cast<uint32_t>(N)};
   std::vector<MetalBuffer*> bufs = {&a, &out};
   // One threadgroup of exactly kReduceTG threads per output column.

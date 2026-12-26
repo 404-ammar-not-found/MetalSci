@@ -8,9 +8,9 @@ import numpy as np
 
 __all__ = ['Precision', 'result_type', 'require_storage', 'float32', 'int32', 'complex64',
            'sparse_index', 'spectral', 'sparse_product']
-int32 = np.dtype('int32')
+int32: np.dtype[np.int32] = np.dtype('int32')
 complex64 = np.dtype('complex64')
-float32 = np.dtype('float32')
+float32: np.dtype[np.float32] = np.dtype('float32')
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,18 +35,27 @@ def require_storage(dtype) -> np.dtype:
 
 
 def result_type(*operands) -> np.dtype:
-    """Infer resident dtype from float32 storage and weak real scalars, never host arrays."""
+    """Infer homogeneous storage with compatible weak scalars; never promote implicitly."""
     if not operands:
         raise TypeError('expected at least one operand')
+    storage = set()
     for value in operands:
         if isinstance(value, (int, float, np.integer, np.floating)):
             continue
         if isinstance(value, (str, np.dtype, type)):
-            require_storage(value)
+            storage.add(np.dtype(value))
         elif getattr(value, 'device', None) == 'gpu' and not isinstance(value, np.ndarray):
-            require_storage(value.dtype)
+            storage.add(value.dtype)
         else:
             raise TypeError('expected resident storage or real scalar; upload host arrays explicitly')
+    if storage == {int32}:
+        for value in operands:
+            if isinstance(value, (float, np.floating)) or (isinstance(value, (int, np.integer))
+                                                        and not -2**31 <= int(value) < 2**31):
+                raise TypeError('expected weak int32 scalar')
+        return int32
+    if storage - {float32}:
+        raise TypeError('unsupported mixed or non-native dtype')
     return float32
 
 

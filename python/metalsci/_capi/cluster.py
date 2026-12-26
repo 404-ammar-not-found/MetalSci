@@ -18,8 +18,8 @@ def resident(data, centers, batch, epochs, peak, threshold, rng, gpu_shuffle=Fal
     k = len(centers)
     if n > 2**24 or n*d >= 2**32 or epochs*((n+batch-1)//batch)*k >= 2**32:
         raise ValueError('resident training exceeds indexing limits')
-    train = _bind('metal_ema_train', c_int, *([c_void_p]*4), *([c_uint32]*5),
-                  c_double, c_double, c_uint32, _shuffle)
+    train = _bind('metal_ema_train_ex', c_int, *([c_void_p]*4), *([c_uint32]*5),
+                  c_double, c_double, c_uint32, _shuffle, c_int)
     x = np.ascontiguousarray(data, dtype=np.float32)
     c = np.ascontiguousarray(centers, dtype=np.float32)
     labels = np.empty(n, dtype=np.uint32)
@@ -37,7 +37,8 @@ def resident(data, centers, batch, epochs, peak, threshold, rng, gpu_shuffle=Fal
 
     seed = int(rng.bit_generator.random_raw() & 0xffffffff) if threshold or gpu_shuffle else 0
     rc = train(x.ctypes.data, c.ctypes.data, labels.ctypes.data, byref(revivals),
-               n, d, k, batch, epochs, peak, threshold, seed, _shuffle() if gpu_shuffle else shuffle)
+               n, d, k, batch, epochs, peak, threshold, seed, _shuffle() if gpu_shuffle else shuffle,
+               gpu_shuffle == 'parallel')
     if errors:
         raise errors[0]
     if rc:

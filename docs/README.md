@@ -4,6 +4,8 @@
 
 [Standalone plans, asynchronous replay, mixed-radix FFT and sparse solves](features/engineering/SCALING.md)
 
+[Execution contracts, scheduling and release gates](features/engineering/EXECUTION.md)
+
 [Audit fixes, numerical range, memory accounting and FFT plans](features/engineering/RELIABILITY.md)
 
 ## Design

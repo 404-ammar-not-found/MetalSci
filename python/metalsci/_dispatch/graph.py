@@ -6,7 +6,6 @@ from threading import Lock
 
 from .._core import specs
 from .._capi.planning import Completion, Plan
-from .._capi.buffers import DeviceBuffer
 
 from .._capi import tensor as native
 from .._core.tensor import Tensor, prepare_output
@@ -59,9 +58,9 @@ class Graph:
                         scratch_bytes=self._scratch_bytes, scratch_slots=self._scratch_slots,
                         submissions=int(bool(self.node_count)))
 
-    def _freeze(self, expression: bool = False) -> None:
+    def _freeze(self, expression: bool = False, parameters=None) -> None:
         pins = [t._buffer() for t in self._tensors]
-        self._compiled = Plan(self._nodes, expression)
+        self._compiled = Plan(self._nodes, expression, parameters)
         self._count = self._compiled.count
         self._nodes.clear()
         del pins
@@ -141,8 +140,11 @@ class Graph:
         if self._pending and not self._pending._waited:
             raise RuntimeError('wait for the previous submission before replay')
         self._pending = None
+        # Replacement calls need only the internal storage and new arguments.
+        defaults = set(self._inputs) if inputs else set()
         for t in self._tensors:
-            t._buffer()
+            if t not in defaults:
+                t._buffer()
         if self._compiled is None:
             self._freeze()
         assert self._compiled is not None
@@ -150,13 +152,11 @@ class Graph:
             return self._compiled
         if len(inputs) != len(self._inputs):
             raise ShapeError('expected all compiled graph inputs')
-        replacements: dict[DeviceBuffer, DeviceBuffer] = {}
+        replacements = []
         for old, new in zip(self._inputs, inputs):
             if not isinstance(new, Tensor) or old.shape != new.shape:
                 raise ShapeError('expected matching resident input shapes')
-            src, dst = old._buffer(), new._buffer()
-            if replacements.setdefault(src, dst) is not dst:
-                raise ShapeError('shared input bindings must agree')
+            replacements.append(new._buffer())
         return self._compiled.bind(replacements)
 
     def execute(self, *inputs: Tensor) -> Tensor:

@@ -10,16 +10,17 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from statistics import median
 
 import numpy as np
 import metalsci as ms
 from metalsci._capi.pool import accelerator
 
 if __package__:
+    from .fleet import regressions, histories
     from .bench_framework import run, measure
     from .bench_science import workloads as science
 else:
+    from fleet import regressions, histories
     from bench_framework import run, measure
     from bench_science import workloads as science
 
@@ -46,24 +47,6 @@ def environment(reps):
                 build=build_configuration(),
                 scheduling={k: v for k, v in os.environ.items() if k.startswith('METALSCI_CHOL_')},
                 device_override=os.getenv('METALSCI_DEVICE', ''), profile=os.getenv('METALSCI_PROFILE', '0'))
-
-
-def regressions(current, records):
-    """Flag changes beyond both 15% and three typical within-run MADs."""
-    prior = [r for r in records if r.get('accepted', True) and r['environment'] == current['environment']][-5:]
-    if not prior:
-        return {}
-    changes = {}
-    for name, row in current['results'].items():
-        samples = [r['results'][name] for r in prior if name in r['results']]
-        if not samples:
-            continue
-        base = median(s['median_us'] for s in samples)
-        noise = max(row['mad_us'], median(s['mad_us'] for s in samples),
-                    median(abs(s['median_us']-base) for s in samples))
-        if base > 0 and row['median_us']-base > max(0.15*base, 3*noise):
-            changes[name] = row['median_us']/base-1
-    return changes
 
 
 def resident_workloads(reps):
@@ -121,14 +104,20 @@ def main():
     parser.add_argument('--path', type=Path, default=Path.home()/'.metalsci'/'history.jsonl')
     parser.add_argument('--reps', type=int, default=31)
     parser.add_argument('--fail', action='store_true')
+    parser.add_argument('--baseline', type=Path, action='append', default=[],
+                        help='additional read-only fleet history (repeatable)')
+    parser.add_argument('--machine', default=os.getenv('METALSCI_MACHINE', ''),
+                        help='stable non-secret label distinguishing identical machines')
     args = parser.parse_args()
     if args.reps < 3:
         parser.error('use at least three samples')
-    records = [json.loads(line) for line in args.path.read_text().splitlines()] if args.path.exists() else []
+    records = histories(args.baseline + ([args.path] if args.path.exists() else []))
     current = dict(time=datetime.now(timezone.utc).isoformat(), environment=environment(args.reps),
                    version=ms.__version__, native=hashlib.sha256(Path(ms.library_path()).read_bytes()).hexdigest(),
                    revision=subprocess.check_output(['git', 'describe', '--always', '--dirty'], text=True).strip(),
                    results=workloads(args.reps))
+    if args.machine:
+        current['environment']['machine'] = args.machine
     alerts = regressions(current, records)
     current['accepted'] = not alerts
     args.path.parent.mkdir(parents=True, exist_ok=True)

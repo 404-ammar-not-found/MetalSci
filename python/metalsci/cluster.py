@@ -48,16 +48,19 @@ def _revive(sums, counts, threshold, rng):
 
 def emeans(x: ArrayLike, k: int, *, epochs: int = 10, batch_size: int | None = None,
            peak_step: float | None = None, threshold: float = .1, seed: int | None = 0,
-           device: str = 'cpu', gpu_shuffle: bool = False) -> EMeansResult:
+           device: str = 'cpu', gpu_shuffle: bool | str = False) -> EMeansResult:
     """Cluster finite host rows by shuffled EMA updates and last-epoch means.
 
     device='metal' explicitly stages each assignment batch through float32 GPU
     buffers. Counts, sums and finalization use host float64 on both paths.
     device='resident' uses GPU float32 EMA, including donor selection, and
-    accepts gpu_shuffle=True for device-side Fisher-Yates instead of NumPy. Near ties and revivals can differ.
+    accepts gpu_shuffle=True for device-side Fisher-Yates instead of NumPy.
+    'parallel' uses a deterministic bijection, not uniform Fisher-Yates. Near ties and revivals can differ.
     Returned labels are refreshed against the finalized centers.
     """
     check_device(device, ('cpu', 'metal', 'resident'))
+    if not isinstance(gpu_shuffle, bool) and gpu_shuffle != 'parallel':
+        raise ValueError("gpu_shuffle must be False, True or 'parallel'")
     if gpu_shuffle and device != 'resident':
         raise ValueError('gpu_shuffle requires resident training')
     data = real_array(x).astype(np.float64, copy=False)

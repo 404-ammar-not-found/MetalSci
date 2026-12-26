@@ -14,9 +14,9 @@ _drop = _bind('metal_tensor_free', None, _p)
 _shape = _bind('metal_broadcast_shape', _i, _i, _dims, _i, _dims, _dims)
 _binary = _bind('metal_tensor_binary', _i, _i, _p, _p, _p)
 _assign = _bind('metal_assign_slots', _i, _i, _dims, ct.POINTER(_i))
-_plan = _bind('metal_plan_build', _p, ct.POINTER(Node), _i, _i)
+_plan = _bind('metal_plan_parameters', _p, ct.POINTER(Node), _i, _i, ct.POINTER(_i))
 _size = _bind('metal_plan_size', _i, _p)
-_rebind = _bind('metal_plan_bind', _p, _p, ct.POINTER(_p), ct.POINTER(_p), _i)
+_rebind = _bind('metal_plan_apply', _p, _p, ct.POINTER(_p), _i)
 _submit = _bind('metal_plan_submit', _p, _p, _p)
 _wait = _bind('metal_event_wait', _i, _p)
 _release = _bind('metal_event_free', None, _p)
@@ -100,11 +100,10 @@ class Completion(_NativeOwner):
 
 
 class Plan(_NativeOwner):
-    def bind(self, pairs):
+    def bind(self, inputs):
         plan = Plan.__new__(Plan)
-        array = _p*len(pairs)
-        plan.handle = _rebind(self.handle, array(*(a.handle for a in pairs)),
-                              array(*(b.handle for b in pairs.values())), len(pairs))
+        handles = (_p*len(inputs))(*(x.handle for x in inputs))
+        plan.handle = _rebind(self.handle, handles, len(inputs))
         if not plan.handle:
             raise ShapeError('invalid binding or alias of a graph destination')
         return plan
@@ -113,8 +112,9 @@ class Plan(_NativeOwner):
     def count(self):
         return _size(self.handle)
 
-    def __init__(self, nodes, expression=False):
-        self.handle = _plan((Node*len(nodes))(*nodes), len(nodes), expression)
+    def __init__(self, nodes, expression=False, parameters=None):
+        slots = None if parameters is None else (_i*(2*len(nodes)))(*parameters)
+        self.handle = _plan((Node*len(nodes))(*nodes), len(nodes), expression, slots)
         if not self.handle:
             raise ExecutionError('native graph creation failed')
 

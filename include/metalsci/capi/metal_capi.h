@@ -35,6 +35,9 @@ typedef int (*metal_shuffle_fn)(uint32_t* order);
 int metal_ema_train(const float* data, float* centers, uint32_t* labels, uint32_t* revivals,
                     uint32_t n, uint32_t d, uint32_t k, uint32_t batch, uint32_t epochs,
                     double peak, double threshold, uint32_t seed, metal_shuffle_fn shuffle);
+int metal_ema_train_ex(const float* data, float* centers, uint32_t* labels, uint32_t* revivals,
+                       uint32_t n, uint32_t d, uint32_t k, uint32_t batch, uint32_t epochs,
+                       double peak, double threshold, uint32_t seed, metal_shuffle_fn shuffle, int parallel);
 typedef int (*metal_revival_fn)(void);
 int metal_emeans_epoch(const double* data, const int64_t* order, int64_t n, int64_t d,
                        int64_t k, int64_t batch, int64_t epoch, int64_t epochs, double peak,
@@ -77,6 +80,9 @@ int metal_assign_slots(int n, const int64_t* rows, int* slots);
 void* metal_plan_create(const metal_node_t* nodes, int count);
 int metal_plan_run(void* plan, metal_buffer_t initial, metal_buffer_t state, int64_t steps);
 void metal_plan_free(void* plan);
+// Two positional input IDs per node; -1 denotes internal or absent operands.
+void* metal_plan_parameters(const metal_node_t* nodes, int n, int expression, const int* slots);
+void* metal_plan_apply(void* plan, metal_buffer_t* inputs, int n);
 void* metal_plan_build(const metal_node_t* nodes, int n, int expression);
 int metal_plan_size(void* plan);
 void* metal_plan_bind(void* plan, void** from, void** to, int n);
@@ -88,6 +94,10 @@ int metal_fftn_run(void* plan, metal_buffer_t input, metal_buffer_t output);
 void metal_fftn_free(void* plan);
 void* metal_csr_create(int rows, int cols, int nnz, const int32_t* ptr, const int32_t* idx, const float* data);
 void metal_csr_free(void* matrix);
+int metal_csr_scheduled(void* matrix, metal_buffer_t x, metal_buffer_t out, int schedule);
+metal_buffer_t metal_i32_alloc(int64_t n);
+int metal_i32_transfer(metal_buffer_t buffer, int32_t* data, int64_t n, int upload);
+int metal_i32_apply(int op, metal_buffer_t a, metal_buffer_t b, metal_buffer_t out, int32_t scalar, int first);
 int metal_csr_matmul(void* matrix, metal_buffer_t x, metal_buffer_t out);
 int metal_csr_cg_metrics(void* matrix, metal_buffer_t rhs, metal_buffer_t x, int steps,
                          float rtol, int jacobi, double* residual);

@@ -26,7 +26,8 @@ with ms.compile_graph(lambda a: ((a+1)*(a+1)).sum(1), x) as plan:
     assert plan.execute().sum() == 4194304
 ```
 
-Resident factories require native float32 storage. `tensor` explicitly converts
+Resident factories default to float32 storage. Explicit int32 selects a separate
+[integer execution path](EXECUTION.md) without implicit promotion. By default, `tensor` explicitly converts
 real host data, including booleans. Python and NumPy real scalar operands round
 to the float32 ABI; they never promote the resident tensor. `result_type`
 describes that policy, not NumPy's host promotion rules. No float64 GPU type,
@@ -109,4 +110,6 @@ History now records the four science workloads alongside resident controls under
 CSR products, tiled segments, queued graphs and resident clustering. Match the active
 binding and available local compiler flags; set `METALSCI_BUILD_LABEL` for an installed
 wheel without a CMake cache. Regressions remain observations, not future baselines.
-Earlier records remain readable. Timings are local observations, not release thresholds.
+See [fleet history](EXECUTION.md) for read-only multi-machine aggregation, additional
+baseline files and distinguishing machines with identical specifications. Timings
+are local observations, not release thresholds.

@@ -20,9 +20,14 @@ for operation-specific validators. `entry=graph` identifies publicly recordable 
 `registered()` lists canonical names. `lookup()` raises `KeyError` for unknown
 names. The registry describes supported implementations, not hardware availability,
 installed extras or routing policy. `auto` is not a backend. Metadata describes
-float32 execution, not every host input convertible to float32. Only resident
+float32 execution, not every host input convertible to float32. The eager
+[int32 subset](EXECUTION.md) uses the same arithmetic opcodes but separate kernels. Only resident
 calls support `out=`. Eager arithmetic uses immutable lowering metadata, not the
 public registry. Replay has no discovery step. See [precision and graph policies](CONFORMANCE.md).
+
+The registry test generates ten deterministic shape/value examples per resident
+path against NumPy, including destination identity and rejection of invalid outputs.
+It is not exhaustive over layouts, exceptional values or backend combinations.
 
 ## Adding an operation
 
