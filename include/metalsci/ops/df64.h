@@ -7,7 +7,7 @@ class KernelLibrary;
 class Dispatcher;
 class MetalBuffer;
 
-// Compile + register kernels/df64.metal into `lib`. Call once.
+// Compile + register kernels/numerics/df64.metal into `lib`. Call once.
 //
 // Double-single ("df64") extended precision: a value is an unevaluated sum of two f32
 // limbs, giving ~48 bits of significand against f32's 24. Metal has no `double` type
@@ -16,7 +16,7 @@ class MetalBuffer;
 // THIS IS A PRECISION FEATURE, NOT A PERFORMANCE ONE -- it is slower than the same
 // work in f64 on the CPU at every size measured, because Apple Silicon's unified
 // memory gives the GPU no bandwidth advantage to pay for the emulation. See
-// docs/features/DF64_PRECISION.md. NOT IEEE float64: f32's exponent range, no
+// docs/features/numerics/DF64_PRECISION.md. NOT IEEE float64: f32's exponent range, no
 // guaranteed correct rounding.
 void register_df64_kernels(KernelLibrary& lib);
 

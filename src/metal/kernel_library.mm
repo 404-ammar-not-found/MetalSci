@@ -3,6 +3,7 @@
 #include "metalsci/metal/kernel_library.h"
 #include "metalsci/metal/metal_context.h"
 
+#include <mutex>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -10,6 +11,7 @@ namespace metalsci {
 
 struct KernelLibrary::Impl {
   MetalContext* ctx;
+  std::mutex mutex;
   NSMutableArray<id<MTLLibrary>>* libs;
   std::unordered_map<std::string, id<MTLComputePipelineState>> pipelines;
 };
@@ -34,7 +36,10 @@ void KernelLibrary::add_source(const std::string& name, const std::string& msl) 
   if (@available(macOS 15.0, *)) {
     opts.mathMode = MTLMathModeSafe;
   } else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"  // Only on pre-15 macOS.
     opts.fastMathEnabled = NO;
+#pragma clang diagnostic pop
   }
 #else
   opts.fastMathEnabled = NO;
@@ -45,10 +50,13 @@ void KernelLibrary::add_source(const std::string& name, const std::string& msl) 
                       (err ? std::string(err.localizedDescription.UTF8String) : "unknown error");
     throw std::runtime_error(msg);
   }
+  std::lock_guard<std::mutex> lock(impl_->mutex);
   [impl_->libs addObject:lib];
 }
 
 void* KernelLibrary::pipeline(const std::string& fn_name) {
+  // Python releases the GIL during ctypes calls; concurrent first use can rehash.
+  std::lock_guard<std::mutex> lock(impl_->mutex);
   auto it = impl_->pipelines.find(fn_name);
   if (it != impl_->pipelines.end()) return (__bridge void*)it->second;
 

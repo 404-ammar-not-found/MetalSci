@@ -23,5 +23,5 @@ def loss():
 
 @cache
 def multi_peak():
-    # Private entry in src/capi/capi_multi_peak.mm: peaks, model, background, limit.
+    # Private entry in src/capi/optimize/capi_multi_peak.mm: peaks, model, background, limit.
     return _bind("metal_multi_peak_f32", c_int, *_FIT_PREFIX, c_int, c_int, c_int, c_int)

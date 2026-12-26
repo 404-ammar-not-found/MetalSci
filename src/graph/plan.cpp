@@ -1,0 +1,189 @@
+#include "encoder.h"
+#include "metalsci/core/contracts.h"
+#include "metalsci/metal/metal_context.h"
+#include "metalsci/ops/elementwise.h"
+#include <algorithm>
+#include <mutex>
+#include <stdexcept>
+#include <unordered_set>
+#include <unordered_map>
+
+namespace metalsci::graph {
+bool broadcast_shape(int na, const int64_t* a, int nb, const int64_t* b, int64_t* out) {
+  const int rank = std::max(na,nb);
+  if (!a || !b || !out || na < 1 || nb < 1 || rank > 16) return false;
+  int64_t count = 1;
+  for (int i = rank-1; i >= 0; --i) {
+    const auto x = i < rank-na ? 1 : a[i+na-rank];
+    const auto y = i < rank-nb ? 1 : b[i+nb-rank];
+    if (x < 1 || y < 1 || (x != y && x != 1 && y != 1)) return false;
+    out[i] = std::max(x,y);
+    if (out[i] > UINT32_MAX/count) return false;
+    count *= out[i];
+  }
+  return true;
+}
+
+
+std::vector<int> assign_slots(const std::vector<Value>& values) {
+  if (values.empty() || values.size()>1024) throw std::invalid_argument("invalid graph size");
+  int n = values.size();
+  std::vector<int> slots(n), uses(n);
+  std::unordered_map<int64_t, std::vector<int>> free;
+  for (int i=0; i<n; ++i) {
+    auto v = values[i];
+    if (v.elements < 1 || v.elements > UINT32_MAX) throw std::invalid_argument("value size");
+    for (auto src : {v.lhs,v.rhs}) {
+      if (src < -1 || src >= i) throw std::invalid_argument("invalid producer");
+      if (src >= 0) ++uses[src];
+    }
+  }
+  for (int i=0; i<n; ++i) {
+    auto v = values[i];
+    auto& candidates = free[v.elements];
+    slots[i] = i;
+    if (i+1 < n && !candidates.empty()) {
+      slots[i] = candidates.back();
+      candidates.pop_back();
+    }
+    for (auto src : {v.lhs,v.rhs})
+      if (src>=0 && !--uses[src]) free[values[src].elements].push_back(slots[src]);
+  }
+  return slots;
+}
+
+Plan::Plan(std::vector<Node> nodes) : nodes_(std::move(nodes)) {
+  if (nodes_.empty() || nodes_.size()>1024) throw std::invalid_argument("invalid graph size");
+  for (auto& v : nodes_) {
+    const auto& s = v.step;
+    if (!s.a || !s.out || s.out==s.a || s.out==s.b || v.rank<0 || v.rank>16)
+      throw std::invalid_argument("invalid graph operand");
+    int64_t dims[16];
+    if (s.op<=ops::fmin.code && v.rank && (!s.b || !broadcast_shape(v.rank,v.left,v.rank,v.right,dims)))
+      throw std::invalid_argument("invalid broadcast");
+  }
+}
+
+Plan Plan::expression(std::vector<Node> nodes) {
+  Plan result(std::move(nodes));
+  std::unordered_set<MetalBuffer*> live{result.nodes_.back().step.out.get()};
+  std::vector<Node> kept;
+  // Kill the current definition before following operands: slots may be recycled.
+  for (auto it=result.nodes_.rbegin(); it!=result.nodes_.rend(); ++it) {
+    const auto& s = it->step;
+    if (!live.erase(s.out.get())) continue;
+    // Fold only a sole use in the immediately following live instruction.
+    // Reused physical slots end the current value's lifetime at the next write.
+    bool sole=!kept.empty() && (s.op==ops::neg.code || s.op==13);
+    for (auto j=kept.rbegin(); sole && j!=kept.rend(); ++j) {
+      if (j!=kept.rbegin() && (j->step.a==s.out || j->step.b==s.out)) sole=false;
+      if (j->step.out==s.out) break;
+    }
+    if (sole && kept.back().step.out!=s.a && !s.b &&
+        s.out->num_elements()==s.a->num_elements()) {
+      auto& next=kept.back();
+      auto& use=next.step;
+      if (use.a==s.out && !use.b && !it->rank && !next.rank &&
+          s.op==ops::neg.code && use.op==ops::abs.code) {
+        use.a=s.a;
+        live.insert(s.a.get());
+        continue;
+      }
+      if (s.op==13 && it->rank==2 && !it->offset && it->right[0]==1 &&
+          it->right[1]==it->left[0] && it->left[0]>0 && it->left[1]>0 &&
+          __int128(it->left[0])*it->left[1]==s.a->num_elements() &&
+          use.op==ops::linalg_matmul.code && (use.a==s.out || use.b==s.out)) {
+        // Propagate the full transpose layout into MPS; never fold a slice.
+        bool left=use.a==s.out, right=use.b==s.out;
+        if ((!left || (!(next.flags&1) && it->left[0]==next.left[0] && it->left[1]==next.left[1])) &&
+            (!right || (!(next.flags&2) && it->left[0]==next.left[1] && it->left[1]==next.left[2]))) {
+          if (left) { use.a=s.a; next.flags|=1; }
+          if (right) { use.b=s.a; next.flags|=2; }
+          live.insert(s.a.get());
+          continue;
+        }
+      }
+    }
+    kept.push_back(*it);
+    live.insert(s.a.get());
+    if (s.b) live.insert(s.b.get());
+  }
+  std::reverse(kept.begin(), kept.end());
+  return Plan(std::move(kept));
+}
+
+Plan Plan::bind(const std::vector<std::pair<Storage,Storage>>& inputs) const {
+  std::unordered_map<MetalBuffer*,Storage> replacements;
+  for (const auto& [src,dst] : inputs) {
+    if (!src || !dst || src->num_elements()!=dst->num_elements() || dst->dtype()!=DType::F32 ||
+        !replacements.emplace(src.get(),dst).second) throw std::invalid_argument("invalid binding");
+  }
+  auto nodes = nodes_;
+  for (auto& v : nodes) {
+    for (auto& pair : inputs) if (pair.first==v.step.out || pair.second==v.step.out)
+      throw std::invalid_argument("cannot bind a written buffer");
+    for (auto* h : {&v.step.a,&v.step.b}) {
+      auto found = replacements.find(h->get());
+      if (found!=replacements.end()) *h=found->second;
+    }
+  }
+  return Plan(std::move(nodes));
+}
+
+struct Event::Impl {
+  Dispatcher dispatch{MetalContext::instance()};
+  std::vector<Node> retained;
+  std::shared_ptr<Event> after;
+  std::once_flag completed;
+  std::exception_ptr failure;
+};
+Event::Event(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Event::~Event() { try { wait(); } catch (...) {} }
+void Event::wait() const {
+  std::call_once(impl_->completed,[&] {
+    try { impl_->dispatch.wait(); } catch (...) { impl_->failure=std::current_exception(); }
+    try { if (impl_->after) impl_->after->wait(); } catch (...) { impl_->failure=std::current_exception(); }
+    impl_->retained.clear();
+    impl_->after.reset();
+  });
+  if (impl_->failure) std::rethrow_exception(impl_->failure);
+}
+std::shared_ptr<Event> Plan::submit(std::shared_ptr<Event> after) const {
+  auto job = std::make_unique<Event::Impl>();
+  job->retained=nodes_;
+  job->after=std::move(after); // Already committed to the same ordered queue.
+  job->dispatch.begin_batch();
+  for (auto& v : nodes_) encode_node(arithmetic(),job->dispatch,v);
+  auto event=std::shared_ptr<Event>(new Event(std::move(job)));
+  event->impl_->dispatch.commit();
+  return event;
+}
+void Plan::run() const {
+  Dispatcher disp(MetalContext::instance());
+  disp.begin_batch();
+  for (auto& v : nodes_) encode_node(arithmetic(),disp,v);
+  disp.wait();
+}
+void Plan::repeat(Storage initial, Storage state, int64_t repetitions) const {
+  if (repetitions<1 || initial==state) throw std::invalid_argument("invalid recurrence");
+  const int count=nodes_.size();
+  auto& lib=arithmetic();
+  auto output = nodes_[count-1].step.out;
+  auto size = buffer(initial).num_elements();
+  if (size < 1 || size > UINT32_MAX || buffer(state).num_elements() != size ||
+      buffer(output).num_elements() != size) throw std::invalid_argument("recurrence operands");
+  for (int i = 0; i < count; ++i)
+    if (nodes_[i].step.out == initial || nodes_[i].step.out == state) throw std::invalid_argument("recurrence operands");
+  // Keep command buffers bounded while preserving serial hazard tracking.
+  const int chunk = std::max(1, 1024/(count+1));
+  for (int64_t done = 0; done < repetitions;) {
+    Dispatcher disp(MetalContext::instance());
+    disp.begin_batch();
+    for (int j = 0; j < chunk && done < repetitions; ++j, ++done) {
+      disp.dispatch_1d(lib.pipeline("ew_copy"), {&buffer(done ? output : initial), &buffer(state)}, size);
+      for (int i = 0; i < count; ++i) encode_node(lib, disp, nodes_[i]);
+    }
+    disp.wait();
+  }
+}
+}  // namespace metalsci::graph

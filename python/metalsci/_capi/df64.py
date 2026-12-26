@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from operator import index
 from ctypes import c_void_p, c_int, c_int64
 
 import numpy as np
@@ -13,8 +14,8 @@ _bind("metal_df64_stencil3", c_int, _f32, _f32, _f32, c_int64, c_int)
 
 
 def to_df64(x):
-    """float64 array -> df64 limbs, shape (..., 2) float32. Exact: `lo` holds the
-    part of x that did not fit in `hi`, and is itself representable in f32."""
+    """float64 array -> df64 limbs, shape (..., 2) float32. The residual is
+    rounded to f32; the pair does not retain the full binary64 range or precision."""
     x = np.ascontiguousarray(x, dtype=np.float64)
     hi = x.astype(np.float32)
     lo = (x - hi.astype(np.float64)).astype(np.float32)
@@ -24,6 +25,8 @@ def to_df64(x):
 def from_df64(v):
     """df64 limbs -> float64 array."""
     v = np.asarray(v, dtype=np.float32)
+    if not v.ndim or v.shape[-1] != 2:
+        raise ValueError('expected trailing (hi, lo) pairs')
     return v[..., 0].astype(np.float64) + v[..., 1].astype(np.float64)
 
 
@@ -47,6 +50,8 @@ def df64_binop(a, b, op: str = "add", device: str = "auto"):
     # on-device. Use df64_binop_resident to get the speed.
     a = np.asarray(a, dtype=np.float64)
     b = np.asarray(b, dtype=np.float64)
+    if a.shape != b.shape:
+        raise ValueError("df64 operands must have identical shapes")
     chosen = _routing.resolve(
         device, lambda: _routing.prefer_gpu_df64(a.size, resident=False))
     if chosen == "cpu":
@@ -68,6 +73,12 @@ def df64_binop_resident(bufA, bufB, bufOut, n: int, op: str = "add"):
     count, so the host copies dominate `df64_binop`; use this when data stays put."""
     if op not in _DF64_OPS:
         raise ValueError(f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}")
+    n = index(n)
+    buffers = (bufA, bufB, bufOut)
+    if not 0 <= n < 2**31 or any(not buf.handle or buf.nelem < 2*n for buf in buffers):
+        raise ValueError('expected live buffers with capacity for n limb pairs')
+    if bufOut.handle in (bufA.handle, bufB.handle):
+        raise ValueError('df64 destination must not alias inputs')
     rc = lib.metal_df64_binop_resident(bufA.handle, bufB.handle, bufOut.handle,
                                        c_int64(n), c_int(_DF64_OPS[op]))
     if rc:
@@ -78,6 +89,8 @@ def df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: bool = True):
     """3-point stencil out[i] = c0*x[i-1] + c1*x[i] + c2*x[i+1], zero boundaries."""
     n = int(np.asarray(x).size)
     cd = np.asarray(coef, dtype=np.float64)
+    if cd.shape != (3,):
+        raise ValueError("expected three stencil coefficients")
     if use_df64:
         # df64 kernel reads 3 (hi, lo) pairs; f32 kernel reads 3 plain floats. Passing
         # the df64 layout to the f32 kernel would silently feed it [hi0, lo0, hi1] --

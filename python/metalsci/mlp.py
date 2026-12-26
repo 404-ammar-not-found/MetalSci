@@ -35,7 +35,7 @@ power law in `work` near the boundary:
 so the decision collapses to a single number: the `work` at which that crosses 1.
 
 The constants below are M4 Pro measurements. Re-fit on other hardware with
-`examples/train_mnist.py --calibrate`, or force an arm with
+`examples/scientific/train_mnist.py --calibrate`, or force an arm with
 METALSCI_MLP_DEVICE=gpu|cpu.
 """
 from __future__ import annotations
@@ -43,9 +43,11 @@ from __future__ import annotations
 import math
 import os
 
-import numpy as np
+from ._validation import check_device, mlp_dimensions, mlp_params, mlp_batch, mlp_rows
 
 from . import reference as _ref
+
+__all__ = ["Mlp", "CpuMlp", "DEVICES", "prefer_gpu", "make_mlp", "step_work", "crossover_work"]
 
 DEVICES = ("auto", "gpu", "cpu")
 
@@ -94,43 +96,45 @@ class CpuMlp:
     """
 
     def __init__(self, in_dim, hidden, out_dim, max_batch, chunk_steps=1):
-        self.in_dim, self.hidden, self.out_dim = in_dim, hidden, out_dim
-        self.max_batch, self.chunk_steps = max_batch, chunk_steps
+        self.in_dim, self.hidden, self.out_dim, self.max_batch, self.chunk_steps = mlp_dimensions(
+            in_dim, hidden, out_dim, max_batch, chunk_steps)
+        self._ready = False
         self._p = None
         self._X = self._y = None
         self._loss = 0.0
 
     def set_params(self, W1, b1, W2, b2):
-        self._p = dict(W1=np.array(W1, np.float32).reshape(self.in_dim, self.hidden),
-                       b1=np.array(b1, np.float32).ravel(),
-                       W2=np.array(W2, np.float32).reshape(self.hidden, self.out_dim),
-                       b2=np.array(b2, np.float32).ravel())
+        arrays = mlp_params(self, W1, b1, W2, b2)
+        self._p = dict(zip(('W1', 'b1', 'W2', 'b2'), (a.copy() for a in arrays)))
+        self._ready = True
 
     def get_params(self):
+        if not self._ready:
+            raise RuntimeError("set parameters first")
         p = self._p
         return p["W1"], p["b1"], p["W2"], p["b2"]
 
     def upload_batch(self, X, y=None):
-        self._X = np.ascontiguousarray(X, np.float32)
-        self._y = None if y is None else np.ascontiguousarray(y, np.int32)
+        self._X, self._y = mlp_batch(self, X, y)
 
     def upload_chunk(self, X, y):
-        self.upload_batch(X, y)
+        self._X, self._y = mlp_batch(self, X, y, chunk=True)
         return self._X.shape[0]
 
     def forward(self, batch=None):
-        b = batch or self._X.shape[0]
+        b = mlp_rows(self, batch)
         _, _, logits = _ref.forward(self._p, self._X[:b])
         return logits
 
     def train_step(self, lr: float, batch=None) -> float:
-        b = batch or self._X.shape[0]
+        b = mlp_rows(self, batch, train=True)
         loss, g = _ref.loss_and_grads(self._p, self._X[:b], self._y[:b])
         self._p = _ref.sgd_step(self._p, g, lr)
         self._loss = float(loss)
         return self._loss
 
     def train_steps(self, n_steps: int, batch: int, lr: float) -> float:
+        batch = mlp_rows(self, batch, train=True, steps=n_steps)
         total = 0.0
         for s in range(n_steps):
             sl = slice(s * batch, (s + 1) * batch)
@@ -152,8 +156,7 @@ def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto",
     the batch size the router should predict for (defaults to `max_batch`); it only
     affects "auto". Returns (trainer, chosen_device).
     """
-    if device not in DEVICES:
-        raise ValueError(f"unknown device {device!r}; expected one of {DEVICES}")
+    check_device(device, DEVICES)
 
     if device == "auto":
         b = batch or max_batch
@@ -164,3 +167,21 @@ def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto",
 
     from ._capi import Mlp as _GpuMlp
     return _GpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps), "gpu"
+
+
+def Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=None):
+    """Resident MLP trainer (in_dim -> hidden -> out_dim, ReLU, softmax-xent, SGD).
+
+    device: "auto" (default) picks GPU or CPU from a measured cost model, "gpu"
+    forces the Metal path, "cpu" forces the NumPy/Accelerate reference path. The
+    returned object carries `.device` naming the arm actually chosen.
+
+    The GPU is NOT always faster — it carries a ~0.115 ms per-step floor against the
+    CPU's ~0.02 ms, so it loses below batch ~110 at hidden=128. `batch` tells "auto"
+    which batch size to predict for (defaults to max_batch); `chunk_steps` lets
+    train_steps() amortise the command-buffer round trip and shifts the crossover
+    down. See metalsci/mlp.py for the model and the measurements behind it.
+    """
+    trainer, chosen = make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps, device, batch)
+    trainer.device = chosen
+    return trainer

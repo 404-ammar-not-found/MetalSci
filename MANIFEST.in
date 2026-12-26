@@ -1,0 +1,8 @@
+include CMakeLists.txt
+recursive-include cmake *.cmake
+recursive-include include *.h
+recursive-include src *.h *.cpp *.mm
+recursive-include kernels *.cmake *.metal
+recursive-include tests/cpp *.h *.cpp
+include tools/quality/arith_demo.mm
+include tools/packaging/backend.py tools/packaging/build_wheel.py

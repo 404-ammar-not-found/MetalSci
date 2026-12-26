@@ -1,1 +1,1 @@
-../../../kernels/multi_peak.metal
+../../../kernels/optimize/multi_peak.metal

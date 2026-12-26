@@ -1,18 +1,13 @@
 """Model conventions, sample layout and vectorized initial estimates."""
 import numpy as np
 
+from .._validation import real_array as real
+
 
 # (parameter count, indices constrained to be strictly positive)
 MODELS = {'gaussian': (4, (2,)), 'exponential': (3, (1,)),
           'lorentzian': (4, (2,)), 'voigt': (5, (2, 3)),
           'gaussian2d': (6, (3, 4))}
-
-
-def real(a):
-    a = np.asarray(a)
-    if a.dtype.kind not in 'iuf':
-        raise TypeError('expected real numeric arrays')
-    return a
 
 
 def layout(model, x, y):

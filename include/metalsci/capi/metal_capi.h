@@ -16,17 +16,110 @@ int metal_matmul_f32(const float* A, const float* B, float* C,
 
 // Name of the Metal device (e.g. "Apple M4 Pro"). Valid until the next call.
 const char* metal_device_name(void);
+// Five uint64 counters: live storage bytes, peak, buffer count, workspace idle bytes, hits.
+int metal_memory_stats(uint64_t* counters, int reset_peak);
+int metal_workspace_clear(void);
 
 // --- GPU-resident buffers -----------------------------------------------------
 // Keep operands on the GPU across calls to avoid per-call host<->device copies
 // (Apple Silicon is unified memory, so copies are memcpy, but they and buffer
 // allocation still dominate small/medium matmuls). Handles are opaque.
 typedef void* metal_buffer_t;
+typedef void* metal_pool_t;
+metal_pool_t metal_pool_create(uint64_t limit);
+metal_buffer_t metal_pool_allocate(metal_pool_t pool, int64_t elements);
+uint64_t metal_pool_stats(metal_pool_t pool, int hits);
+void metal_pool_close(metal_pool_t pool);
+// Synchronous callback may update sums and counts; nonzero aborts the epoch.
+typedef int (*metal_shuffle_fn)(uint32_t* order);
+int metal_ema_train(const float* data, float* centers, uint32_t* labels, uint32_t* revivals,
+                    uint32_t n, uint32_t d, uint32_t k, uint32_t batch, uint32_t epochs,
+                    double peak, double threshold, uint32_t seed, metal_shuffle_fn shuffle);
+typedef int (*metal_revival_fn)(void);
+int metal_emeans_epoch(const double* data, const int64_t* order, int64_t n, int64_t d,
+                       int64_t k, int64_t batch, int64_t epoch, int64_t epochs, double peak,
+                       double* centers, double* sums, double* counts, int64_t* labels,
+                       int gpu, double threshold, metal_revival_fn callback, double scale, double* inertia);
+int metal_fft_into(metal_buffer_t input, metal_buffer_t out, int inverse);
+int metal_spd_corrections(metal_buffer_t a, metal_buffer_t lower, metal_buffer_t b,
+                          metal_buffer_t out, int steps, int parallel);
 
 metal_buffer_t metal_buffer_alloc(int64_t nelem_f32);
 void metal_buffer_upload(metal_buffer_t h, const float* src, int64_t nelem_f32);
 void metal_buffer_download(metal_buffer_t h, float* dst, int64_t nelem_f32);
 void metal_buffer_free(metal_buffer_t h);
+
+// One serial command buffer, explicit destinations; op IDs as below.
+typedef struct {
+  metal_buffer_t a, b, out;
+  int op;
+  float scalar;
+} metal_step_t;
+int metal_pointwise_batch(const metal_step_t* steps, int count);
+// Graph: 0..9 arithmetic (rank>0 broadcasts), 10 MPS, 11 axis,
+// 12 square-axis, 13 strided gather, 14 triangular, 15 norm, 16 interpolation.
+// 17 variance, 18 trapezoid, 19/20 argmin/argmax (left: width, inner, ddof),
+// 21 grid packing, 22 packed interpolation, 23 grouped sum (null b: counts).
+typedef struct {
+  metal_step_t step;
+  int rank, flags;
+  int64_t left[16], right[16], offset;
+} metal_node_t;
+
+// Immutable views retain the underlying allocation. Negative dimension -1 infers size.
+void* metal_tensor_create(metal_buffer_t storage, int rank, int64_t* sizes,
+                          int64_t* strides, int64_t* offset, int strided);
+void metal_tensor_free(void* view);
+int metal_broadcast_shape(int na, const int64_t* a, int nb, const int64_t* b, int64_t* out);
+int metal_tensor_binary(int op, void* lhs, void* rhs, metal_buffer_t out);
+// Each scratch row is [elements, left producer, right producer]; -1 denotes external.
+int metal_assign_slots(int n, const int64_t* rows, int* slots);
+void* metal_plan_create(const metal_node_t* nodes, int count);
+int metal_plan_run(void* plan, metal_buffer_t initial, metal_buffer_t state, int64_t steps);
+void metal_plan_free(void* plan);
+void* metal_plan_build(const metal_node_t* nodes, int n, int expression);
+int metal_plan_size(void* plan);
+void* metal_plan_bind(void* plan, void** from, void** to, int n);
+void* metal_plan_submit(void* plan, void* after);
+int metal_event_wait(void* event);
+void metal_event_free(void* event);
+void* metal_fftn_create(int rank, const int64_t* shape, int count, const int* axes, int inverse);
+int metal_fftn_run(void* plan, metal_buffer_t input, metal_buffer_t output);
+void metal_fftn_free(void* plan);
+void* metal_csr_create(int rows, int cols, int nnz, const int32_t* ptr, const int32_t* idx, const float* data);
+void metal_csr_free(void* matrix);
+int metal_csr_matmul(void* matrix, metal_buffer_t x, metal_buffer_t out);
+int metal_csr_cg_metrics(void* matrix, metal_buffer_t rhs, metal_buffer_t x, int steps,
+                         float rtol, int jacobi, double* residual);
+int metal_csr_cg(void* matrix, metal_buffer_t rhs, metal_buffer_t x, int steps, float rtol, int jacobi);
+uint64_t metal_workspace_stat(int hits);
+int metal_resident_residual(metal_buffer_t a, metal_buffer_t x, metal_buffer_t b, metal_buffer_t out);
+// Array descriptors use node.left for dimensions and node.right for strides/parameters.
+// Layout pair: left/right carry output dimensions and signed element strides.
+// The second descriptor supplies only the RHS offset and strides.
+int metal_layout_pair(const metal_node_t* lhs, const metal_node_t* rhs);
+// Array opcode 17: nearest-centroid assignment. left[0] = feature width;
+// a = samples, b = centers, out = one exact float32 label per sample (k <= 2^24).
+int metal_array_ops(const metal_node_t* nodes, int count);
+int metal_parallel_residual(metal_buffer_t a, metal_buffer_t x, metal_buffer_t b, metal_buffer_t out);
+// Repeat a fixed-shape recurrence. State is private writable scratch.
+int metal_graph_repeat(const metal_node_t* nodes, int count, metal_buffer_t initial,
+                       metal_buffer_t state, int64_t repetitions);
+int metal_graph(const metal_node_t* nodes, int count);
+int metal_copy_into(metal_buffer_t a, metal_buffer_t out);
+// Shapes are left-padded with ones, rank 1..16.
+int metal_broadcast_into(int op, metal_buffer_t a, metal_buffer_t b, metal_buffer_t out,
+                         int rank, const int64_t* left, const int64_t* right);
+int metal_axis_into(metal_buffer_t a, metal_buffer_t out, int64_t width, int64_t inner, int mean);
+
+// Blocking f32 tensor operations over whole buffers. No output aliasing.
+// Binary op 0..5: add/sub/mul/div/max/min. Null b selects scalar mode.
+// Unary op 6..9: neg/abs/exp/sqrt (b must be null).
+int metal_elementwise_into(int op, metal_buffer_t a, metal_buffer_t b, metal_buffer_t out,
+                           float scalar, int scalar_first);
+// cols=0 for full; positive cols for a rectangular diagonal with zero elsewhere.
+int metal_fill_into(metal_buffer_t out, float value, int64_t cols);
+int metal_transpose_into(metal_buffer_t a, metal_buffer_t out, int64_t cols);
 
 // C = A @ B on resident buffers (A:[M,K], B:[K,N], C:[M,N]); waits for
 // completion. No host copies. Returns 0 on success.
@@ -98,6 +191,8 @@ int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs, metal_buf
 
 // Single-threaded CPU reference, same algorithm. The honest benchmark baseline: a
 // plain scalar loop is 3-26x faster than looping numpy.linalg.solve at these sizes.
+int metal_batched_solve_cpu_ex(const float* A, const float* rhs, float* x, float* pivmin,
+                               int64_t batch, int64_t n, int spd);
 void metal_batched_solve_cpu_f32(const float* A, const float* rhs, float* x,
                                  int64_t batch, int64_t n);
 
@@ -144,6 +239,8 @@ void metal_mlp_get_params(metal_mlp_t mlp, float* W1, float* b1,
 
 // Copy a minibatch into the reused resident buffers. X[batch*in_dim] f32,
 // labels[batch] int32 (labels may be NULL for eval). batch <= max_batch.
+int metal_mlp_upload_batch_checked(metal_mlp_t, const float*, const int32_t*, int64_t);
+int metal_mlp_upload_chunk_checked(metal_mlp_t, const float*, const int32_t*, int64_t, int64_t);
 void metal_mlp_upload_batch(metal_mlp_t mlp, const float* X, const int32_t* labels,
                             int64_t batch);
 

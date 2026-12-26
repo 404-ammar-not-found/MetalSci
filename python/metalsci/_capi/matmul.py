@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import ctypes
+import operator
 from ctypes import c_void_p, c_int, c_int64, POINTER
 
 import numpy as np
 
+from .._validation import matrix_product
+from .buffers import DeviceBuffer
 from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
 _HOST = (_f32, _f32, _f32, c_int64, c_int64, c_int64)
@@ -17,43 +20,62 @@ _bind("metal_matmul_resident", c_int, *_RESIDENT)
 _bind("metal_mps_matmul_resident", c_int, *_RESIDENT)
 
 
-def _matmul2d(fn, a, b):
-    a = _c_f32(a); b = _c_f32(b)
-    M, K = a.shape; K2, N = b.shape
-    assert K == K2, f"inner dim mismatch {a.shape} @ {b.shape}"
-    c = np.empty((M, N), dtype=np.float32)
-    fn(_ptr(a), _ptr(b), _ptr(c), c_int64(M), c_int64(K), c_int64(N))
+def _matmul2d(fn, a, b, *, used=None):
+    """Validate host matrices before passing raw pointers to the C ABI."""
+    a, b = _c_f32(a), _c_f32(b)
+    m, k, n = matrix_product(a.shape, b.shape)
+    c = np.empty((m, n), dtype=np.float32)
+    extra = () if used is None else (ctypes.byref(used),)
+    rc = fn(_ptr(a), _ptr(b), _ptr(c), c_int64(m), c_int64(k), c_int64(n), *extra)
+    if rc:  # The CPU function returns void; Metal and auto return a status.
+        raise RuntimeError(f"{fn.__name__} failed (rc={rc})")
     return c
 
 
-def matmul(a, b):     return _matmul2d(lib.metal_matmul_f32, a, b)
-def matmul_mps(a, b): return _matmul2d(lib.metal_mps_matmul_f32, a, b)
-def matmul_cpu(a, b): return _matmul2d(lib.metal_cpu_matmul_f32, a, b)
+def matmul(a, b):
+    return _matmul2d(lib.metal_matmul_f32, a, b)
+
+
+def matmul_mps(a, b):
+    return _matmul2d(lib.metal_mps_matmul_f32, a, b)
+
+
+def matmul_cpu(a, b) -> np.ndarray:
+    """Multiply two host matrices with Accelerate, returning a NumPy f32 matrix."""
+    return _matmul2d(lib.metal_cpu_matmul_f32, a, b)
 
 
 def matmul_auto(a, b, return_backend: bool = False):
-    a = _c_f32(a); b = _c_f32(b)
-    M, K = a.shape; K2, N = b.shape
-    c = np.empty((M, N), dtype=np.float32)
     used = c_int(0)
-    lib.metal_matmul_auto_f32(_ptr(a), _ptr(b), _ptr(c),
-                              c_int64(M), c_int64(K), c_int64(N), ctypes.byref(used))
+    c = _matmul2d(lib.metal_matmul_auto_f32, a, b, used=used)
     if return_backend:
         return c, ("gpu" if used.value else "cpu")
     return c
 
 
+def _resident_product(fn, A, B, C, M, K, N):
+    m, k, n = operator.index(M), operator.index(K), operator.index(N)
+    if min(m, k, n) <= 0:
+        raise ValueError("matrix dimensions must be positive")
+    for name, buf, size in (("A", A, m * k), ("B", B, k * n), ("C", C, m * n)):
+        if not isinstance(buf, DeviceBuffer):
+            raise TypeError(f"{name} must be a DeviceBuffer")
+        if not buf.handle:
+            raise RuntimeError(f"{name} has been freed")
+        if buf.nelem < size:
+            raise ValueError(f"{name} needs {size} elements, got {buf.nelem}")
+    if C.handle in (A.handle, B.handle):
+        raise ValueError("output must not alias either input")
+    rc = fn(A.handle, B.handle, C.handle, c_int64(m), c_int64(k), c_int64(n))
+    if rc:
+        raise RuntimeError(f"{fn.__name__} failed (rc={rc})")
+
+
 def matmul_resident(A, B, C, M, K, N):
     """C = A @ B on GPU-resident DeviceBuffers (our tiled MSL kernel). No copies."""
-    rc = lib.metal_matmul_resident(A.handle, B.handle, C.handle,
-                                   c_int64(M), c_int64(K), c_int64(N))
-    if rc:
-        raise RuntimeError(f"metal_matmul_resident rc={rc}")
+    _resident_product(lib.metal_matmul_resident, A, B, C, M, K, N)
 
 
 def matmul_resident_mps(A, B, C, M, K, N):
     """C = A @ B on GPU-resident DeviceBuffers via MPS (Apple's tuned kernel)."""
-    rc = lib.metal_mps_matmul_resident(A.handle, B.handle, C.handle,
-                                       c_int64(M), c_int64(K), c_int64(N))
-    if rc:
-        raise RuntimeError(f"metal_mps_matmul_resident rc={rc}")
+    _resident_product(lib.metal_mps_matmul_resident, A, B, C, M, K, N)

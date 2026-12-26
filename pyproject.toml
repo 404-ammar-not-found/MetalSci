@@ -1,6 +1,7 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["setuptools>=68", "wheel>=0.43,<1", "cmake>=3.20", "ninja"]
+build-backend = "backend"
+backend-path = ["tools/packaging"]
 
 [project]
 name = "metalsci"
@@ -39,7 +40,7 @@ mlx = ["mlx>=0.32.5"]
 # jaxlib arm64 wheels for macOS exist for CPython 3.10-3.12.
 jax = ["jax[cpu]>=0.5"]
 bench = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7"]
-dev = ["jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7", "pytest>=7"]
+dev = ["hypothesis>=6", "scipy-stubs; python_version >= '3.11'", "jax[cpu]>=0.5", "scipy>=1.10", "matplotlib>=3.7", "pytest>=7"]
 
 [project.urls]
 Homepage = "https://github.com/404-ammar-not-found/MetalSci"
@@ -47,9 +48,7 @@ Documentation = "https://github.com/404-ammar-not-found/MetalSci/tree/main/docs"
 Changelog = "https://github.com/404-ammar-not-found/MetalSci/blob/main/CHANGELOG.md"
 Issues = "https://github.com/404-ammar-not-found/MetalSci/issues"
 
-# The native extension (libmetalsci.dylib) is built with CMake/Ninja, not by
-# setuptools — see README "Build". This package is the pure-Python front-end +
-# ctypes binding, which loads that dylib at import time.
+# Normal wheels bundle the C ABI. Editable installs use the checkout CMake build.
 [tool.setuptools]
 # The Python package lives in python/ rather than src/, because src/ is the C++ and
 # Objective-C++ implementation. This is the usual arrangement for a mixed native
@@ -68,6 +67,21 @@ metalsci = ["py.typed", "_kernels/*.metal"]
 [tool.setuptools.packages.find]
 where = ["python"]
 include = ["metalsci*"]
+
+# Portable source CI lacks the optional framework runtimes. Check their real
+# interfaces when installed; don't suppress unrelated missing imports.
+[[tool.mypy.overrides]]
+module = ["mlx", "mlx.*", "jax", "jax.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["python"]
+
+[tool.ruff.lint]
+# Catch invalid syntax, broken imports and undefined names across the mixed tree.
+select = ["E9", "F"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

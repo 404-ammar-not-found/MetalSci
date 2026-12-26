@@ -1,7 +1,7 @@
 #pragma once
 // S6: refined batched tiny solves, entirely on the GPU (one thread per system, n <= 8).
 // f32 LU in registers, then iterative refinement with a three-limb (~72-bit) residual.
-// See kernels/refine_batch.metal and docs/features/REFINED_BATCH.md.
+// See kernels/linalg/refine_batch.metal and docs/features/linalg/REFINED_BATCH.md.
 #include <cstdint>
 
 namespace metalsci {

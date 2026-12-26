@@ -20,7 +20,7 @@ Each system is pre-scaled by powers of two (exact), so any finite f64 magnitude 
   this, so it is reported rather than silently returned as accurate.
 
 ``limbs=2`` drops the third limb (a df64 representation) and exists only to measure
-what the third limb buys; see docs/features/REFINED_BATCH.md. Only general (LU)
+what the third limb buys; see docs/features/linalg/REFINED_BATCH.md. Only general (LU)
 systems; there is no SPD variant and no gradient here (use ``metalsci.bsolve``).
 
 The native library is loaded on first use, not at import.

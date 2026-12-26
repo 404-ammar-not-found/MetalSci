@@ -1,0 +1,105 @@
+"""Registered implementations must agree with their public contract and NumPy."""
+from dataclasses import FrozenInstanceError
+from inspect import signature
+
+import numpy as np
+import pytest
+
+import metalsci as ms
+from metalsci import operators
+
+
+REFERENCE = {
+    'variance': np.var, 'trapezoid': lambda a, axis: ((a[:, :-1]+a[:, 1:])*.5).sum(axis),
+    'argmin': np.argmin, 'argmax': np.argmax,
+    'histogram': np.bincount, 'segment_sum': np.add.at, 'scatter_add': np.add.at,
+    'squared_sum': lambda a, axis: np.sum(a*a, axis=axis), 'interp': np.interp,
+    'linalg.norm': np.linalg.norm, 'linalg.solve_triangular': np.linalg.solve,
+    'sum_axis': np.sum, 'mean': np.mean, 'linalg.cholesky': np.linalg.cholesky,
+    'linalg.batched_solve': np.linalg.solve,
+    'add': np.add, 'sub': np.subtract, 'mul': np.multiply, 'div': np.divide,
+    'fmax': np.fmax, 'fmin': np.fmin, 'neg': np.negative, 'abs': np.abs,
+    'exp': np.exp, 'sqrt': np.sqrt, 'transpose': np.transpose, 'linalg.matmul': np.matmul,
+}
+
+
+def test_registry_integrity():
+    assert set(operators.registered()) == set(REFERENCE)
+    product = operators.lookup('linalg.matmul')
+    assert product.resident == ms.devices(resident=True)
+    assert product.host == tuple(d for d in ms.devices() if d != 'auto')
+    with pytest.raises(KeyError):
+        operators.lookup('missing')
+    with pytest.raises(FrozenInstanceError):
+        product.host = ()
+    with pytest.raises(ValueError, match='duplicate'):
+        operators._register([product, product])
+    with pytest.raises(ValueError, match='concrete'):
+        operators._register([operators.Operator('bad', ms.add, ('auto',))])
+
+
+@pytest.mark.parametrize('name,backend', [
+    (name, backend) for name in operators.registered()
+    for backend in operators.lookup(name).resident
+])
+def test_registered_resident_operator(name, backend):
+    entry = operators.lookup(name)
+    public = ms.linalg if name.startswith('linalg.') else ms
+    assert entry.function is getattr(public, name.split('.')[-1])
+    if hasattr(ms, name.split('.')[-1]):
+        assert entry.function is getattr(ms, name.split('.')[-1])
+    assert entry.supports_out and 'out' in signature(entry.function).parameters
+    a = np.arange(1, 7, dtype=np.float32).reshape(2, 3) / 4
+    b = a.T if name == 'linalg.matmul' else a + 1
+    binary = 'b' in signature(entry.function).parameters
+    kwargs = {'device': backend} if 'device' in signature(entry.function).parameters else {}
+    if name == 'linalg.norm':
+        expected = np.array([np.linalg.norm(a)])
+    elif name == 'linalg.solve_triangular':
+        a = np.array([[2., 0.], [1., 3.]], 'f')
+        expected = np.linalg.solve(a, b)
+    elif name == 'interp':
+        b = b.ravel()
+        binary = True
+        expected = np.interp(a, np.arange(b.size), b)
+    elif name == 'histogram':
+        a = np.array([0, 2, 2, 0])
+        kwargs['bins'] = 4
+        expected = np.bincount(a, minlength=4)
+    elif name in ('scatter_add', 'segment_sum'):
+        ids = np.array([1, 1])
+        expected = np.zeros((3, 3))
+        np.add.at(expected, ids, a)
+        binary = True
+        if name == 'segment_sum':
+            b = ids
+            kwargs['segments'] = 3
+        else:
+            a, b = ids, a
+            kwargs['size'] = 3
+    elif name in ('sum_axis', 'mean', 'squared_sum', 'variance', 'trapezoid', 'argmin', 'argmax'):
+        kwargs['axis'] = 1
+        expected = REFERENCE[name](a, axis=1)
+    elif name == 'linalg.cholesky':
+        a = a @ a.T + np.eye(2, dtype='f')
+        expected = np.linalg.cholesky(a)
+    elif name == 'linalg.batched_solve':
+        a = np.stack([np.eye(3, dtype='f') * 2] * 2)
+        binary = True
+        expected = np.linalg.solve(a, b[..., None])[..., 0]
+    else:
+        expected = REFERENCE[name](a, b) if binary else REFERENCE[name](a)
+    with ms.tensor(a) as x, ms.tensor(b) as y, ms.empty(expected.shape) as out:
+        args = (x, y) if binary else (x,)
+        assert entry.function(*args, out=out, **kwargs) is out
+        assert out.dtype.name == entry.dtype
+        np.testing.assert_allclose(out.numpy(), expected, rtol=1e-6, atol=0)
+
+
+def test_scientific_dtype_rules_are_not_upload_rules():
+    with ms.tensor([True, False]) as x:
+        np.testing.assert_array_equal(x.numpy(), [1, 0])
+    with pytest.raises(TypeError, match='real numeric'):
+        ms.signal.find_peaks([True, False, True], height=0)
+    with pytest.raises(TypeError, match='real numeric'):
+        ms.tensor([1j])

@@ -1,7 +1,7 @@
 """Pure-NumPy/Python oracle for the reproducible reductions (plan task R2).
 
 An independent re-implementation of the algorithm in src/cpu/repro_cpu.cpp and
-kernels/repro.metal, used only to cross-check them. It shares the *format*, not
+kernels/numerics/repro.metal, used only to cross-check them. It shares the *format*, not
 the code: the accumulator here is a single Python int `I` (value I * 2^-298) plus
 an OR-ed flag word, where the C++/Metal code uses 20 radix-2^32 limbs with lazy
 carries. Rounding is re-derived with Python integer arithmetic.

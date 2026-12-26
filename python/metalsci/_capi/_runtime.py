@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+from typing import Callable
 import os
 from ctypes import c_int32, c_float, POINTER
 
@@ -47,7 +48,7 @@ dylib_path = _find_dylib()
 lib = ctypes.CDLL(dylib_path)
 
 
-def _bind(name: str, restype: type | None, *argtypes: type) -> ctypes._CFuncPtr:
+def _bind(name: str, restype: type | None, *argtypes: type) -> Callable:
     """Declare a C signature on the shared CDLL. Use None for a void return."""
     # CDLL caches attribute lookups (but not lib[name]). Never silently change
     # a signature already used by another wrapper, especially a handle type.

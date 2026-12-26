@@ -2,6 +2,7 @@
 
 #include "metalsci/runtime/dispatcher.h"
 #include <stdexcept>
+#include "completion.h"
 #include "metalsci/metal/metal_buffer.h"
 #include "metalsci/metal/metal_context.h"
 
@@ -9,6 +10,8 @@ namespace metalsci {
 
 struct Dispatcher::Impl {
   MetalContext* ctx;
+  id<MTLCommandBuffer> batch = nil;
+  id<MTLComputeCommandEncoder> encoder = nil;
   id<MTLCommandBuffer> last;  // most recently submitted, for wait()
 };
 
@@ -17,7 +20,25 @@ Dispatcher::Dispatcher(MetalContext& ctx) : impl_(std::make_unique<Impl>()) {
   impl_->last = nil;
 }
 
-Dispatcher::~Dispatcher() = default;
+Dispatcher::~Dispatcher() {
+  // An exception during encoding must not submit a partial batch.
+  if (impl_->encoder) [impl_->encoder endEncoding];
+}
+
+void Dispatcher::begin_batch() {
+  if (impl_->batch) throw std::logic_error("nested batch");
+  auto queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
+  impl_->batch = [queue commandBuffer];
+  impl_->encoder = [impl_->batch computeCommandEncoder];
+  if (!impl_->encoder) throw std::runtime_error("cannot create batch encoder");
+}
+
+void* Dispatcher::batch_command_buffer() {
+  if (!impl_->batch) throw std::logic_error("no active batch");
+  [impl_->encoder endEncoding];
+  impl_->encoder = nil;
+  return (__bridge void*)impl_->batch;
+}
 
 void Dispatcher::dispatch_1d(void* pipeline_state,
                              const std::vector<MetalBuffer*>& buffers,
@@ -26,11 +47,12 @@ void Dispatcher::dispatch_1d(void* pipeline_state,
                              size_t push_constants_bytes) {
   if (n_threads <= 0) return;
 
-  id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pipeline_state;
-  id<MTLCommandQueue> queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
-
-  id<MTLCommandBuffer> cmd = [queue commandBuffer];
-  id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+  auto pso = (__bridge id<MTLComputePipelineState>)pipeline_state;
+  auto queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
+  id<MTLCommandBuffer> cmd = impl_->batch ?: [queue commandBuffer];
+  id<MTLComputeCommandEncoder> enc = impl_->encoder ?: [cmd computeCommandEncoder];
+  if (impl_->batch) impl_->encoder = enc;
+  if (!enc || !pso) throw std::runtime_error("cannot encode Metal dispatch");
   [enc setComputePipelineState:pso];
 
   NSUInteger idx = 0;
@@ -50,6 +72,7 @@ void Dispatcher::dispatch_1d(void* pipeline_state,
   MTLSize grid = MTLSizeMake(static_cast<NSUInteger>(n_threads), 1, 1);
   MTLSize threadgroup = MTLSizeMake(tg, 1, 1);
   [enc dispatchThreads:grid threadsPerThreadgroup:threadgroup];
+  if (impl_->batch) return;
 
   [enc endEncoding];
   [cmd commit];
@@ -67,8 +90,10 @@ void Dispatcher::dispatch_threadgroups(void* pipeline_state,
   id<MTLComputePipelineState> pso = (__bridge id<MTLComputePipelineState>)pipeline_state;
   id<MTLCommandQueue> queue = (__bridge id<MTLCommandQueue>)impl_->ctx->queue_handle();
 
-  id<MTLCommandBuffer> cmd = [queue commandBuffer];
-  id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+  id<MTLCommandBuffer> cmd = impl_->batch ?: [queue commandBuffer];
+  id<MTLComputeCommandEncoder> enc = impl_->encoder ?: [cmd computeCommandEncoder];
+  if (impl_->batch) impl_->encoder = enc;
+  if (!enc || !pso) throw std::runtime_error("cannot encode grid");
   [enc setComputePipelineState:pso];
 
   NSUInteger idx = 0;
@@ -87,17 +112,27 @@ void Dispatcher::dispatch_threadgroups(void* pipeline_state,
                                     static_cast<NSUInteger>(tg_y),
                                     static_cast<NSUInteger>(tg_z));
   [enc dispatchThreadgroups:grid threadsPerThreadgroup:threadgroup];
+  if (impl_->batch) return;
 
   [enc endEncoding];
   [cmd commit];
   impl_->last = cmd;
 }
 
+void Dispatcher::commit() {
+  if (impl_->batch) {
+    [impl_->encoder endEncoding];
+    impl_->encoder = nil;
+    impl_->last = impl_->batch;
+    impl_->batch = nil;
+    [impl_->last commit];
+  }
+}
+
 void Dispatcher::wait() {
+  commit();
   if (!impl_->last) return;
-  [impl_->last waitUntilCompleted];
-  if (impl_->last.status == MTLCommandBufferStatusError)
-    throw std::runtime_error(impl_->last.error.localizedDescription.UTF8String ?: "Metal dispatch failed");
+  wait_and_check(impl_->last);
 }
 
 }  // namespace metalsci

@@ -303,10 +303,10 @@ FFI-enabled build. Script-only changes are re-captured with
 <div class="cards">{''.join(cards)}</div>
 <h2 id="more-examples">More examples in the repository</h2>
 <ul>
-<li><a href="{gh('examples/fit_curves.py')}"><code>examples/fit_curves.py</code></a>: fit your own <code>.npz</code> traces from the command line, with plotting.</li>
-<li><a href="{gh('examples/train_mnist.py')}"><code>examples/train_mnist.py</code></a>: the resident GPU MLP with its correctness gate and benchmark.</li>
+<li><a href="{gh('examples/scientific/fit_curves.py')}"><code>examples/scientific/fit_curves.py</code></a>: fit your own <code>.npz</code> traces from the command line, with plotting.</li>
+<li><a href="{gh('examples/scientific/train_mnist.py')}"><code>examples/scientific/train_mnist.py</code></a>: the resident GPU MLP with its correctness gate and benchmark.</li>
 <li><a href="{gh('examples/control', 'tree')}"><code>examples/control/</code></a>: LQR, Kalman filtering, MPPI and system identification through <code>bsolve</code>.</li>
-<li><a href="{gh('examples/ffi_jit.py')}"><code>examples/ffi_jit.py</code></a>: a Metal matmul inside <code>jax.jit</code> through the XLA FFI.</li>
+<li><a href="{gh('examples/integrations/ffi_jit.py')}"><code>examples/integrations/ffi_jit.py</code></a>: a Metal matmul inside <code>jax.jit</code> through the XLA FFI.</li>
 </ul>
 """
     return {"title": "Examples", "description": "Runnable, downloadable MetalSci examples with captured outputs.",

@@ -2,7 +2,7 @@
 
 Apple GPUs have no float64, so "accumulate in double" is not available on-device.
 metalsci.reduce_sum(..., compensated=True) carries the rounding error alongside
-the sum. This builds the adversarial input from benchmarks/bench_reduce.py --
+the sum. This builds the adversarial input from benchmarks/core/bench_reduce.py --
 1e8 in every GPU thread's first grid-stride slot, then ones, which are below
 the f32 ulp of 1e8 (8) -- and compares the relative error of the compensated
 sum, the plain GPU tree sum and numpy's pairwise f32 sum. The tree sum drops

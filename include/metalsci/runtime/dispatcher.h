@@ -17,6 +17,11 @@ class Dispatcher {
   explicit Dispatcher(MetalContext& ctx);
   ~Dispatcher();
 
+  // Group subsequent dispatches into one serial command buffer until wait().
+  void begin_batch();
+  // End compute encoding for an external encoder; caller must not commit.
+  void* batch_command_buffer();
+
   // Bind `buffers` at indices 0..k-1; if push_constants != null, bind those
   // bytes at index k (via setBytes:). Launch `n_threads` threads (1-D grid).
   // Submits the command buffer but does not block; call wait() to synchronize.
@@ -39,6 +44,7 @@ class Dispatcher {
                              size_t push_constants_bytes = 0);
 
   // Block until the most recently submitted command buffer completes.
+  void commit();  // Submit a pending batch without a host wait.
   void wait();
 
  private:

@@ -9,18 +9,14 @@ for the normalised innovation squared (NIS, vector RHS).
 Synthetic ground truth is generated with a fixed seed from the *same* model the
 filter assumes, so the filter is consistent and NEES/NIS follow chi-square laws;
 scaling the filter's Q away from the truth breaks that, which is how the tests
-prove they have power (tests/python/test_kalman.py).
+prove they have power (tests/python/control/test_kalman.py).
 
 Run:  .venv/bin/python examples/control/kalman.py
 """
 from __future__ import annotations
 
-import os
-import sys
 
 import numpy as np
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
 DT = 0.1
 Q_INTENSITY = 0.5       # white-acceleration spectral density (true process noise)

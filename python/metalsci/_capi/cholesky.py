@@ -18,7 +18,8 @@ def cholesky(a, device: str = "auto"):
     NaN), matching numpy.linalg.cholesky's contract.
     """
     a = _c_f32(a)
-    assert a.ndim == 2 and a.shape[0] == a.shape[1], "cholesky needs a square matrix"
+    if a.ndim != 2 or a.shape[0] != a.shape[1]:
+        raise ValueError(f"cholesky needs a square matrix, got {a.shape}")
 
     # Routed against np.linalg.cholesky, which is what a Python caller would otherwise
     # invoke. Note numpy is not the fastest CPU option -- direct spotrf on a
@@ -30,6 +31,9 @@ def cholesky(a, device: str = "auto"):
 
     out = a.copy()
     info = lib.metal_cholesky_f32(_ptr(out), c_int64(out.shape[0]))
+    if info < 0:
+        from ..errors import ExecutionError
+        raise ExecutionError('GPU Cholesky failed')
     if info != 0:
         raise np.linalg.LinAlgError(
             f"matrix is not positive definite (failed at column {info})")

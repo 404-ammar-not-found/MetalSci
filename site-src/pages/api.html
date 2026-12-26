@@ -22,7 +22,7 @@ order or batch split, and the GPU matches the CPU reference (<code>device="cpu"<
 do not matter. <code>residual</code> computes <code>b − Ax</code> in float64 to within about 2⁻⁴⁸ relative.
 <code>sum_resident</code> and <code>dot_resident</code> accept a <code>DeviceBuffer</code> without a host copy.</p>
 <p>At 2²⁴ resident inputs it measured 0.834 ms against 0.478 ms for the plain tree sum.
-<a href="{{gh:docs/features/REPRODUCIBLE_REDUCTIONS.md}}">Design and measurements</a> ·
+<a href="{{gh:docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md}}">Design and measurements</a> ·
 <a href="{{link:examples/reproducible_sum.html}}">Example</a></p>
 
 <h2 id="solve">Dense positive definite systems</h2>
@@ -38,7 +38,7 @@ prefers the CPU on an M4 Pro.</p>
 <code>device</code> and <code>factor_ms</code>. Without <code>return_info</code>, a non-SPD input or a failure
 to converge raises <code>LinAlgError</code>. A small backward error does not imply a small forward error
 for an ill-conditioned matrix.
-<a href="{{gh:docs/features/REFINED_SOLVE.md}}">REFINED_SOLVE.md</a> ·
+<a href="{{gh:docs/features/linalg/REFINED_SOLVE.md}}">REFINED_SOLVE.md</a> ·
 <a href="{{link:examples/refined_solve.html}}">Example</a></p>
 
 <h2 id="refine-batched-solve">Iterative refinement for small systems</h2>
@@ -54,7 +54,7 @@ Systems are scaled by exact powers of two, so any finite float64 magnitude works
   <li><code>corr</code>: relative size of the last correction.</li>
   <li><code>converged</code>: <code>pivmin &gt; 0</code>, finite <code>x</code> and a correction below 2⁻⁵⁰. A system too ill-conditioned for an f32 LU is reported here instead of being returned as accurate.</li>
 </ul>
-<p><a href="{{gh:docs/features/REFINED_BATCH.md}}">REFINED_BATCH.md</a> ·
+<p><a href="{{gh:docs/features/linalg/REFINED_BATCH.md}}">REFINED_BATCH.md</a> ·
 <a href="{{link:examples/batched_refined_solve.html}}">Example</a></p>
 
 <h2 id="batched-solve">Batched float32 solves</h2>
@@ -63,7 +63,7 @@ Systems are scaled by exact powers of two, so any finite float64 magnitude works
 <p>One GPU thread per system runs LU with partial pivoting, or Cholesky when <code>spd=True</code>.
 With host operands, the GPU wins from about 5,000 systems (n = 6), and <code>auto</code> routes on that
 crossover. <code>batched_solve_resident</code> works on <code>DeviceBuffer</code>s.
-<a href="{{gh:docs/features/BATCHED_SOLVE.md}}">BATCHED_SOLVE.md</a></p>
+<a href="{{gh:docs/features/linalg/BATCHED_SOLVE.md}}">BATCHED_SOLVE.md</a></p>
 
 <h2 id="bsolve">Differentiable solves in JAX</h2>
 <pre><code class="language-python">from metalsci import bsolve
@@ -77,7 +77,7 @@ returns float32. The backward pass is a second batched GPU solve: for cotangent 
 <code>Aᵀv = g</code>, then <code>Ā = −vxᵀ</code> and <code>b̄ = v</code>. The surrounding JAX program runs on the
 CPU backend, and operands are copied per call. Requires the <code>jax</code> extra and
 <code>-DJAX_FFI_INCLUDE_DIR</code>.
-<a href="{{gh:docs/features/DIFFERENTIABLE_BATCHED_SOLVE.md}}">DIFFERENTIABLE_BATCHED_SOLVE.md</a> ·
+<a href="{{gh:docs/features/linalg/DIFFERENTIABLE_BATCHED_SOLVE.md}}">DIFFERENTIABLE_BATCHED_SOLVE.md</a> ·
 <a href="{{link:examples/differentiable_solve.html}}">Example</a> ·
 <a href="{{tree:examples/control}}">Control examples</a></p>
 
@@ -106,9 +106,9 @@ Explicit backends never fall back.</p>
 (<code>status == 0</code>). The status codes are 1 for the iteration limit, 2 for invalid input or arithmetic,
 3 for flat data or rank loss, and 4 for a stall. <code>metalsci.mlx.curve_fit</code> fits
 GPU-resident MLX arrays.
-<a href="{{gh:docs/features/CURVE_FITTING.md}}">CURVE_FITTING.md</a> ·
-<a href="{{gh:docs/features/ADVANCED_FITTING.md}}">ADVANCED_FITTING.md</a> ·
-<a href="{{gh:docs/features/FIT_GRAD.md}}">FIT_GRAD.md</a> ·
+<a href="{{gh:docs/features/optimize/CURVE_FITTING.md}}">CURVE_FITTING.md</a> ·
+<a href="{{gh:docs/features/optimize/ADVANCED_FITTING.md}}">ADVANCED_FITTING.md</a> ·
+<a href="{{gh:docs/features/optimize/FIT_GRAD.md}}">FIT_GRAD.md</a> ·
 <a href="{{link:examples/fit_gaussians.html}}">Example</a></p>
 
 <h2 id="fit-peaks">Map overlapping peaks with optimize.fit_peaks</h2>
@@ -119,9 +119,9 @@ fit = fit_peaks(x, cube, 2, background="linear", backend="metal",
                 initial=[[1, 518.7, 1], [1, 521.3, 1.2]])
 centres = fit.centers[fit.converged]</code></pre>
 <figure><img src="{{root}}assets/img/hyperspectral_peaks.png" alt="True and fitted centre maps for two bands. The first varies vertically and the second horizontally."><figcaption>All 2,304 fits converged on an M4 Pro. Across both bands the centre RMSE was 0.00359 nm. This checks recovery of known synthetic peaks, not accuracy on experimental data.</figcaption></figure>
-<pre><code class="language-bash">.venv/bin/python examples/hyperspectral_peaks.py --save maps.png</code></pre>
+<pre><code class="language-bash">.venv/bin/python examples/scientific/hyperspectral_peaks.py --save maps.png</code></pre>
 <p>Run from the checkout with Matplotlib installed. Inspect the per-pixel convergence mask before using the maps. For poorly separated peaks, convergence alone does not identify the correct physical components.</p>
-<p><a href="{{gh:examples/hyperspectral_peaks.py}}">Demo source</a> · <a href="{{gh:docs/features/MULTI_PEAK.md}}">Models and benchmarks</a> · <a href="{{gh:docs/features/SIGNAL.md}}">Filtering and baselines</a> · <a href="{{gh:docs/features/FIT_INFERENCE.md}}">Single-model fit uncertainty</a></p>
+<p><a href="{{gh:examples/scientific/hyperspectral_peaks.py}}">Demo source</a> · <a href="{{gh:docs/features/optimize/MULTI_PEAK.md}}">Models and benchmarks</a> · <a href="{{gh:docs/features/signal/SIGNAL.md}}">Filtering and baselines</a> · <a href="{{gh:docs/features/optimize/FIT_INFERENCE.md}}">Single-model fit uncertainty</a></p>
 
 <h2 id="resident">GPU workflows and host calibration</h2>
 <ul>
@@ -137,18 +137,18 @@ metalsci.reduce_sum_resident(buf, n, compensated=True) -&gt; float</code></pre>
 <p>Neumaier summation keeps a <code>(sum, compensation)</code> pair that merges associatively across threads and
 passes. It is bandwidth-bound and costs the same as the plain tree sum, but gives no bitwise guarantee.
 Use <code>repro.sum</code> when you need one.
-<a href="{{gh:docs/features/COMPENSATED_REDUCTIONS.md}}">COMPENSATED_REDUCTIONS.md</a> ·
+<a href="{{gh:docs/features/core/COMPENSATED_REDUCTIONS.md}}">COMPENSATED_REDUCTIONS.md</a> ·
 <a href="{{link:examples/compensated_sum.html}}">Example</a></p>
 
 <h2 id="more">Other entry points</h2>
 <table aria-label="Other entry points">
 <thead><tr><th>Function</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td><code>cholesky(a, device="auto")</code></td><td>Blocked GPU Cholesky that returns L. It raises <code>LinAlgError</code> when A is not SPD. <a href="{{gh:docs/features/GPU_CHOLESKY.md}}">Doc</a></td></tr>
-<tr><td><code>df64_binop(a, b, op="add", device="auto")</code></td><td>Double-single (~48-bit) elementwise arithmetic on float64 inputs. <a href="{{gh:docs/features/DF64_PRECISION.md}}">Doc</a></td></tr>
+<tr><td><code>cholesky(a, device="auto")</code></td><td>Blocked GPU Cholesky that returns L. It raises <code>LinAlgError</code> when A is not SPD. <a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">Doc</a></td></tr>
+<tr><td><code>df64_binop(a, b, op="add", device="auto")</code></td><td>Double-single (~48-bit) elementwise arithmetic on float64 inputs. <a href="{{gh:docs/features/numerics/DF64_PRECISION.md}}">Doc</a></td></tr>
 <tr><td><code>matmul(a, b, device="auto")</code></td><td><code>jnp.matmul</code> semantics on <code>"mps"</code>, <code>"metal"</code>, <code>"cpu"</code> or <code>"auto"</code>. Returns a JAX array.</td></tr>
 <tr><td><code>ffi.matmul(a, b)</code></td><td>A Metal matmul inside <code>jax.jit</code> through the XLA FFI.</td></tr>
-<tr><td><code>Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto")</code></td><td>A resident GPU MLP trainer. <a href="{{gh:docs/features/CHUNKED_TRAINING.md}}">Doc</a></td></tr>
+<tr><td><code>Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto")</code></td><td>A resident GPU MLP trainer. <a href="{{gh:docs/features/nn/CHUNKED_TRAINING.md}}">Doc</a></td></tr>
 <tr><td><code>DeviceBuffer</code>, <code>device_name()</code>, <code>library_path()</code></td><td>Resident buffers and runtime introspection.</td></tr>
 </tbody>
 </table>
@@ -166,5 +166,5 @@ but resident df64 wins from about 4M elements.</p>
 <tr><td><code>METALSCI_PROFILE=1</code></td><td>Splits MLP time into encode, wait and GPU</td></tr>
 </tbody>
 </table>
-<p><a href="{{gh:docs/features/DEVICE_ROUTING.md}}">DEVICE_ROUTING.md</a> ·
+<p><a href="{{gh:docs/features/core/DEVICE_ROUTING.md}}">DEVICE_ROUTING.md</a> ·
 <a href="{{gh:python/metalsci/routing.py}}">routing.py</a></p>

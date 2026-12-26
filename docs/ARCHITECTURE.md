@@ -9,7 +9,7 @@ which operations can be traced:
 | `optimize.curve_fit` (Metal) | `capi_curve_fit.mm` | Gaussian, exponential, Lorentzian, Voigt and 2D Gaussian; one SIMD group per fit, optional weights, bounds, linear-loss covariance or Huber/soft L1. |
 | `optimize.curve_fit` (native CPU) | `src/cpu/fit_cpu.cpp` | Plain Gaussian and exponential fits; explicit CPU or opt-in host routing. |
 | `optimize.curve_fit` (advanced) | `optimize/_advanced.py` | SciPy for custom models and by default for f64 and robust losses; hybrid uses Metal corrections with host f64 residuals. |
-| `jax.fit_params`, `mlx.fit_params` | `jax.py`, `_mlx_grad.py` | Implicit reverse-mode gradients for Gaussian and exponential fits. |
+| `jax.fit_params`, `mlx.fit_params` | `jax.py`, `_integrations/mlx_grad.py` | Implicit reverse-mode gradients for Gaussian and exponential fits. |
 | `mlx.curve_fit` | `mx.fast.metal_kernel` | MLX binds its own buffers and stream to the same embedded MSL solver. |
 | `repro` | `capi_repro.mm` | Reproducible reductions; independent CPU implementation in `src/cpu/repro_cpu.cpp`. |
 | `solve` | `capi_refine.mm` | GPU Cholesky, Accelerate triangular corrections on shared storage, GPU residuals; CPU LAPACK alternative. |
@@ -19,7 +19,101 @@ which operations can be traced:
 | `_capi.buffers` | `capi_buffers.mm` | Device discovery and resident buffer ownership. |
 | `_capi` feature modules | Matching `capi_<feature>.mm` | Matmul, reductions, Cholesky, batched solves, df64 and MLP training. |
 
+## Where to make a change
+
+[Framework design decisions](FRAMEWORK_DESIGN.md) links the upstream guidance and
+explains which abstractions we deliberately defer. [Tensor contracts](features/core/TENSORS.md)
+describe the supported resident operations.
+
+Start at [the package exports](../python/metalsci/__init__.py). The short names
+are aliases, not a separate implementation. Follow one of these paths:
+
+- **Resident tensors:** [tensor.py](../python/metalsci/_core/tensor.py) owns shape and
+  storage lifetime. [matmul.py](../python/metalsci/_dispatch/matmul.py) maps matrix
+  implementations to capabilities, resolves an immutable plan and checks live
+  operands. It does not submit work itself: the selected binding calls the same
+  native operation as the low-level buffer API.
+- **Pointwise arithmetic and creation:** [pointwise.py](../python/metalsci/_core/pointwise.py)
+  and matmul both use `_core.tensor.prepare_output`. It checks storage identity rather
+  than Python tensor identity because reshape views share a buffer. The lazy
+  [_capi/tensor.py](../python/metalsci/_capi/tensor.py) bindings call
+  [capi_tensor.mm](../src/capi/core/capi_tensor.mm). Each kernel library
+  protects its pipeline cache during lookup and construction, not while encoding
+  or waiting. Scalar operands travel as Metal constants.
+- **Expression compilation:** [compiler.py](../python/metalsci/_dispatch/compiler.py)
+  lowers fixed-shape expressions to Graph. It tracks last consumers and recycles
+  exact-size temporaries. [Array bindings](../src/capi/core/capi_arrays.mm) decode descriptors.
+  [Native arrays](../src/ops/core/arrays.cpp) validate signed extents and region copies.
+  [Native FFTs](../src/ops/signal/fft.cpp) schedule transform stages.
+- **Scheduling:** [PointwisePlan](../python/metalsci/_dispatch/pointwise.py) owns
+  one reusable scratch buffer for multi-step chains. The dispatcher holds a serial
+  encoder until submission. [Graph](../python/metalsci/_dispatch/graph.py) also
+  schedules MPS products, ending the compute encoder before MPS and reopening
+  it on the next dispatch. [Native storage leases](../src/core/allocator.cpp)
+  keep cached memory live through completion, including for reshape and slice
+  views. No implicit batching or fusion occurs in eager mode.
+- **Matrix products:** [linalg.py](../python/metalsci/linalg.py) handles vector
+  promotion, batch broadcasting and eager JAX conversion. [_capi/matmul.py](../python/metalsci/_capi/matmul.py)
+  handles a single matrix pair or resident buffers. The host crossover is in
+  [capi_matmul.mm](../src/capi/linalg/capi_matmul.mm), not the Python device list.
+- **Fitting:** [optimize/_curve.py](../python/metalsci/optimize/_curve.py) normalizes
+  host inputs. [Fit policy](../python/metalsci/optimize/_policy.py) selects the solver and shares shape checks with JAX and MLX. The Metal, CPU and SciPy paths live in
+  `_metal.py`, `_cpu.py` and `_advanced.py`. They import the same `FitResult` from
+  `_result.py` rather than importing the public package during initialization.
+  The omitted backend and explicit `auto` have different routing contracts.
+- **Training:** [mlp.py](../python/metalsci/mlp.py) owns the factory, cost model
+  and CPU trainer. The GPU trainer calls the resident native implementation below.
+
+The [compiler entry point](../python/metalsci/_dispatch/compiler.py) orchestrates
+[symbolic values and traversal](../python/metalsci/_dispatch/ir.py),
+[CSE and fusion policy](../python/metalsci/_dispatch/passes.py) and
+[last-consumer lowering](../python/metalsci/_dispatch/lowering.py).
+[Native planning](features/engineering/PLANS.md) separates symbolic tracing
+from allocation and execution. C++ validates signed-stride Tensor extents,
+assigns exact-size temporary slots, prepares binary iterator descriptors and
+pins allocations in frozen plans. Python supplies logical graph nodes and
+retains the live-wrapper checks. The [operator table](../schema/operators.csv)
+generates both Python and C++ metadata. A separate bounded native workspace
+services synchronous FFT, SPD and resident e-means calls.
+
+C++ consumers link `MetalSci::Runtime` for the [typed Tensor operations](../include/metalsci/ops/tensor_ops.h).
+See [embedding, memory and release checks](features/engineering/RELIABILITY.md).
+
+The standalone [graph library](../include/metalsci/graph/plan.h) owns
+[planning and submission](../src/graph/plan.cpp), including event lifetimes,
+input rebinding, recurrence and expression-only rewrites. [Encoding](../src/graph/encoder.mm)
+uses typed storage, not C handles. The C adapter translates handles and errors.
+[Scaling and scientific plans](features/engineering/SCALING.md) covers native
+mixed-radix FFT, sparse linear algebra, stable grouping and GPU permutations.
+
+[Native execution and binding measurements](features/engineering/NATIVE.md)
+cover the C++ Tensor/Shape and allocator, optional nanobind module, native
+recurrences, FFT and SPD correction paths. The Python context selects a pool;
+C++ owns idle storage, accounting, and per-generation recycling. Clustering
+uses [native epochs](../src/ops/cluster/emeans.cpp) with NumPy-driven shuffles
+and revival callbacks on CPU/hybrid paths. [Resident e-means](features/cluster/EMEANS.md)
+keeps training state and revivals on Metal, with one host permutation per epoch.
+The default platform wheel uses the C ABI throughout.
+
 ## Module boundaries
+
+[Static dependency rules](../tools/quality/check_repo.py) check direct Python imports,
+including imports inside functions. Storage and pointwise operations depend on the
+native bindings; matrix plans depend on storage, never the other way around at
+import time. The narrow lazy exceptions are Tensor and StridedView matrix products,
+Tensor's reproducible sum and two MLX callbacks. These rules do not inspect dynamic imports.
+
+[Resident specs](../python/metalsci/_core/specs.py) supply graph opcodes, arity,
+backend, broadcast and axis validation, and precision metadata. They depend on
+[dtype policy](../python/metalsci/dtypes.py), not public callables. The compiler
+interns identical ordered expressions, then rewrites profitable squares before
+last-use analysis. [Interop](../python/metalsci/interop.py) is the explicit
+copying boundary, not a fallback inside dispatch.
+
+[Validation](../python/metalsci/_validation.py) is shared by the binding and
+frontend layers. It does not choose a backend. [Factories](../python/metalsci/_core/creation.py)
+own upload and fill decisions. [Signal execution](../python/metalsci/_integrations/signal.py)
+preserves lazy MLX inputs; algorithms and spectral plans remain in the public module.
 
 MetalSci builds one shared library, not a separate GPU runtime for every operation.
 Each feature owns its ctypes signatures and wrappers in `python/metalsci/_capi/`
@@ -35,7 +129,7 @@ and reproducibility APIs bind their own symbols lazily.
   in `src/ffi/` are optional and use the same numerical operations.
 
 The C ABI is declared in `include/metalsci/capi/`. Objective-C++ wrappers in
-`src/ops/` encode operations from `kernels/*.metal`. Python never holds Objective-C
+`src/ops/` encode operations from `kernels/<domain>/*.metal`. Python never holds Objective-C
 objects directly. FFI targets are compiled only when `JAX_FFI_INCLUDE_DIR` is set.
 
 ## Runtime primitives (`src/metal`, `src/runtime`)
@@ -55,7 +149,7 @@ Kernels compile with **`MTLMathModeSafe`**, so `+ − × ÷` are IEEE-exact agai
 CPU/NumPy reference and `exp`/`log` are within ~1e-4 — this is what makes bit-level
 parity testing possible.
 
-## The resident MLP (`src/ops/mlp.mm`) — the performance core
+## The resident MLP (`src/ops/nn/mlp.mm`) — the performance core
 
 A `784→H→10` MLP (ReLU hidden, softmax cross-entropy, plain SGD) keeps **every**
 tensor — parameters, gradients, activations, and the current minibatch — resident
@@ -81,16 +175,16 @@ drain the pool otherwise).
   [control examples](../examples/control/) use synthetic data, not physical hardware.
 - For the MLP, the comparisons are:
 
-1. **Kernel unit tests** (`tests/cpp/nn_test.cpp`, `mlp_test.cpp`) — each kernel and
+1. **Kernel unit tests** (`tests/cpp/nn/nn_test.cpp`, `mlp_test.cpp`) — each kernel and
    the full MLP step vs a double-precision CPU reference.
 2. **Golden reference** (`python/metalsci/reference.py`) — a pure-NumPy MLP that
    matches `jax.grad` to ~1e-8; the GPU matches it to ~1e-7.
-3. **Correctness gate** (`tests/python/test_mlp_gate.py`) — GPU vs golden across
+3. **Correctness gate** (`tests/python/mlp/test_mlp_gate.py`) — GPU vs golden across
    seeds × batch × hidden, run before every training run locally.
 
 ## Build
 
-CMake (Ninja, ObjC++). `kernels/*.metal` are embedded as C++ string headers at
+CMake (Ninja, ObjC++). `kernels/<domain>/*.metal` are embedded as C++ string headers at
 build time by `cmake/EmbedMetal.cmake`, then compiled from source **at runtime**
 (Command Line Tools have no `metal` compiler). Targets: `metal_rt` (static runtime),
 `libmetalsci.dylib` (C ABI + optional FFI handler), `kernel_tests`, `arith_demo`.

@@ -11,6 +11,61 @@ measured worse, it is recorded rather than dropped — see
 
 ## 0.8.0 — Unreleased
 
+- [Audit remediation](docs/features/engineering/RELIABILITY.md): correct host pivot diagnostics
+  and SPD semantics, reject unsupported tracing and invalid inputs, check completion,
+  protect extreme means, interpolation, reductions and sparse CG. Add CG diagnostics,
+  memory statistics, graph explanations, typed native operations, CMake consumption,
+  standard platform-wheel builds, register FFT blocks and Bluestein transforms.
+
+- Add standalone C++ execution plans, asynchronous events, per-call rebinding,
+  transpose propagation, tiled grouping and optional device-side EMA permutations.
+  Add mixed-radix FFT plans and sparse CSR products with Jacobi-preconditioned CG.
+
+- Back dense and strided views with native Tensor layouts. Generate shared
+  dispatch contracts, retain frozen plans in C++, assign scratch slots natively
+  and recycle bounded synchronous workspaces. Add graph variance, uniform
+  quadrature, interpolation and deterministic indexed reductions. Add opt-in
+  resident float32 e-means and experimental CPython and abi3 wheels.
+
+- Move pool leases, e-means batches and finalization, radix-2 scheduling and
+  SPD corrections into native code. Add compiled autonomous RK4 and optional
+  nanobind shape and allocation adapters without changing the platform wheel.
+
+- Add host-driven e-means with CPU or Metal assignment, complete registered
+  resident contracts, separate compiler passes and native graph encoding, and
+  support reusable statistics, interpolation and quadrature outputs. Add a
+  wheel replacement and interpreter matrix, concurrency stress and comparisons.
+
+- Share resident lowering and precision rules; add common-subexpression elimination,
+  cost-gated square fusion, two-layout broadcasting, MPS transpose views, named
+  transfer adapters, scientific aliases, ULP and backward-error checks, and four
+  host-to-host workloads in performance history protocol resident-science-v2.
+
+- Trace fixed resident expressions with last-use scratch allocation. Add direct
+  strided arithmetic and reductions, array manipulation, opt-in parallel dense
+  kernels, radix-2 FFT, convolution, nonuniform grids, RK4, erf and expit.
+  Record hardware-matched performance history during local release verification.
+
+- Schedule MPS and Metal in one graph, opt into parallel and fused square
+  reductions, share read-only strided layouts and reuse scoped Tensor storage.
+  Add resident SPD corrections, triangular solves, residuals, norms, variance,
+  covariance, uniform interpolation and trapezoidal integration.
+
+- Add explicit single-submission pointwise plans with reusable scratch, GPU
+  broadcasting and compensated axis reductions, Tensor Cholesky and batched
+  solve, numerical test helpers and operator contracts for the new paths.
+
+- Add shared-storage reshape and ravel, GPU tensor creation, arithmetic, unary
+  math and materialized matrix transpose. Matrix and pointwise outputs reject
+  aliases even when reached through separate views.
+- Add GPU float32 tensors, explicit downloads, reusable matrix plans, backend
+  explanations and compensated, tree and reproducible scalar reductions. Existing
+  array inputs to matmul still return JAX arrays.
+- Group matrix operations in `metalsci.linalg` and expose the trainer as
+  `metalsci.mlp.Mlp`, retaining the original top-level names. Resident buffers now
+  support `with`. Host matmul reports native failures instead of returning an
+  uninitialized array; malformed matrix and solve shapes raise `ValueError`.
+
 - Add GPU-resident MLX peak initialization, multi-peak fitting and seeded
   bootstrap refits. Reuse polynomial projection plans and fuse smoothing,
   baseline removal and peak masking on Metal.
@@ -56,7 +111,7 @@ measured worse, it is recorded rather than dropped — see
   with thresholds in `python/metalsci/routing.py` and a `METALSCI_DEVICE` override.
   Routing accounts for **residency**, which moves the df64 threshold by ~50×: the same
   kernel is 1.93× faster than the CPU when resident and ~0.04× through the copy path.
-- `tests/python/test_routing.py`: asserts both arms agree numerically, that the router
+- `tests/python/core/test_routing.py`: asserts both arms agree numerically, that the router
   picks the faster arm when timed either side of each crossover, that decisions are
   monotonic in size, and that residency can only *lower* a threshold.
 
@@ -106,7 +161,7 @@ measured worse, it is recorded rather than dropped — see
   LAPACK's 45 ms and is unusable).
 
 ### Notes — nine refuted optimisations
-Recorded in [`docs/features/GPU_CHOLESKY.md`](docs/features/GPU_CHOLESKY.md). SYRK
+Recorded in [`docs/features/linalg/GPU_CHOLESKY.md`](docs/features/linalg/GPU_CHOLESKY.md). SYRK
 strips, larger `NB`, a split accumulator, one-SIMD-group and threadgroup-staged panels,
 `MPSMatrixSolveTriangular`, inverting the diagonal block, TRSM register chunking, and
 a full recursive formulation all measured worse or flat; only register-resident TRSM

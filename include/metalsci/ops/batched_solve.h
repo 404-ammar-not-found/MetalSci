@@ -8,7 +8,7 @@ class KernelLibrary;
 class Dispatcher;
 class MetalBuffer;
 
-// Compile + register kernels/batched_solve.metal into `lib`. Call once.
+// Compile + register kernels/linalg/batched_solve.metal into `lib`. Call once.
 void register_batched_solve_kernels(KernelLibrary& lib);
 
 // Largest system order this op supports. Above it, Apple's own batched
@@ -41,5 +41,8 @@ void batched_solve_f32(KernelLibrary& lib, Dispatcher& disp,
 // than looping numpy.linalg.solve, whose per-call overhead dominates at these sizes.
 void batched_solve_cpu_f32(const float* A, const float* rhs, float* x,
                            int64_t batch, int64_t n);
+
+void batched_solve_cpu_ex(const float* A, const float* rhs, float* x, float* pivmin,
+                          int64_t batch, int64_t n, bool spd);
 
 }  // namespace metalsci

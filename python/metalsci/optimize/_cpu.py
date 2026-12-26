@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from .._capi._runtime import _bind, _ptr_i32
+from ._result import FitResult
 
 
 # Only populated inside use_fit_profile; no file access or probes on the fit path.
@@ -33,8 +34,6 @@ def _native(double):
 
 
 def cpu_fit(x, y, initial, limit, precision):
-    from . import FitResult
-
     shape, samples = y.shape[:-1], y.shape[-1]
     batch = math.prod(shape)
     if batch*samples > 2**31-1 or samples > 2**30:

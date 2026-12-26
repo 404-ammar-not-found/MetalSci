@@ -1,0 +1,19 @@
+name: Source quality
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/quality/test_check_repo.py
+      - run: python tools/quality/check_repo.py
+      - run: python tools/quality/generate_ops.py --check
+      - run: python -m compileall -q python tests/python tools benchmarks examples
+      - run: python -m pip install ruff==0.17.8 mypy==2.5.0 numpy scipy-stubs
+      - run: ruff check python tests/python tools benchmarks examples
+      - run: mypy --follow-imports=silent python/metalsci

@@ -1,0 +1,47 @@
+#pragma once
+#include "metalsci/metal/metal_buffer.h"
+#include <memory>
+#include <vector>
+
+namespace metalsci::graph {
+using Storage = std::shared_ptr<MetalBuffer>;
+struct Step {
+  Storage a, b, out;
+  int op = 0;
+  float scalar = 0;
+};
+struct Node {
+  Step step;
+  int rank = 0, flags = 0;
+  int64_t left[16]{}, right[16]{}, offset = 0;
+};
+struct Value { int64_t elements, lhs, rhs; }; // -1 for external inputs
+std::vector<int> assign_slots(const std::vector<Value>& values);
+bool broadcast_shape(int na, const int64_t* a, int nb, const int64_t* b, int64_t* out);
+
+// A submitted job owns its storage until completion, even on early destruction.
+class Event {
+ public:
+  ~Event();
+  void wait() const;
+ private:
+  friend class Plan;
+  struct Impl;
+  explicit Event(std::unique_ptr<Impl>);
+  std::unique_ptr<Impl> impl_;
+};
+
+class Plan {
+ public:
+  explicit Plan(std::vector<Node> nodes);
+  // Only for single-result expressions with private intermediate storage.
+  static Plan expression(std::vector<Node> nodes);
+  size_t size() const { return nodes_.size(); }
+  Plan bind(const std::vector<std::pair<Storage,Storage>>& inputs) const;
+  std::shared_ptr<Event> submit(std::shared_ptr<Event> after = {}) const;
+  void run() const;
+  void repeat(Storage initial, Storage state, int64_t steps) const;
+ private:
+  std::vector<Node> nodes_;
+};
+}  // namespace metalsci::graph

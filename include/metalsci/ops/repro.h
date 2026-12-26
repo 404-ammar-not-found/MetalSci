@@ -13,7 +13,7 @@
 //   maxTotalThreadsPerThreadgroup). Invalid arguments throw std::invalid_argument;
 //   GPU errors throw std::runtime_error; no Metal device throws MetalUnavailable.
 //
-// Constants (must match kernels/repro.metal, src/cpu/repro_cpu.cpp and
+// Constants (must match kernels/numerics/repro.metal, src/cpu/repro_cpu.cpp and
 // python/metalsci/repro_ref.py): 20 limbs x 32 bits, LSB 2^-298, renormalise
 // every 2^24 adds per thread.
 
@@ -67,7 +67,7 @@ void repro_sum_axis0(const float* a, float* out, int64_t M, int64_t N, ReproLaun
 void repro_residual(const double* A, const double* x, const double* b, double* out,
                     int n, int groups, int tg);
 
-// TEST-ONLY: repro_sum with kernels/repro.metal compiled under FAST math, to show
+// TEST-ONLY: repro_sum with kernels/numerics/repro.metal compiled under FAST math, to show
 // the integer design does not depend on safe math.
 float repro_sum_fastmath_for_test(const float* x, int64_t n, ReproLaunch l = {});
 

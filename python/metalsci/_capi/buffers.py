@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import operator
 from ctypes import c_void_p, c_int64
 
 import numpy as np
@@ -14,6 +15,22 @@ _bind("metal_buffer_download", None, c_void_p, _f32, c_int64)
 _bind("metal_buffer_free", None, c_void_p)
 
 
+_stats = _bind('metal_memory_stats', ctypes.c_int, ctypes.POINTER(ctypes.c_uint64), ctypes.c_int)
+_clear = _bind('metal_workspace_clear', ctypes.c_int)
+
+
+def memory_stats(reset=False):
+    values = (ctypes.c_uint64 * 5)()
+    if _stats(values, reset):
+        raise RuntimeError('cannot inspect memory')
+    return tuple(values)
+
+
+def clear_workspace():
+    if _clear():
+        raise RuntimeError('cannot clear workspace')
+
+
 def device_name() -> str:
     return lib.metal_device_name().decode()
 
@@ -21,6 +38,9 @@ def device_name() -> str:
 class DeviceBuffer:
     """RAII handle over a GPU-resident f32 buffer."""
     def __init__(self, nelem: int):
+        nelem = operator.index(nelem)
+        if not 0 < nelem < 2**62:
+            raise ValueError('invalid buffer size')
         self._h = lib.metal_buffer_alloc(c_int64(nelem))
         if not self._h:
             raise RuntimeError("metal_buffer_alloc failed")
@@ -34,13 +54,27 @@ class DeviceBuffer:
         buf.upload(a)
         return buf
 
+    def __enter__(self) -> DeviceBuffer:
+        if not self._h:
+            raise RuntimeError("DeviceBuffer has been freed")
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.free()
+
     def upload(self, a):
+        """Replace the entire buffer with a host array of the same size."""
+        if not self._h:
+            raise RuntimeError("DeviceBuffer has been freed")
         a = _c_f32(a).ravel()
-        assert a.size == self.nelem
+        if a.size != self.nelem:
+            raise ValueError(f"expected {self.nelem} elements, got {a.size}")
         lib.metal_buffer_upload(self._h, _ptr(a), c_int64(self.nelem))
 
     def download(self, shape=None):
         """Copy the resident buffer to a new host array, optionally reshaped."""
+        if not self._h:
+            raise RuntimeError("DeviceBuffer has been freed")
         out = np.empty(self.nelem, dtype=np.float32)
         lib.metal_buffer_download(self._h, _ptr(out), c_int64(self.nelem))
         return out if shape is None else out.reshape(shape)

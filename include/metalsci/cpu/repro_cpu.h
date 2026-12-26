@@ -14,7 +14,7 @@
 // is identical for ANY order, permutation, thread count or split; the final value
 // is then rounded ONCE, round-to-nearest-even, to f32 (or to df64 = hi + lo).
 // Result: the correctly rounded exact sum (0 ulp, not just <= 2 ulp), and the bits
-// are a pure function of the input multiset. The GPU kernels (kernels/repro.metal)
+// are a pure function of the input multiset. The GPU kernels (kernels/numerics/repro.metal)
 // implement the same integer algorithm; no floating-point arithmetic takes part
 // in accumulation or rounding, so FMA contraction and fast math cannot change the
 // result (the inputs are reinterpreted as uint32 bits).
@@ -22,9 +22,9 @@
 // Why not ReproBLAS's K=3 binned summation (the plan's suggestion)? Its error bound
 // is relative to max|x| (~n * 2^-(W(K-1)) * max|x|), not to the sum: on cancelling
 // data (sum << max|x|) it cannot meet "<= 2 ulp of the exact sum". See
-// docs/features/REPRODUCIBLE_REDUCTIONS.md, "Refuted".
+// docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md, "Refuted".
 //
-// CONSTANTS (must match kernels/repro.metal and python/metalsci/repro_ref.py):
+// CONSTANTS (must match kernels/numerics/repro.metal and python/metalsci/repro_ref.py):
 //   kLimbs = 20  -> 640 bits. Products occupy bits [0, 554] (2^-298 .. 2^256);
 //                   the remaining ~85 bits are carry headroom (n < 2^80).
 //   kBias  = 298 -> LSB weight 2^-298 (smallest f32 subnormal squared).

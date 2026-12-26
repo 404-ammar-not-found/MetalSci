@@ -73,6 +73,7 @@ data/
 dist/
 *.egg-info/
 .pytest_cache/
+.hypothesis/
 *.whl
 .coverage
 .coverage.*

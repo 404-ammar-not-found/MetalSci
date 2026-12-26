@@ -1,4 +1,4 @@
-// Native CPU backend for the Metal curve fitter (kernels/curve_fit.metal).
+// Native CPU backend for the Metal curve fitter (kernels/optimize/curve_fit.metal).
 //
 // Same model, same starts, same Levenberg-Marquardt schedule, same termination
 // and status codes as the Metal kernel; only the arithmetic engine differs:
@@ -13,7 +13,7 @@
 // SIMD-group reductions are also reassociated, so neither side is bitwise
 // reproducible against the other; fit quality is compared, not bits.
 #ifndef FIT_CPU_BENCHMARK
-#include "metalsci/capi/metal_capi_curve_fit.h"
+#include "metalsci/cpu/fit_cpu.h"
 #endif
 #include <Accelerate/Accelerate.h>
 #include <dispatch/dispatch.h>
@@ -273,19 +273,20 @@ int run(const T* x, const T* y, const T* init, T* params, T* rss, int32_t* statu
 
 }  // namespace
 
-extern "C" {
 #ifndef FIT_CPU_BENCHMARK
-int metal_cpu_curve_fit_f32(const float* x, const float* y, const float* init, float* params,
+namespace metalsci {
+int fit_cpu(const float* x, const float* y, const float* init, float* params,
                             float* rss, int32_t* status, int32_t* iterations, int64_t batch,
                             int64_t samples, int n, int limit) {
     return run(x, y, init, params, rss, status, iterations, batch, samples, n, limit, 0, 0);
 }
-int metal_cpu_curve_fit_f64(const double* x, const double* y, const double* init, double* params,
+int fit_cpu(const double* x, const double* y, const double* init, double* params,
                             double* rss, int32_t* status, int32_t* iterations, int64_t batch,
                             int64_t samples, int n, int limit) {
     return run(x, y, init, params, rss, status, iterations, batch, samples, n, limit, 0, 0);
 }
 #else
+extern "C" {
 // threads: 1 serial, 0 GCD dispatch_apply, k>1 std::thread pool of k.
 // exp_mode: 0 vForce, 1 libm. Returns 0 on success.
 int fit_cpu_f32(const float* x, const float* y, const float* init, float* params,

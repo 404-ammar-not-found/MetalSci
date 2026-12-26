@@ -22,7 +22,7 @@ Each system is solved by one GPU thread (LU with partial pivoting, or Cholesky w
 Numerics are f32 (Apple GPUs have no f64). Inputs of other dtypes are cast to f32.
 Every system is computed by a single thread with no cross-thread reduction, so the
 result for system *i* is bitwise independent of the batch size and of *i*'s
-position in the batch (tested in ``tests/python/test_bsolve_grad.py::test_bitwise_*``).
+position in the batch (tested in ``tests/python/linalg/test_bsolve_grad.py::test_bitwise_*``).
 
 Lazy loading (load-bearing): importing this module imports neither JAX nor the
 native library. Both are loaded on the first call to ``solve``; a missing JAX or an

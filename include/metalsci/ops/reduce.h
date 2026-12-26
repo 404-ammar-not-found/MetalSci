@@ -8,14 +8,14 @@ class KernelLibrary;
 class Dispatcher;
 class MetalBuffer;
 
-// Compile + register kernels/reduce.metal into `lib`. Call once.
+// Compile + register kernels/core/reduce.metal into `lib`. Call once.
 //
 // Compensated (Neumaier) f32 summation. A plain f32 sum of n values accumulates
 // O(n) rounding error as the running total outgrows the addends; a pairwise/tree
 // sum reduces that to O(log n); compensated summation tracks the rounding error
 // explicitly and stays accurate to ~1 ulp of the exact result almost independently
 // of n. On Apple Silicon this is the only route to a trustworthy large sum, because
-// the GPU has no f64 at all -- see the header comment in kernels/reduce.metal,
+// the GPU has no f64 at all -- see the header comment in kernels/core/reduce.metal,
 // including its hard dependency on safe math.
 void register_reduce_kernels(KernelLibrary& lib);
 

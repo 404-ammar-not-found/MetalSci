@@ -1,1 +1,1 @@
-../../../kernels/voigt.metal
+../../../kernels/optimize/voigt.metal

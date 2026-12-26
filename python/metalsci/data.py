@@ -46,6 +46,7 @@ def _download(fname: str, dst: str):
 
 def _parse_idx(path: str) -> np.ndarray:
     with gzip.open(path, "rb") as f:
+        arr: np.ndarray
         magic, = struct.unpack(">I", f.read(4))
         if magic == 2051:                      # images
             n, rows, cols = struct.unpack(">III", f.read(12))

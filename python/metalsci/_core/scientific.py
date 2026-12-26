@@ -1,0 +1,77 @@
+"""Resident float32 statistics and uniform-grid operations."""
+from __future__ import annotations
+
+from operator import index
+
+from .._capi import tensor as native
+from .._validation import scalar
+from ..errors import ShapeError
+from .pointwise import div
+from .specs import CONTRACTS, INTERP, reduction
+from .reductions import _reduce, mean
+from .tensor import Tensor, prepare_output
+
+
+def squared_sum(x: Tensor, axis: int, *, average: bool = False, parallel: bool = False,
+                keepdims: bool = False, out: Tensor | None = None) -> Tensor:
+    """Fuse square and compensated reduction without allocating the squares."""
+    return _reduce(x, axis, keepdims, out, average, parallel, True)
+
+
+def variance(x: Tensor, axis: int, *, ddof: int = 0, keepdims: bool = False,
+             out: Tensor | None = None) -> Tensor:
+    """Two-pass centered variance with a nonnegative degrees-of-freedom correction."""
+    axis, ddof = index(axis), index(ddof)
+    if not -x.ndim <= axis < x.ndim or not 0 <= ddof < x.shape[axis]:
+        raise ShapeError('invalid axis or ddof')
+    _, shape, dims = reduction(x.shape, axis, keepdims)
+    source = x._buffer()
+    result, target = prepare_output(shape, out, source)
+    native.single(CONTRACTS['variance'].opcode, source, None, target, left=(*dims, ddof))
+    return result
+
+
+def covariance(x: Tensor, *, ddof: int = 1, out: Tensor | None = None) -> Tensor:
+    """Feature covariance for a matrix of observations (rows) and features (columns)."""
+    ddof = index(ddof)
+    if x.ndim != 2 or not 0 <= ddof < x.shape[0]:
+        raise ShapeError('expected observations by features with rows > ddof >= 0')
+    result, _ = prepare_output((x.shape[1],)*2, out, x._buffer())
+    centered = x - mean(x, 0, keepdims=True)
+    return div(centered.view().T @ centered, x.shape[0] - ddof, out=result)
+
+
+def trapezoid(y: Tensor, *, dx: float = 1., axis: int = -1,
+              keepdims: bool = False, out: Tensor | None = None) -> Tensor:
+    """Composite trapezoidal integral along a uniformly spaced axis of length >= 2."""
+    axis = index(axis)
+    if not -y.ndim <= axis < y.ndim or y.shape[axis] < 2:
+        raise ShapeError('expected an axis with at least two samples')
+    spacing = scalar(dx)
+    _, shape, dims = reduction(y.shape, axis, keepdims)
+    source = y._buffer()
+    result, target = prepare_output(shape, out, source)
+    native.single(CONTRACTS['trapezoid'].opcode, source, None, target, left=dims, scalar=spacing)
+    return result
+
+
+def interp_grid(q: Tensor, x: Tensor, values: Tensor, *, out: Tensor | None = None) -> Tensor:
+    """Linear interpolation with clamped endpoints. Requires finite strictly increasing x."""
+    if x.ndim != 1 or x.shape != values.shape:
+        raise ShapeError('expected matching grid and sample vectors')
+    query, knots, samples = q._buffer(), x._buffer(), values._buffer()
+    result, target = prepare_output(q.shape, out, query, knots, samples)
+    table = Tensor((x.size, 2))._buffer()
+    native.graph((native.Node*2)(native.node(21, knots, samples, table),
+                                 native.node(22, table, query, target)))
+    return result
+
+
+def interp(q: Tensor, values: Tensor, *, out: Tensor | None = None) -> Tensor:
+    """Linear interpolation at fractional sample indices with clamped endpoints."""
+    if values.ndim != 1 or values.size > 2**24:
+        raise ShapeError('expected a vector with at most 2**24 samples')
+    table, query = values._buffer(), q._buffer()
+    result, target = prepare_output(q.shape, out, query, table)
+    native.single(INTERP.opcode, table, query, target)
+    return result

@@ -13,7 +13,7 @@ solution p*. With g(p, x, y) = d/dp ½‖f(x, p) − y‖² = 0 at p*,
 ``initial`` are zero (a local minimum does not depend on the starting point).
 The backward pass is pure JAX in the input precision (float32 by default) and does
 not call Metal. A singular H or failed row yields NaN cotangents. Forward-mode
-(jvp/jacfwd) is not defined. See docs/features/FIT_GRAD.md.
+(jvp/jacfwd) is not defined. See docs/features/optimize/FIT_GRAD.md.
 """
 from __future__ import annotations
 
@@ -23,7 +23,8 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from .optimize import _dimensions, curve_fit
+from .optimize import curve_fit
+from .optimize._policy import _dimensions
 
 __all__ = ["fit_params"]
 

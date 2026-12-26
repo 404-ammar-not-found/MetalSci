@@ -18,7 +18,7 @@ Notes
   double-rounds (f64 first, then f32) and is wrong when the f64 result lands on an
   f32 tie. Here the exact Fraction is rounded straight to f32.
 * No module-level dependency on the Metal dylib or JAX, so test files may load this
-  file directly (see tests/python/test_oracles.py).
+  file directly (see tests/python/numerics/test_oracles.py).
 """
 from __future__ import annotations
 

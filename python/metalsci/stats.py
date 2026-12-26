@@ -6,10 +6,13 @@ import operator
 
 import numpy as np
 
+from ._validation import require_finite
+from ._core.reductions import mean
+from ._core.scientific import variance, covariance
 from .optimize import FitResult, curve_fit
 from .optimize._models import MODELS, evaluate, layout, real
 
-__all__ = ['bootstrap', 'BootstrapResult', 'compare_models', 'ModelComparison']
+__all__ = ['mean', 'variance', 'covariance', 'bootstrap', 'BootstrapResult', 'compare_models', 'ModelComparison']
 
 
 @dataclass(frozen=True)
@@ -47,8 +50,7 @@ def _data(model, x, y, backend):
     grid, rows = layout(model, x, y)
     if rows.shape[-1] <= MODELS[model][0]:
         raise ValueError('need more samples than model parameters')
-    if not np.isfinite(rows).all():
-        raise ValueError('y must be finite')
+    require_finite(rows, 'y')
     return grid, rows
 
 

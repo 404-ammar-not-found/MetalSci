@@ -12,7 +12,7 @@ count, threadgroup size, input order or batch split, and GPU == CPU bitwise:
 
 `device="gpu"` (default) or `"cpu"` (the C++ reference; identical bits).
 `groups`/`tg` set the GPU launch shape (0 = default) — they exist so tests can
-show they do not matter. Design: docs/features/REPRODUCIBLE_REDUCTIONS.md.
+show they do not matter. Design: docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md.
 
 The native library is loaded on first use, not at import.
 """

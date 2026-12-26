@@ -5,7 +5,7 @@
 //   S3 refine_solve_spd   the driver (f32 GPU Cholesky + df64 residual + f32 correction)
 //   R7 integration        RefineOptions::reproducible switches the residual to the
 //                         bitwise launch-invariant repro_residual_df64 (ops/repro.h)
-// See docs/features/REFINED_SOLVE.md.
+// See docs/features/linalg/REFINED_SOLVE.md.
 #include <cstdint>
 
 namespace metalsci {
@@ -16,7 +16,7 @@ class Dispatcher;
 class MetalBuffer;
 
 // Compile + register the refinement kernels into `lib`. Call once. Compiles
-// kernels/df64.metal and kernels/refine.metal as ONE module so the residual reuses
+// kernels/numerics/df64.metal and kernels/linalg/refine.metal as ONE module so the residual reuses
 // df64.metal's error-free transforms rather than a silent copy of them. Also
 // registers the Cholesky kernels (the driver needs both in one library).
 void register_refine_kernels(KernelLibrary& lib);
@@ -27,7 +27,7 @@ void register_refine_kernels(KernelLibrary& lib);
 // Cholesky factor left by cholesky_f32 (upper triangle ignored). Two Accelerate
 // cblas_strsv calls run directly on L.contents() and x.contents() -- unified
 // memory, no copy, no command buffer. The CPU is used on purpose: a GPU TRSV at order
-// N is serial in N and measured ~1000x slower (docs/features/GPU_CHOLESKY.md).
+// N is serial in N and measured ~1000x slower (docs/features/linalg/GPU_CHOLESKY.md).
 // The caller must have waited for any GPU work that writes L or x.
 void trsv_solve_f32(MetalBuffer& L, MetalBuffer& x, int64_t n);
 

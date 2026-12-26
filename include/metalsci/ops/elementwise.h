@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <memory>
 
 namespace metalsci {
@@ -9,14 +10,24 @@ class Dispatcher;
 class MetalBuffer;
 
 // The arithmetic "instruction set" currently supported on the GPU. Each maps to
-// one hand-written MSL kernel in kernels/elementwise.metal.
-enum class BinaryOp { Add, Sub, Mul, Div, Max, Min };
-enum class UnaryOp { Neg, Abs, Exp };
+// one hand-written MSL kernel in kernels/core/elementwise.metal.
+// Stable codes: the resident ABI and ew_scalar share the binary values.
+enum class BinaryOp { Add = 0, Sub = 1, Mul = 2, Div = 3, Max = 4, Min = 5 };
+enum class UnaryOp { Neg = 0, Abs = 1, Exp = 2, Sqrt = 3 };
+
+// Encode into a distinct, equally sized f32 output. The caller owns the wait.
+void elementwise_binary_into(KernelLibrary&, Dispatcher&, BinaryOp, MetalBuffer&, MetalBuffer&, MetalBuffer&);
+void elementwise_unary_into(KernelLibrary&, Dispatcher&, UnaryOp, MetalBuffer&, MetalBuffer&);
+void elementwise_scalar_into(KernelLibrary&, Dispatcher&, BinaryOp, MetalBuffer&, float scalar,
+                             bool scalar_first, MetalBuffer&);
+// columns=0 fills all elements; otherwise fill only the diagonal, zero elsewhere.
+void fill_into(KernelLibrary&, Dispatcher&, MetalBuffer&, float value, int64_t columns = 0);
 
 // Compile + register the elementwise kernel module into `lib`. Call once.
 void register_elementwise_kernels(KernelLibrary& lib);
+KernelLibrary& arithmetic();
 
-// MSL kernel function name for an op (matches kernels/elementwise.metal).
+// MSL kernel function name for an op (matches kernels/core/elementwise.metal).
 const char* kernel_name(BinaryOp op);
 const char* kernel_name(UnaryOp op);
 

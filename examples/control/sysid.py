@@ -22,13 +22,9 @@ Run:  .venv/bin/python examples/control/sysid.py
 """
 from __future__ import annotations
 
-import os
-import sys
 import time
 
 import numpy as np
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
 M_POLE, LENGTH, GRAVITY = 0.3, 0.6, 9.81
 C_X, C_TH = 0.05, 0.02            # viscous damping on cart / joint

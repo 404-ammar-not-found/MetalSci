@@ -8,6 +8,9 @@
 
 namespace metalsci {
 
+struct MemoryStats { uint64_t bytes, peak_bytes, buffers; };
+MemoryStats buffer_stats(bool reset_peak = false);
+
 // A device buffer backed by an id<MTLBuffer> (Shared storage mode → the same
 // bytes are visible to CPU and GPU on Apple Silicon's unified memory, so
 // host<->device transfer is a plain memcpy on contents()).

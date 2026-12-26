@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import os
 
+from ._validation import check_device
+
 DEVICES = ("auto", "gpu", "cpu")
 
 
@@ -33,8 +35,7 @@ def _forced() -> str | None:
 
 def resolve(device: str, prefer_gpu_fn) -> str:
     """Turn a user-supplied device string into "gpu" or "cpu"."""
-    if device not in DEVICES:
-        raise ValueError(f"unknown device {device!r}; expected one of {DEVICES}")
+    check_device(device, DEVICES)
     forced = _forced()
     if forced:
         return forced
@@ -46,7 +47,7 @@ def resolve(device: str, prefer_gpu_fn) -> str:
 # ---------------------------------------------------------------------------
 # batched_solve: thousands of tiny systems.
 #
-# Measured at n=6 against the scalar C loop (benchmarks/bench_batched_solve.py):
+# Measured at n=6 against the scalar C loop (benchmarks/linalg/bench_batched_solve.py):
 #   resident  1,024 -> 0.131 ms vs 0.053  (CPU)     4,096 -> 0.163 vs 0.205  (GPU)
 #   host      4,096 -> 0.218 ms vs 0.205  (CPU)    16,384 -> 0.366 vs 0.807  (GPU)
 # The ratio is fairly flat in n (1.8-2.4x at batch 65,536 across n=2..8), so the
@@ -65,7 +66,7 @@ def prefer_gpu_batched_solve(batch: int, n: int, resident: bool = False) -> bool
 # ---------------------------------------------------------------------------
 # df64 elementwise.
 #
-# Measured (benchmarks/bench_df64.py), resident vs CPU float64:
+# Measured (benchmarks/numerics/bench_df64.py), resident vs CPU float64:
 #   1.0M 0.65x   4.2M 1.07x   16.8M 1.76x   67.1M 1.93x
 # Host operands never win: 288 ms against the CPU's 13.5 ms at 67M, because the
 # copies are 41x the kernel. There is no size at which the host path is the right
@@ -80,7 +81,7 @@ def prefer_gpu_df64(n: int, resident: bool = False) -> bool:
 # ---------------------------------------------------------------------------
 # Dense Cholesky.
 #
-# Measured (benchmarks/bench_cholesky.py) against np.linalg.cholesky, which is what a
+# Measured (benchmarks/linalg/bench_cholesky.py) against np.linalg.cholesky, which is what a
 # Python caller actually invokes:
 #   N=512 0.23x   N=1024 0.66x   N=2048 2.01x   N=4096 3.77x
 # so the crossover against numpy is ~N=1300.

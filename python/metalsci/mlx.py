@@ -5,8 +5,9 @@ from functools import cache
 import mlx.core as mx
 
 from ._capi._runtime import _bind
-from .optimize import FitResult, _dimensions
-from ._mlx_grad import fit_params
+from .optimize import FitResult
+from .optimize._policy import _dimensions
+from ._integrations.mlx_grad import fit_params
 
 __all__ = ['curve_fit', 'fit_params']
 
@@ -43,7 +44,7 @@ def curve_fit(model, x, y, initial, *, max_iter=40):
     return FitResult(*outputs, backend='mlx', objective=outputs[1])
 
 
-from ._mlx_bootstrap import BootstrapResult, bootstrap
-from ._mlx_peaks import fit_peaks
+from ._integrations.mlx_bootstrap import BootstrapResult, bootstrap
+from ._integrations.mlx_peaks import fit_peaks
 
 __all__ += ['bootstrap', 'BootstrapResult', 'fit_peaks']

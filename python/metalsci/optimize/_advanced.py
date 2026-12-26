@@ -4,6 +4,7 @@ from functools import partial
 import numpy as np
 
 from ._models import evaluate
+from ._result import FitResult
 
 
 def validate_loss(loss, scale, covariance):
@@ -31,7 +32,6 @@ def scipy_fit(model, x, y, p0, limit, weights, loss, scale, bounds,
         from scipy.optimize import least_squares
     except ImportError as exc:
         raise ImportError('This fitting option requires SciPy; install the metalsci[fit] extra') from exc
-    from . import FitResult
     x = x.astype(float, copy=False)
     shape, n, m = y.shape[:-1], p0.shape[-1], y.shape[-1]
     p = np.array(p0, dtype=float, order='C', copy=True).reshape(-1, n)

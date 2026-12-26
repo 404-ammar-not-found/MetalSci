@@ -23,30 +23,77 @@ cmake --build build
 
 ## Test before you push
 
+Run these commands after the editable install above. Tests, examples and benchmarks
+import the installed package; do not prepend `python/` to `sys.path`.
+
 ```bash
+uvx ruff check python tests/python examples benchmarks tools
 ctest --test-dir build --output-on-failure     # C++ kernels + runtime + MLP
 .venv/bin/python -m pytest tests/python
 METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 .venv/bin/python python/metalsci/reference.py   # golden reference vs jax.grad
 ```
 
-Run `bash tools/verify_numerics.sh` for a clean out-of-tree build, three correctness
+Run `bash tools/quality/verify_numerics.sh` for a clean out-of-tree build, three correctness
 runs, timing gates and the active numerics benchmarks. Run locally on a Metal GPU. CTest exit code 125 means skipped, not verified.
 Use fixed seeds and mark every timing assertion `@pytest.mark.perf`. Include a negative
 control for accuracy tests, e.g. a plain f32 sum that loses the low bits. Keep Metal
 safe math enabled and disable contraction for reproducible CPU reference arithmetic.
 
+## Adding a resident operation
+
+Read [the design decisions](docs/FRAMEWORK_DESIGN.md) first. State accepted shapes,
+precision, lifetime, aliasing and transfer rules. Test every supported backend against
+an independent reference and include a failing input. For a planned operation verify
+that output reuse avoids new transfers and allocations; see `tests/python/core/test_tensor.py`.
+Keep native hardware benchmarks separate from ordinary correctness tests.
+
+~~~bash
+.venv/bin/python benchmarks/core/bench_framework.py --output /tmp/metalsci-before.json
+# After a Python-only change, on the same machine and native build:
+.venv/bin/python benchmarks/core/bench_framework.py --baseline /tmp/metalsci-before.json
+~~~
+
+## Architecture and API checks
+
+Run `python tools/quality/check_repo.py` and `python tools/quality/test_check_repo.py`
+without importing the package. Source CI also runs Ruff and package-wide mypy. Only missing optional
+JAX and MLX imports are exempted; install those integrations locally to check
+against their actual APIs. The [release notes](docs/features/engineering/RELIABILITY.md)
+include standalone CMake consumer tests and the numerical-range regressions.
+After an API change, rebuild locally and run
+`.venv/bin/python tools/quality/api_reference.py`. Commit the refreshed [reference](docs/API.md).
+The local numerics gate uses `--check` to reject stale output. See the
+[registration guide](docs/features/engineering/OPERATORS.md) for new tensor operators.
+
+## Where a change belongs
+
+- Keep public imports in the domain module. Tensor storage and operations live in
+  `python/metalsci/_core/`, selection and plans in `_dispatch/`, and private
+  optional adapters in `_integrations/`. Keep optional imports lazy.
+- Match the native domain in `src/capi/<domain>/`. Keep shared handles in
+  `src/capi/` and public ABI declarations in `include/metalsci/capi/`.
+- Put correctness tests in `tests/python/<domain>/` and measurements in
+  `benchmarks/<domain>/`. Use [shared timing](benchmarks/_timing.py) for
+  comparable runs. Independent reference checks go in `benchmarks/validation/`.
+- Add a guide under `docs/features/<domain>/` and link it in the [index](docs/README.md).
+  Put runnable demos in `examples/intro/`, `scientific/`, `control/` or `integrations/`.
+- Keep wheel tooling in `tools/packaging/`, verification in `tools/quality/`
+  and repository audits in `tools/maintenance/`.
+
 ## Adding a kernel (the golden path)
 
-Every new op lands with a numeric test **first**. The workflow:
+Every new op lands with a numeric test **first**. Pick the same [domain](kernels/README.md)
+for shader, wrapper and tests. Run one domain with e.g.
+`ctest --test-dir build -L numerics --output-on-failure`.
 
-1. Write the MSL in the relevant `kernels/*.metal` (buffers at indices `0..k-1`,
+1. Write the MSL in the relevant `kernels/<domain>/*.metal` (buffers at indices `0..k-1`,
    push constant at index `k`, guard `if (gid >= n) return;`). If it's a new file,
-   add an `embed_metal(...)` line in `CMakeLists.txt`.
-2. Add a `_into` C++ wrapper in `src/ops/` (header in `include/metalsci/ops/`) that
+   list its domain-relative path (e.g. `core/elementwise.metal`) in `kernels/Sources.cmake`.
+2. Add a `_into` C++ wrapper in `src/ops/<domain>/` (header in `include/metalsci/ops/`) that
    takes explicit dims and does **not** wait — so a scheduler can chain a whole step
-   and sync once. Mirror `src/ops/nn.mm`.
-3. Add a `TEST(...)` in `tests/cpp/` comparing the GPU output to a **double-precision
+   and sync once. Mirror `src/ops/nn/nn.mm`.
+3. Add a `TEST(...)` in `tests/cpp/<domain>/` comparing the GPU output to a **double-precision
    CPU reference**. Each `TEST(...)` auto-registers as its own CTest case. Add the
    file to `TEST_SRCS` in `CMakeLists.txt` if it's new.
 4. Tolerances: `1e-6` for `+ − × ÷` (safe-math is bit-exact), `1e-4` for `exp`/`log`.
@@ -59,8 +106,13 @@ Every new op lands with a numeric test **first**. The workflow:
 - **Buffers** are always `MTLResourceStorageModeShared` (unified memory). Never
   introduce a `Private` buffer without a blit path — it breaks the `memcpy`
   assumption centralized in `MetalBuffer`.
-- **Python**: keep the public surface in `python/metalsci/__init__.py`; the ctypes
-  binding lives in `python/metalsci/_capi/` and must set `argtypes`/`restype` for **every**
+- **Python**: implement operations in their domain module, list public names in
+  `__all__`, and re-export common names from `python/metalsci/__init__.py` rather
+  than adding forwarding wrappers. Keep optional framework imports out of the base
+  import path. Cover aliases and installation behavior in `tests/python/core/test_package_api.py`.
+  For packaging changes, run `.venv/bin/python tools/packaging/build_wheel.py --jax-ffi`
+  to test a fresh installation outside the checkout.
+- **ctypes**: bindings in `python/metalsci/_capi/` must set `argtypes`/`restype` for **every**
   function (an unset `c_void_p` argtype truncates 64-bit handles → segfault).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the layering and the

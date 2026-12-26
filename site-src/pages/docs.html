@@ -16,43 +16,43 @@ Each also records approaches that were tried and measured as worse.</p>
 <table aria-label="Precision and linear algebra documents">
 <thead><tr><th>Document</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><a href="{{gh:docs/features/REPRODUCIBLE_REDUCTIONS.md}}">Reproducible reductions</a></td><td>Order-independent float32 sums, dots and GEMV with CPU/GPU bit checks.</td></tr>
-<tr><td><a href="{{gh:docs/features/REFINED_SOLVE.md}}">Dense SPD refinement</a></td><td>Mixed-precision correction, reproducible residuals and comparisons with LAPACK.</td></tr>
-<tr><td><a href="{{gh:docs/features/REFINED_BATCH.md}}">Refined batches</a></td><td>Factorisation and refinement for each tiny system in one GPU dispatch, reaching 4.8e-17 median error.</td></tr>
-<tr><td><a href="{{gh:docs/features/BATCHED_SOLVE.md}}">Batched tiny solves</a></td><td>One thread per 2×2 to 8×8 system, with LU or Cholesky.</td></tr>
-<tr><td><a href="{{gh:docs/features/GPU_CHOLESKY.md}}">GPU Cholesky</a></td><td>A blocked right-looking factorisation, with two refuted optimisations recorded.</td></tr>
-<tr><td><a href="{{gh:docs/features/DF64_PRECISION.md}}">df64 precision</a></td><td>Double-single arithmetic, about 48 bits, on a GPU with no <code>double</code>.</td></tr>
-<tr><td><a href="{{gh:docs/features/COMPENSATED_REDUCTIONS.md}}">Compensated reductions</a></td><td>Neumaier sums: 127× more accurate on adversarial input, at no measurable cost.</td></tr>
+<tr><td><a href="{{gh:docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md}}">Reproducible reductions</a></td><td>Order-independent float32 sums, dots and GEMV with CPU/GPU bit checks.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/REFINED_SOLVE.md}}">Dense SPD refinement</a></td><td>Mixed-precision correction, reproducible residuals and comparisons with LAPACK.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/REFINED_BATCH.md}}">Refined batches</a></td><td>Factorisation and refinement for each tiny system in one GPU dispatch, reaching 4.8e-17 median error.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/BATCHED_SOLVE.md}}">Batched tiny solves</a></td><td>One thread per 2×2 to 8×8 system, with LU or Cholesky.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">GPU Cholesky</a></td><td>A blocked right-looking factorisation, with two refuted optimisations recorded.</td></tr>
+<tr><td><a href="{{gh:docs/features/numerics/DF64_PRECISION.md}}">df64 precision</a></td><td>Double-single arithmetic, about 48 bits, on a GPU with no <code>double</code>.</td></tr>
+<tr><td><a href="{{gh:docs/features/core/COMPENSATED_REDUCTIONS.md}}">Compensated reductions</a></td><td>Neumaier sums: 127× more accurate on adversarial input, at no measurable cost.</td></tr>
 </tbody>
 </table>
 
 <h2 id="resident">GPU-resident workflows and runtime</h2>
 <p><a href="{{link:resident.html}}">Follow the workflow guide</a> or inspect the implementation notes below.</p>
 <table aria-label="Resident workflow notes"><thead><tr><th>Technical note</th><th>Coverage</th></tr></thead><tbody>
-<tr><td><a href="{{gh:docs/features/MLX_PEAKS.md}}">GPU peak fitting</a></td><td>Automatic starts and resident Gaussian, Lorentzian and Voigt fits.</td></tr>
-<tr><td><a href="{{gh:docs/features/MLX_BOOTSTRAP.md}}">Resident bootstrap</a></td><td>Seeded draws, failed-fit masks and percentile intervals.</td></tr>
-<tr><td><a href="{{gh:docs/features/SIGNAL_PLANS.md}}">Spectral plans</a></td><td>Reusable polynomial projections and fused preprocessing.</td></tr>
-<tr><td><a href="{{gh:docs/features/ASYNC_MPS.md}}">Asynchronous MPS</a></td><td>Submission, completion and shared buffer ownership.</td></tr>
-<tr><td><a href="{{gh:docs/features/FIT_CALIBRATION.md}}">Host fit calibration</a></td><td>Opt-in local performance profiles.</td></tr>
-<tr><td><a href="{{gh:docs/features/FIT_WORKSPACE.md}}">Fit workspace</a></td><td>Bounded scratch buffers for synchronous fits.</td></tr>
-<tr><td><a href="{{gh:docs/features/CTYPES_BINDINGS.md}}">Native Python bindings</a></td><td>Shared ctypes declarations and lazy imports.</td></tr>
+<tr><td><a href="{{gh:docs/features/mlx/MLX_PEAKS.md}}">GPU peak fitting</a></td><td>Automatic starts and resident Gaussian, Lorentzian and Voigt fits.</td></tr>
+<tr><td><a href="{{gh:docs/features/mlx/MLX_BOOTSTRAP.md}}">Resident bootstrap</a></td><td>Seeded draws, failed-fit masks and percentile intervals.</td></tr>
+<tr><td><a href="{{gh:docs/features/signal/SIGNAL_PLANS.md}}">Spectral plans</a></td><td>Reusable polynomial projections and fused preprocessing.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/ASYNC_MPS.md}}">Asynchronous MPS</a></td><td>Submission, completion and shared buffer ownership.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/FIT_CALIBRATION.md}}">Host fit calibration</a></td><td>Opt-in local performance profiles.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/FIT_WORKSPACE.md}}">Fit workspace</a></td><td>Bounded scratch buffers for synchronous fits.</td></tr>
+<tr><td><a href="{{gh:docs/features/engineering/CTYPES_BINDINGS.md}}">Native Python bindings</a></td><td>Shared ctypes declarations and lazy imports.</td></tr>
 </tbody></table>
 <h2 id="fitting">Fitting and differentiation</h2>
 <table aria-label="Fitting and differentiation documents">
 <thead><tr><th>Document</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><a href="{{gh:docs/features/CURVE_FITTING.md}}">Batched curve fitting</a></td><td>Gaussian peaks and exponential decays on Metal, from NumPy or MLX.</td></tr>
-<tr><td><a href="{{gh:docs/features/VOIGT.md}}">Voigt profiles</a></td><td>Metal Faddeeva evaluation, derivatives and accuracy limits.</td></tr>
-<tr><td><a href="{{gh:docs/features/ADVANCED_FITTING.md}}">Advanced fitting</a></td><td>Image and spectral fits, automatic starting values, uncertainty and robust losses.</td></tr>
-<tr><td><a href="{{gh:docs/features/CPU_FIT_BASELINE.md}}">CPU fit baseline</a></td><td>Matched native CPU and Metal solver measurements.</td></tr>
-<tr><td><a href="{{gh:docs/features/CPU_FIT_ROUTING.md}}">Host routing</a></td><td>Opt-in CPU selection and precision.</td></tr>
-<tr><td><a href="{{gh:docs/features/FIT_RELIABILITY.md}}">Fit reliability</a></td><td>Metal Huber and soft L1 losses.</td></tr>
-<tr><td><a href="{{gh:docs/features/MULTI_PEAK.md}}">Overlapping peaks</a></td><td>Metal variable projection.</td></tr>
-<tr><td><a href="{{gh:docs/features/SIGNAL.md}}">Signal processing</a></td><td>NumPy and MLX spectral preprocessing.</td></tr>
-<tr><td><a href="{{gh:docs/features/FIT_INFERENCE.md}}">Fit inference</a></td><td>Bootstrap intervals and model comparison.</td></tr>
-<tr><td><a href="{{gh:docs/features/MEASUREMENTS.md}}">Observed measurements</a></td><td>Validation on NIST reference datasets and other real data.</td></tr>
-<tr><td><a href="{{gh:docs/features/FIT_GRAD.md}}">Fit gradients</a></td><td>Implicit reverse-mode differentiation for JAX and MLX.</td></tr>
-<tr><td><a href="{{gh:docs/features/DIFFERENTIABLE_BATCHED_SOLVE.md}}">Differentiable batched solve</a></td><td>JAX FFI, reverse-mode rules and control simulations.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/CURVE_FITTING.md}}">Batched curve fitting</a></td><td>Gaussian peaks and exponential decays on Metal, from NumPy or MLX.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/VOIGT.md}}">Voigt profiles</a></td><td>Metal Faddeeva evaluation, derivatives and accuracy limits.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/ADVANCED_FITTING.md}}">Advanced fitting</a></td><td>Image and spectral fits, automatic starting values, uncertainty and robust losses.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/CPU_FIT_BASELINE.md}}">CPU fit baseline</a></td><td>Matched native CPU and Metal solver measurements.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/CPU_FIT_ROUTING.md}}">Host routing</a></td><td>Opt-in CPU selection and precision.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/FIT_RELIABILITY.md}}">Fit reliability</a></td><td>Metal Huber and soft L1 losses.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/MULTI_PEAK.md}}">Overlapping peaks</a></td><td>Metal variable projection.</td></tr>
+<tr><td><a href="{{gh:docs/features/signal/SIGNAL.md}}">Signal processing</a></td><td>NumPy and MLX spectral preprocessing.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/FIT_INFERENCE.md}}">Fit inference</a></td><td>Bootstrap intervals and model comparison.</td></tr>
+<tr><td><a href="{{gh:docs/features/engineering/MEASUREMENTS.md}}">Observed measurements</a></td><td>Validation on NIST reference datasets and other real data.</td></tr>
+<tr><td><a href="{{gh:docs/features/optimize/FIT_GRAD.md}}">Fit gradients</a></td><td>Implicit reverse-mode differentiation for JAX and MLX.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/DIFFERENTIABLE_BATCHED_SOLVE.md}}">Differentiable batched solve</a></td><td>JAX FFI, reverse-mode rules and control simulations.</td></tr>
 </tbody>
 </table>
 
@@ -60,10 +60,10 @@ Each also records approaches that were tried and measured as worse.</p>
 <table aria-label="Systems documents">
 <thead><tr><th>Document</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><a href="{{gh:docs/features/DEVICE_ROUTING.md}}">Device routing</a></td><td>How <code>device="auto"</code> uses measured crossovers, and why residency moves them by about 50×.</td></tr>
-<tr><td><a href="{{gh:docs/features/CHUNKED_TRAINING.md}}">Chunked training</a></td><td>Many SGD steps in one command buffer, making each step about 4.4× cheaper.</td></tr>
-<tr><td><a href="{{gh:docs/features/WHEELS.md}}">Binary wheels</a></td><td>How to build and verify a self-contained macOS arm64 wheel.</td></tr>
-<tr><td><a href="{{gh:docs/features/PRIOR_ART.md}}">Prior art</a></td><td>Literature on reproducibility, refinement and differentiable solvers.</td></tr>
+<tr><td><a href="{{gh:docs/features/core/DEVICE_ROUTING.md}}">Device routing</a></td><td>How <code>device="auto"</code> uses measured crossovers, and why residency moves them by about 50×.</td></tr>
+<tr><td><a href="{{gh:docs/features/nn/CHUNKED_TRAINING.md}}">Chunked training</a></td><td>Many SGD steps in one command buffer, making each step about 4.4× cheaper.</td></tr>
+<tr><td><a href="{{gh:docs/features/engineering/WHEELS.md}}">Binary wheels</a></td><td>How to build and verify a self-contained macOS arm64 wheel.</td></tr>
+<tr><td><a href="{{gh:docs/features/numerics/PRIOR_ART.md}}">Prior art</a></td><td>Literature on reproducibility, refinement and differentiable solvers.</td></tr>
 <tr><td><a href="{{gh:docs/PJRT_PLUGIN.md}}">PJRT plugin (archived)</a></td><td>Why there is no native JAX Metal device.</td></tr>
 </tbody>
 </table>

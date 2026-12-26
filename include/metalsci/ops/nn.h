@@ -7,7 +7,7 @@ class KernelLibrary;
 class Dispatcher;
 class MetalBuffer;
 
-// Compile + register kernels/nn.metal into `lib`. Call once. Provides the neural-
+// Compile + register kernels/nn/nn.metal into `lib`. Call once. Provides the neural-
 // net op set the MLP training path needs beyond matmul. These are resident `_into`
 // ops (write into a pre-allocated `out`, take explicit dims, do NOT wait) so a
 // scheduler can chain a whole train step on one queue and wait once, like

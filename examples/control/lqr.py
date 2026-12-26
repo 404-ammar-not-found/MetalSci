@@ -11,19 +11,15 @@ Cholesky solve, one GPU thread per (scenario, column of B^T P A). The Joseph for
 keeps P symmetric positive semi-definite in f32 where the textbook
 `Q + A^T P A - A^T P B K` loses symmetry to cancellation.
 
-Verified against `scipy.linalg.solve_discrete_are` in tests/python/test_control.py.
+Verified against `scipy.linalg.solve_discrete_are` in tests/python/control/test_control.py.
 
 Run:  .venv/bin/python examples/control/lqr.py
 """
 from __future__ import annotations
 
-import os
-import sys
 import time
 
 import numpy as np
-
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "python"))
 
 # (nx, nu) groups; 4 x 1024 = 4096 scenarios. Batched solves need one n per call,
 # so scenarios with the same dimensions are batched together.
@@ -87,7 +83,7 @@ def riccati(A, B, Q, R, Qf, horizon: int, solver=None):
     A = jnp.asarray(A, jnp.float32); B = jnp.asarray(B, jnp.float32)
     Q = jnp.asarray(Q, jnp.float32); R = jnp.asarray(R, jnp.float32)
     P_T = jnp.broadcast_to(jnp.asarray(Qf, jnp.float32), A.shape)
-    Bt, At = jnp.swapaxes(B, -1, -2), jnp.swapaxes(A, -1, -2)
+    Bt = jnp.swapaxes(B, -1, -2)
 
     def step(P, _):
         PB = P @ B

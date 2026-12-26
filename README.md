@@ -1,4 +1,6 @@
-# MetalSci 
+# MetalSci
+
+[Installation](#installation) · [Quickstart](#quickstart) · [Choose an API](#which-api-should-i-use) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md)
 
 **Built for scientists, engineers and developers who want to use the GPU they already own.**
 
@@ -13,7 +15,7 @@ bitwise-reproducible reductions and differentiable GPU solvers for JAX.
 On an **Apple M4 Pro**, MetalSci solved **100,000 independent 6×6 systems in 2.26 ms**
 versus 70.1 ms for NumPy float64 (**31× faster**). In a separate accuracy test across
 100,002 systems of size 2×2 through 8×8, median relative forward error was **4.8e-17**.
-[See the benchmark, accuracy tests, and limits](docs/features/REFINED_BATCH.md).
+[See the benchmark, accuracy tests, and limits](docs/features/linalg/REFINED_BATCH.md).
 
 The speedup applies to large batches of small systems. For a single dense positive-definite
 system, CPU LAPACK was faster through N=8192, so the default solver uses the CPU.
@@ -27,40 +29,40 @@ Fit Gaussian peaks or exponential decays with one GPU dispatch. On an M4 Pro,
 arrays or **17.9 ms** from resident MLX arrays (warmed medians). This solver uses
 float32. It returns parameters, residual sums of squares and a status for every fit.
 
-For host arrays, an [optimized multicore C++ baseline](docs/features/CPU_FIT_BASELINE.md)
+For host arrays, an [optimized multicore C++ baseline](docs/features/optimize/CPU_FIT_BASELINE.md)
 was faster than Metal for these two models. With resident MLX inputs, Metal won
-on exponential traces. See [observed measurements](docs/features/MEASUREMENTS.md)
+on exponential traces. See [observed measurements](docs/features/engineering/MEASUREMENTS.md)
 for convergence on spectroscopy, adsorption and microscopy data.
 
-After [installation](#installation), run the demo or [fit your own data](docs/features/CURVE_FITTING.md):
+After [installation](#installation), run the demo or [fit your own data](docs/features/optimize/CURVE_FITTING.md):
 
 ```bash
-.venv/bin/python examples/fit_curves.py --batch 100000 --output fits.npz --plot fits.png
+.venv/bin/python examples/scientific/fit_curves.py --batch 100000 --output fits.npz --plot fits.png
 ```
 
 Omit `initial` to estimate starting parameters. Metal also fits **Lorentzian spectra**
-and **axis-aligned 2D Gaussian images**. The [advanced API](docs/features/ADVANCED_FITTING.md)
+and **axis-aligned 2D Gaussian images**. The [advanced API](docs/features/optimize/ADVANCED_FITTING.md)
 adds native Metal Voigt profiles, weights, bounds and covariance for built-in models.
 Custom functions and robust losses default to SciPy. Explicit Metal also supports
-[Huber and soft L1](docs/features/FIT_RELIABILITY.md). For plain Gaussian peaks and decays,
+[Huber and soft L1](docs/features/optimize/FIT_RELIABILITY.md). For plain Gaussian peaks and decays,
 `backend="cpu"` selects native CPU and `backend="auto"` opts into
-[host routing](docs/features/CPU_FIT_ROUTING.md). Use `precision="refined"` for
-hybrid float64/Metal corrections or [differentiate a fit](docs/features/FIT_GRAD.md)
+[host routing](docs/features/optimize/CPU_FIT_ROUTING.md). Use `precision="refined"` for
+hybrid float64/Metal corrections or [differentiate a fit](docs/features/optimize/FIT_GRAD.md)
 with JAX or MLX. Check `result.backend` and `result.converged`.
 
 ![Four noisy Gaussian traces and their fitted peaks](docs/images/curve_fit.png)
 
 ## Map overlapping spectral peaks
 
-The [hyperspectral demo](examples/hyperspectral_peaks.py) fits two Gaussian bands
+The [hyperspectral demo](examples/scientific/hyperspectral_peaks.py) fits two Gaussian bands
 and a linear background to each pixel of a synthetic 48 × 48 cube. With shared
 starting guesses, all **2,304** Metal fits converged on an M4 Pro. The center
 RMSE across both bands was **0.00359 nm** against the known simulated centers.
 This measures recovery on synthetic data, not accuracy on real instruments.
 
 ```bash
-.venv/bin/python examples/hyperspectral_peaks.py                  # print errors
-.venv/bin/python examples/hyperspectral_peaks.py --save maps.png  # requires Matplotlib
+.venv/bin/python examples/scientific/hyperspectral_peaks.py                  # print errors
+.venv/bin/python examples/scientific/hyperspectral_peaks.py --save maps.png  # requires Matplotlib
 ```
 
 ![Known and fitted center maps for two overlapping bands](docs/images/hyperspectral_peaks.png)
@@ -72,7 +74,7 @@ without a NumPy conversion between stages. From the repository root:
 
 ~~~python
 import mlx.core as mx
-from examples.hyperspectral_peaks import make_cube
+from examples.scientific.hyperspectral_peaks import make_cube
 from metalsci import mlx, signal
 
 x, cube, _, _ = make_cube()
@@ -88,40 +90,51 @@ print(fit.converged.sum().item(), "of", fit.status.size)
 The mask is diagnostic. These shared guesses recovered all 2,304 pixels with
 0.00359 nm center RMSE. Omitting `initial` enables GPU seeding: in this
 example 2,297 pixels converged, but center RMSE on those pixels rose to
-0.170 nm. Check peak identity as well as status for difficult overlaps. See [spectral plan limits](docs/features/SIGNAL_PLANS.md)
-and [resident fitting](docs/features/MLX_PEAKS.md).
+0.170 nm. Check peak identity as well as status for difficult overlaps. See [spectral plan limits](docs/features/signal/SIGNAL_PLANS.md)
+and [resident fitting](docs/features/mlx/MLX_PEAKS.md).
 
 ## Which API should I use?
 
+See the [generated Python reference](docs/API.md) for signatures and concrete
+backend support. For example, `ms.operators.lookup("linalg.matmul").resident`
+returns `("mps", "metal")` without allocating a tensor or probing the GPU.
+
+Start with `import metalsci as ms`. Related operations live together, e.g.
+`ms.linalg.solve` and `ms.linalg.cholesky`. Existing short names such as `ms.solve`
+refer to the same functions. Import optional adapters separately, for example
+`import metalsci.mlx as mlx`.
+
 | Task | Entry point | What to check |
 |---|---|---|
-| Resample Gaussian or exponential fits on MLX | [`mlx.bootstrap`](docs/features/MLX_BOOTSTRAP.md) | Supply initial values and a seed; check successful draws. |
-| Measure host fitting routes | [`use_fit_profile`](docs/features/FIT_CALIBRATION.md) | Profiles are opt-in and local to your build. |
-| Queue resident matrix products | [`matmul_resident_mps_async`](docs/features/ASYNC_MPS.md) | Wait on each job before host access. |
-| Fit independent peaks or decays | [`optimize.curve_fit`, `mlx.curve_fit`](docs/features/CURVE_FITTING.md) | Check `result.converged` before using each row. |
-| Smooth or baseline-correct spectra | [`signal`](docs/features/SIGNAL.md) | The last axis holds samples. |
-| Fit overlapping peaks | [`optimize.fit_peaks`](docs/features/MULTI_PEAK.md) | Supply the peak count or initial parameters. |
-| Estimate intervals or compare models | [`stats.bootstrap`, `stats.compare_models`](docs/features/FIT_INFERENCE.md) | Check successful refit counts and finite scores. |
-| The same f32 bits after reordering a sum or dot | [`repro.sum`, `repro.dot`, `repro.gemv`](docs/features/REPRODUCIBLE_REDUCTIONS.md) | Compare CPU and GPU bit patterns, not tolerances. |
-| Solve one dense SPD system | [`solve`](docs/features/REFINED_SOLVE.md) | Check convergence and backward error; request `device="gpu"` to measure refinement. |
-| Refine many tiny systems | [`refine.batched_solve`](docs/features/REFINED_BATCH.md) | Check the pivot diagnostics before using solutions. |
-| Differentiate through many small systems | [`bsolve.solve`](docs/features/DIFFERENTIABLE_BATCHED_SOLVE.md) | Use JAX reverse mode and the FFI-enabled build. |
-| Fast, accurate sums without a bitwise guarantee | [`reduce_sum`](docs/features/COMPENSATED_REDUCTIONS.md) | Compare error and throughput with the uncompensated tree. |
+| Reuse GPU matrices | [Tensor and execution plans](docs/features/core/TENSORS.md) | Use `out=` for repeated products; `.numpy()` copies to the host. |
+| Multiply matrices | [`linalg`](docs/features/linalg/LINALG.md) | Use `matmul_cpu` for NumPy matrices, `matmul` for eager JAX output, or resident buffers for repeated GPU work. |
+| Resample Gaussian or exponential fits on MLX | [`mlx.bootstrap`](docs/features/mlx/MLX_BOOTSTRAP.md) | Supply initial values and a seed; check successful draws. |
+| Measure host fitting routes | [`use_fit_profile`](docs/features/optimize/FIT_CALIBRATION.md) | Profiles are opt-in and local to your build. |
+| Queue resident matrix products | [`matmul_resident_mps_async`](docs/features/linalg/ASYNC_MPS.md) | Wait on each job before host access. |
+| Fit independent peaks or decays | [`optimize.curve_fit`, `mlx.curve_fit`](docs/features/optimize/CURVE_FITTING.md) | Check `result.converged` before using each row. |
+| Smooth or baseline-correct spectra | [`signal`](docs/features/signal/SIGNAL.md) | The last axis holds samples. |
+| Fit overlapping peaks | [`optimize.fit_peaks`](docs/features/optimize/MULTI_PEAK.md) | Supply the peak count or initial parameters. |
+| Estimate intervals or compare models | [`stats.bootstrap`, `stats.compare_models`](docs/features/optimize/FIT_INFERENCE.md) | Check successful refit counts and finite scores. |
+| The same f32 bits after reordering a sum or dot | [`repro.sum`, `repro.dot`, `repro.gemv`](docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md) | Compare CPU and GPU bit patterns, not tolerances. |
+| Solve one dense SPD system | [`solve`](docs/features/linalg/REFINED_SOLVE.md) | Check convergence and backward error; request `device="gpu"` to measure refinement. |
+| Refine many tiny systems | [`refine.batched_solve`](docs/features/linalg/REFINED_BATCH.md) | Check the pivot diagnostics before using solutions. |
+| Differentiate through many small systems | [`bsolve.solve`](docs/features/linalg/DIFFERENTIABLE_BATCHED_SOLVE.md) | Use JAX reverse mode and the FFI-enabled build. |
+| Fast, accurate sums without a bitwise guarantee | [`reduce_sum`](docs/features/core/COMPENSATED_REDUCTIONS.md) | Compare error and throughput with the uncompensated tree. |
 
 ## What the tests establish
 
-Run `bash tools/verify_numerics.sh` for three correctness passes, separate timing tests
+Run `bash tools/quality/verify_numerics.sh` for three correctness passes, separate timing tests
 and benchmarks. Install the `mlx` extra to include MLX curve-fitting tests.
 The optional MuJoCo cross-check requires a separate install.
 
-- At 2²⁴ resident inputs, `benchmarks/bench_repro.py` measured **0.834 ms** for the
+- At 2²⁴ resident inputs, `benchmarks/numerics/bench_repro.py` measured **0.834 ms** for the
   reproducible sum versus **0.478 ms** for the tree. Nine launch shapes returned one bit pattern.
   Exact integer bins preserve cancellation that a short floating-point accumulator can lose.
-- The [dense solver tests](tests/python/test_refine.py) compare against known solutions
+- The [dense solver tests](tests/python/linalg/test_refine.py) compare against known solutions
   and LAPACK using forced Metal execution. The [accuracy plot](docs/images/refine_accuracy.png)
   separates plain f32, refinement, and CPU f64.
-- The [control tests](tests/python/test_control.py) check gains against SciPy, recover
-  simulated masses through gradients, and stabilize a cart-pole. The [Kalman tests](tests/python/test_kalman.py)
+- The [control tests](tests/python/control/test_control.py) check gains against SciPy, recover
+  simulated masses through gradients, and stabilize a cart-pole. The [Kalman tests](tests/python/control/test_kalman.py)
   check confidence intervals and show that deliberately mistuned noise fails them.
 
 ## Capabilities
@@ -165,7 +178,7 @@ wheels only for those).
 Upgrading from jaxmetal? Rebuild and reinstall using the commands below, then use
 `import metalsci` and rename any `JAXMETAL_*` environment settings to `METALSCI_*`.
 
-**Binary install:** with a [precompiled Apple Silicon wheel](docs/features/WHEELS.md),
+**Binary install:** with a [precompiled Apple Silicon wheel](docs/features/engineering/WHEELS.md),
 install the local file without CMake or a separate native build:
 
 ```bash
@@ -173,8 +186,8 @@ python -m pip install ./metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl
 ```
 
 **From source:** build the native library alongside the editable Python package.
-Use `tools/build_wheel.py --jax-ffi` to package a platform wheel; plain `uv build`
-alone does not bundle the native library.
+Plain `uv build` bundles the native library in an arm64 platform wheel. Use
+`tools/packaging/build_wheel.py --jax-ffi` for the optional JAX FFI handlers.
 
 ```bash
 brew install cmake ninja
@@ -201,6 +214,69 @@ elsewhere, point at it with `METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib`.
 
 ## Quickstart
 
+### Keep matrix products on the GPU
+
+This path needs NumPy and the native library, not JAX. Upload once, use `@`
+on two GPU matrices, and download only when you need the result.
+
+~~~python
+import numpy as np
+import metalsci as ms
+
+a = np.arange(6, dtype=np.float32).reshape(2, 3)
+with ms.tensor(a) as x, ms.tensor(a.T) as y, x @ y as result:
+    print(result.sum(mode="reproducible"))  # 83.0
+    print(result.numpy())                    # [[5, 14], [14, 50]]
+~~~
+
+For repeated products [reuse a plan and output](docs/features/core/TENSORS.md).
+[Standalone plans and scientific workloads](docs/features/engineering/SCALING.md)
+cover graph replay with replacement inputs, asynchronous submissions, tiled
+grouping, mixed-radix FFTs and sparse matrix products and solves.
+
+Contiguous GPU float32 tensors support broadcasting, reshape views, transpose,
+[scheduled arithmetic and axis reductions](docs/features/core/SCHEDULING.md),
+[Cholesky and tiny batched solves](docs/features/linalg/LINALG.md). See the
+[resident residual example](examples/intro/resident_residual.py) for output reuse.
+[Mixed graphs, scoped memory reuse and scientific primitives](docs/features/core/GRAPHS.md)
+compose these operations without implicit downloads. Existing NumPy, JAX and MLX
+entry points remain separate.
+
+For fixed resident expressions, [compile the graph](docs/features/core/COMPILATION.md)
+once and let MetalSci assign temporary storage:
+
+```python
+import metalsci as ms
+
+x, w, bias = ms.ones((128, 64)), ms.eye(64), ms.ones(64)
+with ms.compile_graph(lambda a, b, c: ((a @ b) + c).mean(1), x, w, bias) as plan:
+    assert plan.execute().sum() == 256
+```
+
+[Operator and precision policies](docs/features/engineering/CONFORMANCE.md)
+describe automatic common-subexpression elimination and square fusion,
+strided binary operands, MPS transpose views and explicit transfers through
+`ms.interop`. Uniform and nonuniform interpolation live in `ms.interpolate`;
+resident mean, variance and covariance are also available through `ms.stats`.
+
+[Native plans and grouped reductions](docs/features/engineering/PLANS.md)
+include `Graph.variance`, `Graph.trapezoid` and `Graph.interp`, plus GPU
+`argmin`, `argmax`, `histogram`, `scatter_add` and `segment_sum`. Indices
+are resident float32 values. For example, `ms.histogram(ms.argmax(scores, 1), 8)`
+counts winning columns of an eight-column score matrix without downloading it.
+
+[e-means clustering](docs/features/cluster/EMEANS.md) accepts host sample rows:
+`fit = ms.cluster.emeans(data, k=8, epochs=3, seed=42)`. The default uses native
+C++ CPU assignment. Set `device="metal"` for GPU assignment with float64 host
+updates, or `device="resident"` for float32 GPU training. Add `gpu_shuffle=True`
+to generate permutations on the device instead of in NumPy.
+
+[Native execution](docs/features/engineering/NATIVE.md) includes batched SPD
+corrections, FFT scheduling and a traceable fixed-step ODE path:
+`ms.integrate.rk4_autonomous(lambda y: -y, x, 0, 1, steps=8)`.
+
+### Reproducible sums and refined solves
+
 ```python
 import numpy as np
 import metalsci
@@ -222,41 +298,41 @@ loss = lambda rhs: jnp.sum(metalsci.bsolve.solve(jnp.float32(A[None]), rhs) ** 2
 print(jax.jit(jax.grad(loss))(jnp.float32(b[None])))
 ```
 
-For CPU/GPU selection see [device routing](docs/features/DEVICE_ROUTING.md).
+For CPU/GPU selection see [device routing](docs/features/core/DEVICE_ROUTING.md).
 
 ## Build and run
 
 ```bash
 # Train the MLP on MNIST: correctness gate, benchmark, then the SGD loop.
-.venv/bin/python examples/train_mnist.py --batch 512 --hidden 1024 --lr 0.5 --epochs 25
+.venv/bin/python examples/scientific/train_mnist.py --batch 512 --hidden 1024 --lr 0.5 --epochs 25
 
 # Test suites. The C++ tests are the authoritative GPU gate.
 ctest --test-dir build --output-on-failure
 .venv/bin/python -m pytest tests/python
 METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
 
-.venv/bin/python benchmarks/bench_repro.py
-.venv/bin/python benchmarks/bench_refine.py --plot
-.venv/bin/python benchmarks/bench_bsolve.py
+.venv/bin/python benchmarks/numerics/bench_repro.py
+.venv/bin/python benchmarks/linalg/bench_refine.py --plot
+.venv/bin/python benchmarks/linalg/bench_bsolve.py
 
 # Benchmarks, each reproducing the tables below.
-.venv/bin/python benchmarks/bench_cholesky.py
-.venv/bin/python benchmarks/bench_batched_solve.py
-.venv/bin/python benchmarks/bench_reduce.py
-.venv/bin/python benchmarks/bench_df64.py
+.venv/bin/python benchmarks/linalg/bench_cholesky.py
+.venv/bin/python benchmarks/linalg/bench_batched_solve.py
+.venv/bin/python benchmarks/core/bench_reduce.py
+.venv/bin/python benchmarks/numerics/bench_df64.py
 ```
 
 ## Benchmarks
 
-On the M4 Pro, [2,048 noisy Gaussian doublets](docs/features/MULTI_PEAK.md)
+On the M4 Pro, [2,048 noisy Gaussian doublets](docs/features/optimize/MULTI_PEAK.md)
 with 201 samples each took **9.92 ms** with automatic starts and **6.39 ms**
 with supplied starts. All fits converged in both runs. Reproduce with
-`python benchmarks/bench_multi_peak.py --scipy 64`; the SciPy comparison
+`python benchmarks/optimize/bench_multi_peak.py --scipy 64`; the SciPy comparison
 checks center agreement on a subset, not relative throughput.
 
 ### MNIST training
 
-`examples/train_mnist.py` runs the correctness gate, a GPU-versus-CPU benchmark, and the
+`examples/scientific/train_mnist.py` runs the correctness gate, a GPU-versus-CPU benchmark, and the
 training loop, holding weights and activations on the GPU throughout. Architecture:
 `784 → 1024 → 10` with ReLU activations, softmax cross-entropy loss, and plain SGD.
 
@@ -270,8 +346,8 @@ FINAL test accuracy: 98.12%  best=98.15%   (PASS >= 97%)
 ### Training step latency
 
 Measured on an M4 Pro. Reproduce with
-`examples/train_mnist.py --bench-only --batch <B> --hidden <H>`, or sweep both backends with
-`examples/train_mnist.py --calibrate`.
+`examples/scientific/train_mnist.py --bench-only --batch <B> --hidden <H>`, or sweep both backends with
+`examples/scientific/train_mnist.py --calibrate`.
 
 | Batch | `hidden=128` GPU | CPU | Speedup | `hidden=1024` GPU | CPU | Speedup |
 |------:|-----------------:|----:|:-------:|------------------:|----:|:-------:|
@@ -288,14 +364,14 @@ SGD steps into one command buffer, caching the MPS kernel and matrix objects, us
 transpose flags instead of materialising transposes, coalescing compute encoders, and
 parallelising the bias-gradient reduction together cut per-step time by about 4.4× and moved
 the crossover to roughly batch 60 at `hidden=128`. Full details in
-[docs/features/CHUNKED_TRAINING.md](docs/features/CHUNKED_TRAINING.md).
+[docs/features/nn/CHUNKED_TRAINING.md](docs/features/nn/CHUNKED_TRAINING.md).
 
 Below that crossover the CPU still wins, and that is a hard limit rather than a missing
 optimisation: a Metal command buffer round trip does not go below about 95 µs, while the whole
 CPU step at batch 1 takes about 20 µs. `metalsci.Mlp(device="auto")` therefore routes to
 whichever backend a measured cost model favours, reports the choice on `.device`, and can be
 re-fitted on other hardware with `--calibrate` or overridden with `METALSCI_MLP_DEVICE`; see
-[docs/features/DEVICE_ROUTING.md](docs/features/DEVICE_ROUTING.md).
+[docs/features/core/DEVICE_ROUTING.md](docs/features/core/DEVICE_ROUTING.md).
 
 ### Numerics
 
@@ -324,15 +400,15 @@ It is effectively free, because both kernels are memory-bound well below the M4 
 | 16.8 M (67 MB) | 171 GB/s | 175 GB/s | 1.02× |
 | 67.1 M (268 MB) | 214 GB/s | 212 GB/s | 0.99× |
 
-Reproduce with `benchmarks/bench_reduce.py`. The kernels require safe math — every compensation
+Reproduce with `benchmarks/core/bench_reduce.py`. The kernels require safe math — every compensation
 term is algebraically zero and a fast-math build would fold it away, silently degrading them to a
 plain tree sum; `TEST(ReduceCompensatedBeatsNaive)` guards against that. Full details in
-[docs/features/COMPENSATED_REDUCTIONS.md](docs/features/COMPENSATED_REDUCTIONS.md).
+[docs/features/core/COMPENSATED_REDUCTIONS.md](docs/features/core/COMPENSATED_REDUCTIONS.md).
 
 ### Matrix multiplication
 
 Three backends sit behind one API. Compute-only measurements from
-`benchmarks/bench_matmul.py`, with GPU-resident operands, M4 Pro, f32:
+`benchmarks/linalg/bench_matmul.py`, with GPU-resident operands, M4 Pro, f32:
 
 | N | MPS (GFLOP/s) | Hand-written MSL | Accelerate (CPU) | MPS / CPU |
 |--:|--------------:|-----------------:|-----------------:|:---------:|
@@ -351,7 +427,7 @@ GPUs have no f32 matrix unit.
 ```
 metalsci (Python: repro, bsolve, matmul, Mlp) -> ctypes or XLA FFI -> flat C ABI
    ->  C++ ops (repro / batched_solve / mlp / matmul / nn / reduce)  ->  Metal runtime
-   ->  kernels/*.metal and MPS
+   ->  kernels/<domain>/*.metal and MPS
 ```
 
 **One command buffer per training step.** The naive implementation, allocating a command buffer
@@ -375,7 +451,7 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 - **`metalsci.ffi.matmul`** is jittable. It lowers to an XLA FFI custom call and composes with
   native JAX operations inside `jax.jit`. Note the limitation: the surrounding computation runs
   on the CPU backend, so operands are copied to the GPU on each call. Demonstrated in
-  `examples/ffi_jit.py`.
+  `examples/integrations/ffi_jit.py`.
 - **`metalsci.bsolve.solve`** uses a custom reverse rule. For `Ax=b` and output cotangent
   `g`, solve `Aᵀv=g`; the input cotangents are `−vxᵀ` and `v`. See [simulation examples](examples/control/).
 - A native Metal PJRT device is **not pursued**. The [design notes](docs/PJRT_PLUGIN.md) are archived.
@@ -384,7 +460,7 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 - Metal arithmetic is f32 or emulated extended precision, not native f64. Dense GPU refinement
   needs a usable f32 Cholesky factor. Prefer CPU LAPACK for ill-conditioned matrices.
-  See the [prior-art review](docs/features/PRIOR_ART.md) for alternative approaches.
+  See the [prior-art review](docs/features/numerics/PRIOR_ART.md) for alternative approaches.
 - The resident MLP uses plain SGD.
 - The MLP training step is hand-scheduled. Residency is a property of that specific
   implementation, not a general capability of the backend.
@@ -394,17 +470,23 @@ cost in throughput. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE
 
 ## Repository layout
 
+Follow one domain through [kernels](kernels/README.md), [native wrappers](src/ops/)
+and [native tests](tests/cpp/). For example, Cholesky lives in `linalg/` in all
+three trees. Run its domain with `ctest --test-dir build -L linalg`.
+
 ```
 pyproject.toml      PEP 621 metadata; version single-sourced from metalsci.__version__
-python/metalsci/    The package: __init__ (public API), _capi (ctypes), routing, mlp,
-                    repro, refine, bsolve, oracles, ffi, data, reference, signal, stats
+python/metalsci/    Public API: linalg, optimize, signal, stats, mlp, repro, refine
+                    Integrations: jax, ffi, bsolve, mlx; native bindings: _capi/
+                    Private: _core/ (tensors), _dispatch/ (plans), _integrations/ (adapters)
 kernels/            Hand-written MSL, embedded at build time and compiled at runtime
 include/metalsci/   Public C++ headers (metal/, runtime/, ops/, cpu/, capi/)
-src/                C++ / Objective-C++ implementation: metal/, runtime/, ops/, capi/, ffi/
+src/                Native runtime, ops, CPU algorithms, C ABI and optional XLA FFI
+tools/              packaging/ (wheels), quality/ (gates), maintenance/ (audits)
 tests/cpp/          native unit tests, each exposed as an individual CTest case
-tests/python/       accuracy, reproducibility, gradients, simulations and routing
-benchmarks/         One script per feature, reproducing every table in this README
-examples/           control simulations, train_mnist and matmul/FFI demos
+tests/python/       Tests grouped by domain; shared pytest configuration in conftest.py
+benchmarks/         Domain benchmarks, _timing.py and validation/ reference checks
+examples/           intro/, scientific/, integrations/ and control/
 docs/               README.md (index), ARCHITECTURE.md, PJRT_PLUGIN.md, features/
 ```
 

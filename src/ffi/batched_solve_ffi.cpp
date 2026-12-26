@@ -24,7 +24,7 @@
 //
 // n == 1 is handled on the host (a single division); the GPU kernels exist for
 // n in [2, 8]. n > 8 is rejected: above that Apple's batched MPS LU is faster (see
-// docs/features/BATCHED_SOLVE.md), so there is no kernel for it.
+// docs/features/linalg/BATCHED_SOLVE.md), so there is no kernel for it.
 
 #include "xla/ffi/api/ffi.h"
 
