@@ -1,4 +1,4 @@
-"""System identification by gradient descent *through* the GPU solver (Track B, B6).
+"""System identification by gradient descent *through* the GPU solver.
 
 Plant: a cart-pole (pendulum hanging below a cart; theta = 0 is straight down).
 Its equations of motion have a genuinely coupled, configuration-dependent mass

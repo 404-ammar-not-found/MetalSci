@@ -1,5 +1,5 @@
 #pragma once
-// C ABI for Track S (mixed-precision iterative refinement). Built into
+// C ABI for mixed-precision iterative refinement. Built into
 // libmetalsci.dylib. See metalsci::refine_solve_spd (include/metalsci/ops/refine.h).
 #include <stdint.h>
 
@@ -11,7 +11,7 @@ extern "C" {
 // f32 Cholesky on the GPU, df64 residual on the GPU, f32 correction solves.
 //
 //   max_iter      0: plain f32 factor-and-solve (converged = 0); 1..1000 refinements
-//   reproducible  nonzero: bitwise launch-invariant residual (R7); groups/tg set its
+//   reproducible  nonzero: bitwise launch-invariant residual; groups/tg set its
 //                 launch (<= 0 picks defaults; tg <= 1024). Ignored when zero.
 //   iters, converged, bwd_err, factor_ms   outputs; each may be NULL.
 //     bwd_err = ||b - A x||inf / (||A||inf ||x||inf + ||b||inf), recomputed on the

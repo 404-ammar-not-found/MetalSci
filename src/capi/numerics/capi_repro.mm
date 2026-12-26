@@ -1,4 +1,4 @@
-// C ABI for Track R (include/metalsci/capi/metal_capi_repro.h).
+// C ABI for reproducible reductions (include/metalsci/capi/metal_capi_repro.h).
 #include "metalsci/capi/metal_capi_repro.h"
 
 #include "metalsci/cpu/repro_cpu.h"

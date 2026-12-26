@@ -94,7 +94,7 @@ def main() -> None:
     for path in sorted(PACKAGE.rglob('*.py')):
         errors.extend(violations(path.relative_to(PACKAGE), path.read_text()))
     # Local plans and assistant notes are not distributed documentation.
-    pages = [ROOT / name for name in ('README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'kernels/README.md')]
+    pages = [ROOT / name for name in ('README.md', 'CONTRIBUTING.md', 'kernels/README.md', 'site-src/README.md')]
     pages.extend((ROOT / 'docs').rglob('*.md'))
     for path in sorted(pages):
         errors.extend(broken_links(path, path.read_text()))

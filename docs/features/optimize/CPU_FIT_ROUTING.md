@@ -19,7 +19,7 @@ double = curve_fit('exponential', x, y, backend='cpu', precision='f64')
 
 ## Selection contract
 
-- Omit `backend` (now represented by `None`) for unchanged behavior: built-in
+- Omit `backend` (`None`) for the default behaviour: built-in
   linear-loss fits use Metal, custom models and robust losses use SciPy.
 - Explicit `backend='auto'` opts into **f32** CPU selection for plain Gaussians
   through 512 samples and plain exponentials through 256 samples (512 for at

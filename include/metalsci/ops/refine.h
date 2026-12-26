@@ -1,9 +1,9 @@
 #pragma once
-// Track S: mixed-precision iterative refinement for dense SPD systems.
-//   S1 trsv_solve_f32     correction solve on the Cholesky factor (Accelerate, no copy)
-//   S2 refine_residual    df64 residual on the GPU
-//   S3 refine_solve_spd   the driver (f32 GPU Cholesky + df64 residual + f32 correction)
-//   R7 integration        RefineOptions::reproducible switches the residual to the
+// Mixed-precision iterative refinement for dense SPD systems.
+//   trsv_solve_f32     correction solve on the Cholesky factor (Accelerate, no copy)
+//   refine_residual    df64 residual on the GPU
+//   refine_solve_spd   the driver (f32 GPU Cholesky + df64 residual + f32 correction)
+//   Residual mode        RefineOptions::reproducible switches the residual to the
 //                         bitwise launch-invariant repro_residual_df64 (ops/repro.h)
 // See docs/features/linalg/REFINED_SOLVE.md.
 #include <cstdint>
@@ -21,7 +21,7 @@ class MetalBuffer;
 // registers the Cholesky kernels (the driver needs both in one library).
 void register_refine_kernels(KernelLibrary& lib);
 
-// ---- S1: correction solve -----------------------------------------------------
+// ---- correction solve -----------------------------------------------------
 
 // Solve (L Lᵀ) x = r in place, f32, where L is the [n,n] row-major lower-triangular
 // Cholesky factor left by cholesky_f32 (upper triangle ignored). Two Accelerate
@@ -35,7 +35,7 @@ void trsv_solve_f32(MetalBuffer& L, MetalBuffer& x, int64_t n);
 // to cblas_strsv by trsv_solve_f32 (this thread).
 void trsv_last_blas_ptrs(const void** L, const void** x);
 
-// ---- S2: df64 residual -----------------------------------------------------------
+// ---- df64 residual -----------------------------------------------------------
 
 // r = b - (A_hi + A_lo) x, on the GPU, one threadgroup per row.
 //   A_hi, A_lo  [n,n] f32 (n*n floats each): the two limbs of A
@@ -46,7 +46,7 @@ void refine_residual(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& A_hi,
                      MetalBuffer& A_lo, MetalBuffer& x, MetalBuffer& b,
                      MetalBuffer& r, int64_t n, bool use_df64 = true);
 
-// ---- S3: refinement driver ---------------------------------------------------------
+// ---- refinement driver ---------------------------------------------------------
 
 // Process-wide library with the refine + Cholesky kernels registered (lazily created).
 KernelLibrary& refine_library();
@@ -66,7 +66,7 @@ constexpr int64_t kRefineMaxN = 46340;   // n*n fits int32 (cblas lda, kernel in
 
 struct RefineOptions {
   int max_iter = 10;          // 0: plain f32 factor-and-solve, no refinement
-  bool reproducible = false;  // residual via repro_residual_df64 (R7)
+  bool reproducible = false;  // residual via repro_residual_df64
   int groups = 0;             // repro residual launch; <= 0 default. Ignored otherwise.
   int tg = 0;                 // repro residual launch; <= 0 -> 256. Ignored otherwise.
 };

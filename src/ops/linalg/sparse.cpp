@@ -53,7 +53,7 @@ CSR::CSR(int m,int n,int nz,const int32_t* ptr,const int32_t* index,const float*
 }
 void CSR::encode(Dispatcher& d,MetalBuffer& x,MetalBuffer& out,int width, Schedule schedule) const {
   // A single RHS loses occupancy when all long rows cluster in a few groups.
-  // Keep unmeasured widths on the original path in auto mode.
+  // Keep unmeasured widths on stored row order in auto mode.
   if (order_ && (schedule==Schedule::Length ||
                  (schedule==Schedule::Auto && (width==4 || width==16)))) {
     auto pipeline=kernel("csr_ordered");

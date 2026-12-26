@@ -1,4 +1,4 @@
-// Stage 0/1 smoke test: send arithmetic instructions to the GPU and verify the
+// Arithmetic smoke test: send arithmetic instructions to the GPU and verify the
 // results against a CPU reference. Exits non-zero on any mismatch.
 
 #include "metalsci/metal/metal_context.h"

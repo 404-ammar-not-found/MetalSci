@@ -1,4 +1,4 @@
-"""S6: refined batched tiny solves on the GPU (metalsci._refine_batch.batched_solve).
+"""Refined batched tiny solves on the GPU (metalsci._refine_batch.batched_solve).
 
 Reference: a double-double iterative refinement of LAPACK's f64 solve (exact products
 by Dekker splitting), itself checked against exact rational Gaussian elimination
@@ -108,7 +108,7 @@ def _rel_err_exact(x, xe):
 
 @pytest.fixture(scope="module")
 def s6_data():
-    """The S6 acceptance set: 100,002 systems, n in 2..8, cond <= 1e4."""
+    """Test set: 100,002 systems, n in 2..8, cond <= 1e4."""
     per_n = 14286
     out = []
     for n in range(2, 9):

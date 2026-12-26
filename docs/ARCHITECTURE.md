@@ -31,7 +31,7 @@ for supported dtype combinations and explicit scheduling options.
 ## Where to make a change
 
 [Framework design decisions](FRAMEWORK_DESIGN.md) links the upstream guidance and
-explains which abstractions we deliberately defer. [Tensor contracts](features/core/TENSORS.md)
+explains the storage and execution boundaries. [Tensor contracts](features/core/TENSORS.md)
 describe the supported resident operations.
 
 Start at [the package exports](../python/metalsci/__init__.py). The short names
@@ -127,7 +127,7 @@ preserves lazy MLX inputs; algorithms and spectral plans remain in the public mo
 MetalSci builds one shared library, not a separate GPU runtime for every operation.
 Each feature owns its ctypes signatures and wrappers in `python/metalsci/_capi/`
 and its C entry points in `src/capi/`. The Python package re-exports the flat API,
-so callers need not know which module implements an operation. The newer refinement
+so callers need not know which module implements an operation. The refinement
 and reproducibility APIs bind their own symbols lazily.
 
 - `_capi/_runtime.py` locates and loads the dylib and defines pointer conversions.
@@ -140,6 +140,28 @@ and reproducibility APIs bind their own symbols lazily.
 The C ABI is declared in `include/metalsci/capi/`. Objective-C++ wrappers in
 `src/ops/` encode operations from `kernels/<domain>/*.metal`. Python never holds Objective-C
 objects directly. FFI targets are compiled only when `JAX_FFI_INCLUDE_DIR` is set.
+
+### Python bindings
+
+The ctypes helper `_bind(name, restype, *argtypes)` in `_capi/_runtime.py` caches
+functions by name. A conflicting declaration raises `TypeError` rather than changing
+a live signature. Match the native argument widths and order, using `None` for a
+void return and `c_void_p` for opaque handles. The fitting wrappers use immutable
+argument tuples and bind the plain and loss variants independently. Wrappers own
+array validation, backend selection and status handling.
+
+Run `.venv/bin/python -m pytest tests/python/core/test_capi_bindings.py` to check
+signatures, lazy loading, conflicting declarations and resident transfers.
+
+### JAX execution
+
+JAX is optional. Inside `jax.jit`, the CPU backend passes host buffers to XLA FFI
+handlers for [matrix multiplication](../examples/integrations/ffi_jit.py) and
+[differentiable batched solves](features/linalg/DIFFERENTIABLE_BATCHED_SOLVE.md).
+Each call copies inputs to Metal, waits for GPU completion and returns host results.
+MetalSci does not register a PJRT device. For GPU-resident intermediates, use
+[compiled graphs](features/core/COMPILATION.md) outside JAX tracing. See the
+[wheel guide](features/engineering/WHEELS.md) for compatible JAX headers.
 
 ## Runtime primitives (`src/metal`, `src/runtime`)
 

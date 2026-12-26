@@ -43,7 +43,7 @@ void register_refine_kernels(KernelLibrary& lib) {
 }
 
 // ============================================================================
-// S1 -- triangular solves for the correction step
+// triangular solves for the correction step
 // ============================================================================
 
 void trsv_solve_f32(MetalBuffer& L, MetalBuffer& x, int64_t n) {
@@ -67,7 +67,7 @@ void trsv_last_blas_ptrs(const void** L, const void** x) {
 }
 
 // ============================================================================
-// S2 -- df64 residual
+// df64 residual
 // ============================================================================
 
 void refine_residual(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& A_hi,
@@ -88,7 +88,7 @@ void refine_residual(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& A_hi,
 }
 
 // ============================================================================
-// S3 -- refinement driver (+ R7 reproducible residual)
+// refinement driver (+ reproducible residual)
 // ============================================================================
 
 namespace {
@@ -210,7 +210,7 @@ class Solver {
     return true;
   }
 
-  // r = b - A x on the GPU in df64 (S2 kernel, or the R7 reproducible one). Returns
+  // r = b - A x on the GPU in df64 (standard or reproducible kernel). Returns
   // the normwise backward error of the df64-represented x it measured, or +inf if
   // x does not fit f32's range or the residual is not finite.
   double residual(const std::vector<double>& x, std::vector<double>& r) {
@@ -252,8 +252,8 @@ class Solver {
   ReproLaunch launch_;
   double a_norm_ = 0.0, b_norm_ = 0.0;
   std::shared_ptr<MetalBuffer> a_hi_, a_lo_, L_, r_, corr_;
-  std::shared_ptr<MetalBuffer> x2_, b2_;                      // S2: interleaved df64
-  std::shared_ptr<MetalBuffer> x_hi_, x_lo_, b_hi_, b_lo_;    // R7: split limbs
+  std::shared_ptr<MetalBuffer> x2_, b2_;                      // interleaved df64
+  std::shared_ptr<MetalBuffer> x_hi_, x_lo_, b_hi_, b_lo_;    // split limbs
 };
 
 }  // namespace

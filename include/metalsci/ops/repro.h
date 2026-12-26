@@ -1,5 +1,5 @@
 #pragma once
-// Bitwise-reproducible reductions on the GPU (Track R): sum, dot, gemv, axis-0 sum
+// Bitwise-reproducible reductions on the GPU: sum, dot, gemv, axis-0 sum
 // and the df64 residual r = b - A x.
 //
 // Every result is the CORRECTLY ROUNDED exact value (one RNE rounding of an exact
@@ -58,7 +58,7 @@ void repro_gemv(const float* A, const float* x, float* y, int64_t M, int64_t N,
                 ReproLaunch l = {});
 void repro_sum_axis0(const float* a, float* out, int64_t M, int64_t N, ReproLaunch l = {});
 
-// R7 bridge for Track S: out[i] = (b - A x)[i] for square n, computed with A, x and
+// Reproducible residual: out[i] = (b - A x)[i] for square n, computed with A, x and
 // b split to df64 (hi = f32(v), lo = f32(v - hi)), every product exact, one df64
 // rounding per row; out[i] = double(hi) + double(lo). Bitwise invariant to
 // (groups, tg) and to column permutation. groups <= 0 / tg <= 0 pick defaults.

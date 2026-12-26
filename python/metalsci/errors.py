@@ -1,4 +1,4 @@
-"""Catchable framework errors; legacy APIs retain their existing exceptions."""
+"""Catchable framework errors; individual APIs also expose standard Python exceptions."""
 
 __all__ = ["MetalSciError", "ShapeError", "BackendError", "ClosedTensorError", "ExecutionError"]
 

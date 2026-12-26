@@ -1,9 +1,8 @@
 # Synchronous Metal fitting workspace
 
-Plain `curve_fit` used seven new shared Metal buffers per call, weighted fits
-with covariance eleven, and `fit_peaks` six. Repeating a shape can now reuse
-all of them. Only the native synchronous fitting paths participate; public
-buffers, CPU/MLX paths, dispatch, kernels, safe math and routing are unchanged.
+Plain `curve_fit` uses seven shared Metal buffers, weighted fits with covariance
+eleven, and `fit_peaks` six. Repeated shapes can reuse all of them. Only native
+synchronous fitting uses this pool, not public buffers or CPU/MLX fits.
 
 ## Reproduce
 

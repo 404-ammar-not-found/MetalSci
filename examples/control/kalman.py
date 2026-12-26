@@ -1,4 +1,4 @@
-"""Batched constant-velocity Kalman filter with GPU innovation solves (Track B, B5).
+"""Batched constant-velocity Kalman filter with GPU innovation solves.
 
 2-D constant-velocity tracker: state [px, py, vx, vy], measurement [px, py]. Many
 independent tracks are filtered in lock-step with lax.scan; at every step the

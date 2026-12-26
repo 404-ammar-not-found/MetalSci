@@ -1,5 +1,5 @@
 #pragma once
-// Bitwise-reproducible f32 reductions — CPU reference (Track R1).
+// Bitwise-reproducible f32 reductions — CPU reference.
 //
 // ALGORITHM: an EXACT INTEGER SUPERACCUMULATOR, not ReproBLAS binning.
 //
@@ -19,10 +19,10 @@
 // in accumulation or rounding, so FMA contraction and fast math cannot change the
 // result (the inputs are reinterpreted as uint32 bits).
 //
-// Why not ReproBLAS's K=3 binned summation (the plan's suggestion)? Its error bound
+// Why not ReproBLAS's K=3 binned summation? Its error bound
 // is relative to max|x| (~n * 2^-(W(K-1)) * max|x|), not to the sum: on cancelling
 // data (sum << max|x|) it cannot meet "<= 2 ulp of the exact sum". See
-// docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md, "Refuted".
+// docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md, "Accuracy and performance controls".
 //
 // CONSTANTS (must match kernels/numerics/repro.metal and python/metalsci/repro_ref.py):
 //   kLimbs = 20  -> 640 bits. Products occupy bits [0, 554] (2^-298 .. 2^256);
@@ -75,7 +75,7 @@ void acc_to_df64(const ReproAcc& a, float* hi, float* lo);
 // true iff the normalised limbs and flags are equal.
 bool acc_equal(const ReproAcc& a, const ReproAcc& b);
 
-// Plan-compatible names (the plan called the accumulator "BinnedF32").
+// Compatibility aliases for the integer superaccumulator.
 using BinnedF32 = ReproAcc;
 inline void binned_init(BinnedF32& a) { acc_init(a); }
 inline void binned_add(BinnedF32& a, float x) { acc_add(a, x); }

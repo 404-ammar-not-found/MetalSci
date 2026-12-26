@@ -1,4 +1,4 @@
-// S6: refined batched tiny solves (kernels/linalg/refine_batch.metal, ops/refine_batch).
+// Refined batched tiny solves (kernels/linalg/refine_batch.metal, ops/refine_batch).
 //
 //   RefineBatched*   f32 LU + three-limb refinement, one GPU thread per system
 //

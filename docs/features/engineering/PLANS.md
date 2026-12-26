@@ -1,7 +1,7 @@
 # Native layouts, execution plans and grouped reductions
 
 The [C++ Tensor](../../../include/metalsci/core/tensor.h) owns an allocation and
-checked per-view metadata. Both binding paths now construct it for Tensor and
+checked per-view metadata. Both binding paths construct it for Tensor and
 StridedView. Python normalizes slice syntax and caches the native shape as an
 immutable tuple; closing a wrapper drops its native lease. Dimensions, offset and
 signed element strides must describe addresses inside the original allocation.
@@ -65,7 +65,7 @@ scanning nonmembers for every feature.
 ## Measurements and reproducibility
 
 M4 Pro, 31 alternating warmed resident calls, median ± MAD in µs. Each pair was
-checked for bitwise agreement before timing. The baseline uses the previous
+checked for bitwise agreement before timing. The baseline uses a
 multi-operation composition on this build, not another scientific library.
 
 | 64 × 64, last axis | Composed | Native |
@@ -73,12 +73,9 @@ multi-operation composition on this build, not another scientific library.
 | Centered variance | 461.25 ± 25.50 | 123.50 ± 5.63 |
 | Uniform trapezoid | 806.71 ± 23.63 | 118.46 ± 6.62 |
 
-Metadata has a cost. In the initial migration benchmark, portable inferred
-reshape increased from the earlier 1.22 to 2.03 µs and cached allocation from
-1.55 to 3.07 µs. These are historical comparisons, not paired builds. Nanobind
-measured 0.55 and 1.39 µs respectively. A same-shape view now shares the
-immutable native object instead of rebuilding it. Don't infer an end-to-end
-speedup from binding latency.
+Same-shape views share the immutable native object. With nanobind, inferred
+reshape and cached allocation measured 0.55 and 1.39 µs respectively. Binding
+latency alone does not predict end-to-end performance.
 
 A matched compiler experiment trained Clang instrumentation on 3,072 rows and
 measured 4,096 rows, 32 features and 32 clusters, 24 fixed-order CPU e-means

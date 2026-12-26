@@ -1,10 +1,10 @@
-// Track R: bitwise-reproducible reductions (exact integer superaccumulator).
+// Bitwise-reproducible reductions (exact integer superaccumulator).
 //
 //   ReproCpu*      CPU reference (src/cpu/repro_cpu.cpp)
 //   ReproGpu*      GPU sum (kernels/numerics/repro.metal) vs the CPU reference
 //   ReproDot*      exact dot products
 //   ReproGemv*     gemv and the axis-0 reduction
-//   ReproResidual* R7: df64 residual r = b - A x
+//   ReproResidual* df64 residual r = b - A x
 //
 // Every "invariant" test has a companion showing the naive method is NOT invariant
 // on the same kind of data, so none of them can pass vacuously.
@@ -546,7 +546,7 @@ TEST(ReproGemvAxis0MatchesCpuSum) {
   }
 }
 
-// ================================ R7: residual =====================================
+// ================================ residual =====================================
 
 namespace {
 

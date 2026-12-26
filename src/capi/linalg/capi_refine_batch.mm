@@ -1,4 +1,4 @@
-// C ABI for S6 (include/metalsci/capi/metal_capi_refine_batch.h).
+// C ABI for refined batches (include/metalsci/capi/metal_capi_refine_batch.h).
 #include "metalsci/capi/metal_capi_refine_batch.h"
 
 #include "metalsci/metal/metal_context.h"

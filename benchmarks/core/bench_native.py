@@ -1,4 +1,4 @@
-"""Compare native scheduling against the previous Python orchestration."""
+"""Compare native scheduling against Python orchestration."""
 import sys
 from pathlib import Path
 

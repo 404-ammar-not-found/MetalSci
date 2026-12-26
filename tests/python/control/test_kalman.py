@@ -1,4 +1,4 @@
-"""Track B estimation gate (B5): batched Kalman filter, statistically verified.
+"""Estimation gate: batched Kalman filter, statistically verified.
 
 2048 constant-velocity tracks x 200 steps, innovation solves on the GPU. The filter
 is checked three ways: against a NumPy f64 Kalman filter (exactness), and by NEES

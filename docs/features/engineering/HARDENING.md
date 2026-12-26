@@ -1,26 +1,20 @@
-# Framework hardening audit
+# Framework validation
 
-## Findings and changes
+## Execution and ownership checks
 
-The [design review](../../FRAMEWORK_DESIGN.md) and static primitive inventory
-identified 246 multiplication sites in 39 package files, 178 additions in 35,
-and 93 reshapes in 18. These are syntax counts, not duplicated implementations
-or profiles. Preserve independent oracle arithmetic, including the 263-line
-oracle, rather than importing production operations into it. The large native
-MLP and refinement modules retain their specialised scheduling and precision.
+The [framework design](../../FRAMEWORK_DESIGN.md) separates numerical oracles
+from production code. MLP and refinement use specialised scheduling and precision.
 
-- Separate compiler orchestration (27 lines), symbolic expressions and traversal
-  (73), exact interning and fusion policy (43), and storage planning/emission
-  (44). The pass interface is an immutable expression root. No new replay cost.
-- Move graph descriptor checks and encoding out of the 260-line tensor C wrapper
-  into a private ObjC++ translation unit. The 135-line bridge still owns command
-  submission, lifetime and exception handling. The array ABI is separate.
+- Compiler passes operate on immutable expressions. Tracing, interning, fusion
+  and scratch allocation run during compilation, not on each replay.
+- The C bridge translates handles and exceptions. Native plans validate graph
+  descriptors and manage encoding, submission and lifetime.
 - All registered operations expose `op.spec` with backend, arity,
   precision, family and execution entry. Dedicated calls have no numeric graph
   opcode (`-1` sentinel); single-node encodings do not imply public graph support.
   Import checks reject a missing contract, wrong backend or storage mismatch.
   This is registration coverage, not a claim that every public callable is an op.
-- `variance`, `covariance`, `trapezoid`, `trapezoid_grid` and `interp_grid` now
+- `variance`, `covariance`, `trapezoid`, `trapezoid_grid` and `interp_grid`
   check destination capacity and aliasing before writing `out=`. Uniform
   trapezoid supports `keepdims`. Composite operations can still allocate scratch.
   Resident-only operations do not expose fictitious host or float64 choices.
@@ -59,15 +53,13 @@ done
 
 CPU BLAS wins at 512. At 2048 the three GPU implementations are close relative
 to the observed dispersion. This measures one primitive, not training, host
-transfers, or a framework-wide ranking. No routing threshold was changed.
+transfers, or a framework-wide ranking.
 
 ## Installation and replacement
 
-The [wheel matrix](WHEELS.md) exposed a real failure: XLA FFI API 0.5 handlers
-built from JAX 0.12 headers were rejected by API 0.1 on CPython 3.10. Building
-against jaxlib 0.6.2 headers instead passed the same JIT product on CPython
+The [wheel matrix](WHEELS.md) uses jaxlib 0.6.2 headers. XLA FFI handlers built
+for API 0.5 are incompatible with API 0.1. The JIT product check covers CPython
 3.10/3.11/3.12 with JAX 0.6.2/0.10.2/0.12.2 respectively (max error 5.7e-6).
-Use `--jax-ffi --matrix` to repeat. `--previous` installs an older wheel before
-replacement and runs `uv pip check` and the NumPy-only smoke suite. The local
-replacement used a prior development build of 0.8.0, not an earlier release.
-This does not cover every possible optional dependency combination.
+Use `--jax-ffi --matrix` to repeat. The optional `--previous` check installs a supplied
+wheel before replacement and runs `uv pip check` and NumPy-only smoke tests.
+This checks the supplied pair only, not upgrades from all published releases.

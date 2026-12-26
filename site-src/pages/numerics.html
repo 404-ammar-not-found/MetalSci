@@ -64,8 +64,7 @@ this site only builds static HTML and runs no numerics.</p>
   <li>Metal arithmetic is float32 or emulated extended precision, never native float64.</li>
   <li>Dense GPU refinement needs a usable float32 Cholesky factor. Prefer CPU LAPACK for ill-conditioned matrices.</li>
   <li>For a single dense SPD system, CPU LAPACK was faster through N = 8192 on an M4 Pro.</li>
-  <li>The FFI path copies operands on every call and does not register a JAX device. A native PJRT device is
-  <a href="{{gh:docs/PJRT_PLUGIN.md}}">not pursued</a>.</li>
+  <li>The <a href="{{gh:docs/ARCHITECTURE.md}}#jax-execution">JAX FFI path</a> copies operands on every call and does not register a JAX device.</li>
   <li>All benchmarks come from one M4 Pro. Crossovers move on other machines, so re-measure with the scripts in
   <a href="{{tree:benchmarks}}"><code>benchmarks/</code></a>.</li>
 </ul>

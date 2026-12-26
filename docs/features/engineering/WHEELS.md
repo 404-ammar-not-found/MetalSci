@@ -1,14 +1,10 @@
 # Precompiled macOS arm64 wheels
 
-**Previous problem.** Before the PEP 517 backend, `uv build --wheel` produced `metalsci-0.8.0-py3-none-any.whl` without
-`libmetalsci.dylib`. When this wheel is installed outside a checkout, `import metalsci`
-raises `FileNotFoundError: Could not locate libmetalsci.dylib` unless the user has CMake,
-Ninja and the Command Line Tools and builds the library themselves.
 `tools/packaging/build_wheel.py` produces `metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl`. This wheel
 contains the dylib, and a clean `uv pip install` of it runs the native GPU curve fit.
 No compiler or JAX is needed.
 
-Normal `uv build` now builds an sdist and a platform wheel with the C ABI.
+`uv build` produces an sdist and a platform wheel with the C ABI.
 The backend reuses the release builder’s native inspection and RECORD checks.
 Editable installs use the local developer build. Only the internal payload stage
 omits the library; it is never a standalone release artifact.
@@ -129,10 +125,8 @@ RECORD entries.
 
 - The script builds only for arm64. It does not build universal2 wheels, because Apple
   GPUs ship only on arm64 Macs. There is no x86_64 Metal path to test.
-- It has been tested on one machine only. The 14.0 floor comes from the build flags and
-  load commands; the wheel has not run on a real macOS 14 system. GPU behaviour on other
-  Apple GPU families is covered by the repository test suite, not by this script.
-- Building it does not upload or sign it, and it is not notarized. `docs/README.md` does
-  not list this doc yet, because that file is owned elsewhere.
+- The M4 Pro measurements cover one machine. The macOS 14.0 minimum comes from
+  build flags and load commands, not an installation test on macOS 14.
+- The build does not sign, notarise or upload the wheel.
 - `uv build` and `uvx wheel` need network access, or the packages already in the uv cache,
   to fetch `setuptools`, `wheel`, `numpy` and, with `--jax-ffi`, `jax`.

@@ -1,6 +1,6 @@
 # Double-single (df64) extended precision
 
-**Since v0.6.0** · `kernels/numerics/df64.metal` · `src/ops/numerics/df64.mm` · `tests/cpp/numerics/df64_test.cpp` ·
+`kernels/numerics/df64.metal` · `src/ops/numerics/df64.mm` · `tests/cpp/numerics/df64_test.cpp` ·
 `benchmarks/numerics/bench_df64.py`
 
 ## Read this first: residency decides whether it is fast
@@ -13,17 +13,10 @@ speed depends entirely on whether the data is already on the device:
 | **Resident** (`df64_binop_resident`) | **1.65–1.88× FASTER** above ~4M elements |
 | Host operands (`df64_binop`) | ~0.04× — the copies dominate completely |
 
-**An earlier version of this document said df64 was slower than the CPU at every
-size. That was measured on the host path and was wrong as a statement about the
-feature.** The copies, not the arithmetic, were the cost: at 16.7M elements the host
-path takes 74.8 ms and the resident path 2.07 ms — **36× apart**.
-
-The reasoning that produced the wrong claim is worth keeping. Apple Silicon is unified
-memory, so the CPU and GPU share one memory controller and there is no raw bandwidth
-*ratio* to exploit; that part is true. What it missed is that the GPU still achieves
-higher *streaming* bandwidth on this access pattern, and that the emulation arithmetic
-hides under memory latency almost entirely — df64 costs only **12% more than plain f32
-on the GPU** despite moving twice the bytes.
+At 16.7M elements the host path takes 74.8 ms and the resident path 2.07 ms.
+Unified memory does not eliminate the cost of copying host arrays into Metal
+buffers. On this streaming workload, resident df64 costs only **12% more than
+plain f32 on the GPU** despite moving twice the bytes.
 
 ## The problem
 
@@ -78,8 +71,7 @@ kernel), plus a plain-f32 stencil with an identical access pattern for compariso
 > **The df64 and f32 kernels take different coefficient layouts** — 3 `(hi, lo)` pairs
 > versus 3 plain floats. Feeding the df64 layout to the f32 kernel hands it
 > `[hi0, lo0, hi1]`, i.e. the wrong coefficients, and makes the comparison flatter
-> df64 by orders of magnitude. This happened during development and produced a bogus
-> "107 trillion×" figure before it was caught.
+> df64 by orders of magnitude.
 
 **Cancellation amplifies relative error at any precision.** If operands are stored to
 relative accuracy `eps` and the result is a factor `R` smaller, the result carries
@@ -137,8 +129,8 @@ Same kernel, 36× slower, entirely because of copying 2×n floats in and out.
 ## Limits and things left out
 
 - **No transcendentals** (`exp`, `log`, `sin`). Each needs its own df64 argument
-  reduction and polynomial; substantial work, no caller yet.
+  reduction and polynomial.
 - **`df64_binop_resident` covers elementwise ops only.** The stencil has no resident
-  entry point yet and still pays the copies.
+  entry point and requires host transfers.
 - **No df64 matmul**, by design — see above.
 - **f32 exponent range.** Values beyond ~3.4e38 overflow where real f64 would not.

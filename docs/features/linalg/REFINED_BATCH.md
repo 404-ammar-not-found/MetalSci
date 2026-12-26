@@ -1,4 +1,4 @@
-# Refined batched tiny solves (S6)
+# Refined batched tiny solves
 
 The f32 GPU batched solve answers 100,002 random systems (n = 2…8, cond ≤ 1e4) with a
 **median forward error of 3.3e-7**. LAPACK in f64 (`np.linalg.solve`) achieves
@@ -15,7 +15,7 @@ ctest --test-dir build -R RefineBatched -V                          # per-n numb
 
 | 100,002 systems, n = 2…8, log-uniform cond in [1, 1e4] | median | p99.9 |
 |---|---:|---:|
-| f32 GPU batched solve (`batched_solve`, B1) | 3.3e-7 | — |
+| f32 GPU batched solve (`batched_solve`) | 3.3e-7 | — |
 | `np.linalg.solve` f64 (LAPACK) | 5.5e-16 | 1.8e-13 |
 | refined, **two** limbs (`limbs=2`) | 5.0e-15 | — |
 | refined, three limbs (default) | **4.8e-17** | **1.2e-16** |
@@ -60,7 +60,7 @@ compile-time constant because there is one kernel for each n. See
 4. **Recombination.** The host computes x = (x₁ + x₂) + x₃ in double. The first sum is
    exact, leaving one rounding for x₃. The host then reverses the scaling.
 
-Outputs include `pivmin` with the same contract as B1. It is exactly 0 for a singular
+Outputs include `pivmin` with the same contract as `batched_solve`. It is exactly 0 for a singular
 system or a non-finite input or output. The kernel also returns `corr = ‖d_last‖/‖x‖`,
 which is never NaN. With `return_info=True`, Python reports `converged = pivmin > 0 &
 finite & corr ≤ 2⁻⁵⁰`.
@@ -129,18 +129,16 @@ METALSCI_PERF=1 METALSCI_DYLIB=$PWD/build/libmetalsci.dylib \
   cost is linear in the input size, uses Grand Central Dispatch across cores and accounts
   for most of the end-to-end time.
 
-## Refuted or rejected
+## Precision and allocation trade-offs
 
 - **Two limbs (df64).** A two-limb copy of A is already wrong by about 2⁻⁴⁸. This puts
-  the median at 5.0e-15, which is 9× LAPACK and 105× the three-limb result. In an earlier
-  exploration at n = 2, it was 12×, which **failed** the 10× bound. Two limbs only
-  narrowly miss or meet the criterion. Three limbs exceed it by two orders of magnitude.
+  the median at 5.0e-15, 9× LAPACK and 105× the three-limb result. At n = 2,
+  the ratio can reach 12×, exceeding the 10× bound.
   `test_two_limbs_miss_the_target` keeps this measurement live.
 - **Two or three refinement steps.** Three steps
-  pass the S6 metric. However, the maximum error was 9e-15 at n = 3, and only about 89%
+  meet the median error target. However, the maximum error was 9e-15 at n = 3, and only about 89%
   of systems met the `converged` threshold. Four steps reached 99.98%, and five reached
   100%. Five is the default ceiling, and the early exit makes the extra steps almost free.
 - **Fresh `MTLBuffer`s per call.** At B = 100,000 and n = 8, the A limbs total 77 MB.
   Faulting in those new pages took 12.7 ms with `iters=0`, compared with 2.8 ms using
-  grow-only per-thread buffers. Serial host splitting cost another 2× before it moved to
-  GCD.
+  grow-only per-thread buffers. GCD parallelises host splitting.

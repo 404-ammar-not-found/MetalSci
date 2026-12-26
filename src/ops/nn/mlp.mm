@@ -59,7 +59,7 @@ MPSMatrix* mps_view(id<MTLBuffer> buf, int64_t rows, int64_t cols) {
 
 // C[M,N] = op(A) @ op(B) with K = interior columns AFTER transposition. The MPSMatrix
 // views always describe the STORED (untransposed) layout — transposeLeft/Right tell
-// MPS to read the transpose, which is why we no longer materialise x^T / h1^T / W2^T.
+// MPS to read x^T / h1^T / W2^T without materialising the transposes.
 Gemm make_gemm(id<MTLDevice> dev, bool tA, bool tB,
                id<MTLBuffer> A, int64_t Arows, int64_t Acols,
                id<MTLBuffer> B, int64_t Brows, int64_t Bcols,
@@ -80,9 +80,7 @@ Gemm make_gemm(id<MTLDevice> dev, bool tA, bool tB,
 }
 
 // A compute encoder held open across consecutive kernel dispatches and closed only
-// when an MPS matmul needs the command buffer (MPS opens its own encoder). This is
-// PyTorch MPS's endKernelCoalescing(): 11 encoders per step collapse to 4, and each
-// encoder boundary we remove is a GPU pipeline flush we no longer pay for.
+// when an MPS matmul needs the command buffer. MPS opens its own encoder.
 struct Coalescer {
   id<MTLCommandBuffer> cmd = nil;
   id<MTLComputeCommandEncoder> enc = nil;

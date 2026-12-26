@@ -1,8 +1,7 @@
 # Standalone plans, grouped reductions and scientific workloads
 
-The question for this phase was whether moving scheduling below the language
-boundary helps a **completed** calculation. On the M4 Pro, avoiding redundant
-scans was the largest win. GPU execution did not generally beat CPU libraries.
+Native scheduling reduces host submissions. Whether it beats a CPU library
+depends on workload size, data residency and the algorithm.
 
 ## Native graph ownership
 
@@ -28,8 +27,8 @@ The C bridge decodes handles into typed shared ownership and translates errors.
 [Slot assignment, broadcast dimensions, frozen replay and recurrence](../../../src/graph/plan.cpp)
 are independent of that adapter. Native library layers are checked for direct
 includes of the C or Python bindings. This is not a complete transitive include
-audit. The radix-2 FFT, array and SPD correction schedules now live in the
-standalone native library. Some older operation-specific adapters still own dispatch.
+audit. The radix-2 FFT, array and SPD correction schedules live in the
+standalone native library. Some operation-specific adapters own dispatch.
 
 `Plan::expression` treats only the last result as observable. Its backwards
 walk kills definitions on writes, including recycled physical slots. It can
@@ -55,7 +54,7 @@ with ms.compile_graph(lambda a: a.T @ a, x) as gram:
 ```
 
 - `execute(*inputs)` and `submit(*inputs)` substitute all positional inputs of
-  a compiled expression for **one call**. The original wrappers must be live.
+  a compiled expression for **one call**. Only default replay needs live example tensors.
   Repeated example storage can receive independent positional bindings. No shape changes, retracing,
   alias with a destination, automatic transfer or replacement of explicit writes.
   A substituted call copies native descriptors, not the device data.
@@ -72,7 +71,7 @@ with ms.compile_graph(lambda a: a.T @ a, x) as gram:
 ## Stable tiled groups and clustering
 
 `segment_sum`, `scatter_add` and `histogram` accept `tiled=True`. The default
-scan is unchanged. [Parallel tiles](../../../kernels/core/buckets.metal) count
+scan visits rows serially. [Parallel tiles](../../../kernels/core/buckets.metal) count
 labels, prefix their private tables and reverse-scatter row numbers in stable
 order. Each output lane then visits only its rows, tile by tile, preserving
 compensated summation order. For n rows, k groups and t = ceil(n/max(256,k))
@@ -111,7 +110,7 @@ ms.testing.assert_close(A @ x, b, rtol=1e-5, atol=1e-6)
   Mixed-radix stages batch all other dimensions and alternate between the output
   and one pair scratch buffer when needed. Forward is unnormalised, inverse scales
   by each radix. Rank 1–16, at most INT32_MAX logical values. Axes with a prime
-  factor above 31 now use [Bluestein convolution](RELIABILITY.md) with additional padding.
+  factor above 31 use [Bluestein convolution](RELIABILITY.md) with additional padding.
   Existing `fft`/`ifft` retain their specialised radix-2 pair ABI and numerics.
 - `ms.sparse.CSR(data, indices, indptr, shape)` validates and uploads signed
   int32 indices and float32 data. `coo` groups rows stably on the host first.
@@ -143,7 +142,7 @@ references. Grouped destinations are preallocated. Clustering is host-to-host.
 | Batched 16×48×64 FFT | SciPy 73.75 ± 9.58 | MetalSci 725.67 ± 178.63 |
 | 32768-row tridiagonal × 16 columns | SciPy 131.42 ± 4.00 | MetalSci 199.88 ± 2.83 |
 
-SciPy won both new scientific comparisons. Rebinding avoids retracing, but was
+SciPy won both scientific comparisons. Rebinding avoids retracing, but was
 not faster than keeping the same bindings. The 1.55× improvement from queueing
 two jobs measures fewer host stalls, not proof of concurrent kernel execution.
 
@@ -182,5 +181,4 @@ for n in 512 2048; do
 done
 ```
 
-Optional competitors require their own framework installations. No backend
-routing threshold, release compiler flag or numerical tolerance was changed.
+Optional competitors require their own framework installations.

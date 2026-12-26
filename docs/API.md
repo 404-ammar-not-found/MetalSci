@@ -621,7 +621,7 @@ Column sums of a 2-D float32 array, each correctly rounded (GPU).
 
 #### `metalsci.repro.residual(A, x, b, *, device: 'str' = 'gpu', groups: 'int' = 0, tg: 'int' = 0) -> 'np.ndarray'`
 
-r = b - A x for square float64 A, reproducible and df64-accurate (Track R7).
+r = b - A x for square float64 A, reproducible and df64-accurate.
 
 #### `metalsci.repro.sum_resident(buf, n: 'int', *, groups: 'int' = 0, tg: 'int' = 0) -> 'np.float32'`
 

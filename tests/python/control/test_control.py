@@ -1,4 +1,4 @@
-"""Track B control gates: LQR (B4), system identification (B6), MPPI (B7).
+"""Control checks: LQR, system identification, MPPI.
 
 Everything is simulation against closed-form or library references, fixed seeds:
   * LQR gains vs scipy.linalg.solve_discrete_are, closed-loop stability, cost
@@ -33,7 +33,7 @@ import sysid   # noqa: E402
 HORIZON = 500
 
 
-# ------------------------------------------------------------------------------ B4
+# ------------------------------------------------------------------------------ LQR
 @pytest.fixture(scope="module")
 def lqr_runs():
     """All 4 x 1024 = 4096 scenarios, Riccati on the GPU, computed once."""
@@ -93,7 +93,7 @@ def test_lqr_cost_matches(lqr_runs):
         assert rel.max() <= 0.01, f"max cost mismatch {rel.max():.2e}"
 
 
-# ------------------------------------------------------------------------------ B6
+# ------------------------------------------------------------------------------ System identification
 def test_sysid_recovers_mass():
     data = sysid.make_data(sysid.M_TRUE, seed=0)
     m, hist = sysid.fit(data, m_init=0.5, iters=500)
@@ -136,7 +136,7 @@ def test_sysid_batched():
     assert err.max() < 1e-3, f"max {err.max():.2e}, {np.sum(err >= 1e-3)} systems off"
 
 
-# ------------------------------------------------------------------------------ B7
+# ------------------------------------------------------------------------------ MPPI
 def test_mppi_stabilises():
     r = mppi.run(n_episodes=20, ticks=300, n_samples=4096, seed=0)
     th = r["qs"][..., 1]                              # [ticks, episodes]

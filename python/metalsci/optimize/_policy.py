@@ -29,7 +29,7 @@ def _select_backend(
     """Return solver and whether Metal needs the extended kernel.
 
     Only explicit 'auto' opts into measured CPU routing. An omitted backend
-    keeps the original defaults, and forced backends must never fall back.
+    uses the default policy, and forced backends must never fall back.
     """
     advanced = custom or loss != "linear"
     requested = {"f32": "metal", "f64": "scipy", "refined": "hybrid"}.get(precision)

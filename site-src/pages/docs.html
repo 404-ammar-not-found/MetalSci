@@ -9,7 +9,7 @@ Each also records approaches that were tried and measured as worse.</p>
   <li><a href="{{gh:README.md}}">README</a>: overview, benchmarks, and a summary of the design.</li>
   <li><a href="{{gh:docs/README.md}}">docs/README.md</a>: the documentation index and conventions for feature docs.</li>
   <li><a href="{{gh:docs/ARCHITECTURE.md}}">ARCHITECTURE.md</a>: layer diagram, runtime primitives, execution surfaces and verification strategy.</li>
-  <li><a href="{{gh:CHANGELOG.md}}">CHANGELOG.md</a> and <a href="{{gh:CONTRIBUTING.md}}">CONTRIBUTING.md</a>.</li>
+  <li><a href="{{gh:CONTRIBUTING.md}}">Contributing</a>: development setup and verification.</li>
 </ul>
 
 <h2 id="precision">Precision and linear algebra</h2>
@@ -20,7 +20,7 @@ Each also records approaches that were tried and measured as worse.</p>
 <tr><td><a href="{{gh:docs/features/linalg/REFINED_SOLVE.md}}">Dense SPD refinement</a></td><td>Mixed-precision correction, reproducible residuals and comparisons with LAPACK.</td></tr>
 <tr><td><a href="{{gh:docs/features/linalg/REFINED_BATCH.md}}">Refined batches</a></td><td>Factorisation and refinement for each tiny system in one GPU dispatch, reaching 4.8e-17 median error.</td></tr>
 <tr><td><a href="{{gh:docs/features/linalg/BATCHED_SOLVE.md}}">Batched tiny solves</a></td><td>One thread per 2×2 to 8×8 system, with LU or Cholesky.</td></tr>
-<tr><td><a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">GPU Cholesky</a></td><td>A blocked right-looking factorisation, with two refuted optimisations recorded.</td></tr>
+<tr><td><a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">GPU Cholesky</a></td><td>Blocked factorisation, panel scheduling and comparison with LAPACK.</td></tr>
 <tr><td><a href="{{gh:docs/features/numerics/DF64_PRECISION.md}}">df64 precision</a></td><td>Double-single arithmetic, about 48 bits, on a GPU with no <code>double</code>.</td></tr>
 <tr><td><a href="{{gh:docs/features/core/COMPENSATED_REDUCTIONS.md}}">Compensated reductions</a></td><td>Neumaier sums: 127× more accurate on adversarial input, at no measurable cost.</td></tr>
 </tbody>
@@ -35,7 +35,7 @@ Each also records approaches that were tried and measured as worse.</p>
 <tr><td><a href="{{gh:docs/features/linalg/ASYNC_MPS.md}}">Asynchronous MPS</a></td><td>Submission, completion and shared buffer ownership.</td></tr>
 <tr><td><a href="{{gh:docs/features/optimize/FIT_CALIBRATION.md}}">Host fit calibration</a></td><td>Opt-in local performance profiles.</td></tr>
 <tr><td><a href="{{gh:docs/features/optimize/FIT_WORKSPACE.md}}">Fit workspace</a></td><td>Bounded scratch buffers for synchronous fits.</td></tr>
-<tr><td><a href="{{gh:docs/features/engineering/CTYPES_BINDINGS.md}}">Native Python bindings</a></td><td>Shared ctypes declarations and lazy imports.</td></tr>
+<tr><td><a href="{{gh:docs/ARCHITECTURE.md}}#python-bindings">Native Python bindings</a></td><td>Shared ctypes declarations and lazy imports.</td></tr>
 </tbody></table>
 <h2 id="fitting">Fitting and differentiation</h2>
 <table aria-label="Fitting and differentiation documents">
@@ -64,7 +64,7 @@ Each also records approaches that were tried and measured as worse.</p>
 <tr><td><a href="{{gh:docs/features/nn/CHUNKED_TRAINING.md}}">Chunked training</a></td><td>Many SGD steps in one command buffer, making each step about 4.4× cheaper.</td></tr>
 <tr><td><a href="{{gh:docs/features/engineering/WHEELS.md}}">Binary wheels</a></td><td>How to build and verify a self-contained macOS arm64 wheel.</td></tr>
 <tr><td><a href="{{gh:docs/features/numerics/PRIOR_ART.md}}">Prior art</a></td><td>Literature on reproducibility, refinement and differentiable solvers.</td></tr>
-<tr><td><a href="{{gh:docs/PJRT_PLUGIN.md}}">PJRT plugin (archived)</a></td><td>Why there is no native JAX Metal device.</td></tr>
+<tr><td><a href="{{gh:docs/ARCHITECTURE.md}}#jax-execution">JAX execution</a></td><td>CPU backend, Metal FFI calls and transfers.</td></tr>
 </tbody>
 </table>
 

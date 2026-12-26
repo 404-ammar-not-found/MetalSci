@@ -51,22 +51,16 @@ P90 absolute center errors were 0.09864 (linear), 0.00189 (Huber), 0.00193
 1.36 ms respectively. These timings depend on the spikes and starting guesses.
 
 `python examples/scientific/validate_measurements.py` reproduces the [ImageJ protocol](../engineering/MEASUREMENTS.md).
-The old result was 42/152 Metal successes with 44 stalls. Subtracting rounded
-Gaussian predictions obscured small improvements on noisy patches. Computing
-exponent changes from parameter differences and using a short `expm1` series
-near zero gave **103/152**, no stalls, with the old initializer. Increasing
-its budget to 120 proposals reached 127 but still had 16 rank losses.
-Instead of increasing the default budget, we replaced image half-height spans
-(which can bridge multiple structures) with centroids and RMS radii weighted by
-squared contrast above one quarter of peak contrast, floored at one grid step
-for widths. Halving those radii lost six previously successful fits.
+Gaussian gain uses exponent changes from parameter differences and a short
+`expm1` series near zero to avoid cancellation. Image seeds use centroids and
+RMS radii weighted by squared contrast above one quarter of peak contrast.
+Widths have a floor of one grid step.
 
-With the new seeds and unchanged 40-proposal limit **113/152** converged on
+With the default 40-proposal limit **113/152** converged on
 Metal (29 limits, 10 rank losses), 121 on SciPy, 105 on both. Absolute center
 coordinate differences on shared successes: median 0.0000122 px, p90 0.0000778,
-max 0.00288. The success sets changed: this is not a claim of improved localization
-accuracy. No QR replacement or relaxed convergence test; normalized float32
-normal equations remain sensitive to conditioning. Not every cell is a single
+max 0.00288. This measures agreement, not localisation accuracy. Normalised
+float32 normal equations are sensitive to conditioning. Not every cell is a single
 axis-aligned Gaussian. Inspect failures and residuals before using centers.
 
 Run `python -m pytest tests/python/optimize/test_fit_reliability.py` after rebuilding.

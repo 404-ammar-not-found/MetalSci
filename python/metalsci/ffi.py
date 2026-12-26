@@ -3,7 +3,7 @@
 `metalsci.ffi.matmul(a, b)` is a **jittable** matmul: it lowers to an XLA FFI
 custom call that dispatches to our Metal (MPS) matmul, so it composes inside
 `jax.jit` with the rest of a JAX program. This is the supported "call native code
-from JAX" mechanism (distinct from a PJRT *device*; see docs/PJRT_PLUGIN.md).
+from JAX" mechanism (distinct from a PJRT *device*; see docs/ARCHITECTURE.md#jax-execution).
 
 Requires libmetalsci built with the FFI handler:
     cmake -S . -B build -G Ninja \\

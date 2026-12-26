@@ -29,11 +29,11 @@ constexpr int64_t kCholNB = 64;
 constexpr NSUInteger kCholTG = 256;         // must match CHOL_TG
 // Block-column strips per trailing update. A22 is symmetric but MPS has no SYRK, so
 // one square GEMM computes both triangles and wastes half the FLOPs; P strips would
-// cut the computed area from m^2 to m^2(P+1)/2P. MEASURED AND REFUTED: at N=4096,
+// cut the computed area from m^2 to m^2(P+1)/2P. Measured at N=4096,
 // P=1 -> 46.1 ms, P=2 -> 46.1, P=4 -> 48.7, P=8 -> 57.6, P=16 -> 71.1. Halving the
 // FLOPs does not help because the trailing GEMM is not compute-bound at rank 64 (502
 // GFLOP/s at M=2048), so narrower strips land in an even less efficient regime and add
-// an MPS encode each. Kept at 1; production does not accept strip-count overrides.
+// an MPS encode each. Production does not accept strip-count overrides.
 constexpr int64_t kCholStrips = 1;
 
 namespace {
@@ -93,12 +93,9 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
   *static_cast<uint32_t*>(status->contents()) = 0u;   // nothing in flight yet
   id<MTLBuffer> st = (__bridge id<MTLBuffer>)status->mtl_handle();
 
-  // Per-phase GPU-time attribution. Puts each phase in its own command buffer and
-  // sums MTLCommandBuffer GPUStartTime/GPUEndTime, which is the GPU's own clock. This
-  // exists because the cheaper METALSCI_CHOL_PHASES approach (skip a phase, time the
-  // rest) is NOT additive -- its numbers summed to more than the whole -- and six
-  // optimisations were attempted against the wrong diagnosis as a result. Slower than
-  // the real path because it adds a round trip per phase; only the ratios are useful.
+  // Profiling sums GPUStartTime/GPUEndTime in separate command buffers.
+  // Execute every phase: skipping one changes the inputs to subsequent phases.
+  // Extra round trips make the ratios more useful than the total time.
   static const bool kProfilePhases = [] {
     const char* e = getenv("METALSCI_CHOL_PROFILE");
     return e && atoi(e) != 0;
@@ -115,13 +112,8 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     auto begin = [&]() { if (!enc) enc = [cmd computeCommandEncoder]; };
     auto flush = [&]() { if (enc) { [enc endEncoding]; enc = nil; } };
 
-    // Hand-written panel TRSM vs MPSMatrixSolveTriangular. MEASURED AND REFUTED:
-    // at N=4096 the MPS path is 62.2 ms against 47.3 ms for the hand kernel. The
-    // earlier dismissal of this API (150 ms at order=4096, serial in the order) was
-    // for the wrong regime, and a standalone probe at order=64 looked promising at
-    // ~0.26 ms per call -- but that fixed ~0.25 ms is real GPU work, not command
-    // buffer round trip, so 64 invocations cost more than the hand kernel total.
-    // Kept behind METALSCI_CHOL_MPS_TRSM=1 so the comparison is reproducible.
+    // Opt-in MPS panel solve. At N=4096 the full factorisation takes 62.2 ms
+    // with MPS versus 47.3 ms with the default one-thread-per-row kernel.
     static const bool kMpsTrsm = [] {
       if (const char* e = getenv("METALSCI_CHOL_MPS_TRSM")) return atoi(e) != 0;
       return false;
@@ -177,10 +169,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
       if (m > 0) {
         {
         if (use_gemm) {
-          // Panel solve as a GEMM: invert L11 once, then L21 = A21 * (L11^-1)^T.
-          // The solve was 65% of the factorisation at ~19 GFLOP/s; the GEMM phase
-          // measured ~0.5%. Five attempts to speed up the solve directly all measured
-          // flat or worse, so this removes it instead of optimising it.
+          // GEMM panel solve: invert L11 once, then L21 = A21 * (L11^-1)^T.
           begin();
           [enc setComputePipelineState:pso_inv];
           [enc setBuffer:a offset:0 atIndex:0];
@@ -212,12 +201,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
           [enc dispatchThreads:MTLSizeMake((NSUInteger)(m * nb), 1, 1)
               threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
         } else if (kMpsTrsm) {
-          // MPSMatrixSolveTriangular at ORDER=nb (64) with m right-hand sides.
-          // This API was dismissed earlier on a measurement at order=4096, where it
-          // is serial in the order and takes 150 ms. That was the wrong regime: the
-          // panel solve is order=64, and measured there it is ~0.1 ms for m=4096,
-          // roughly 4x faster than the hand-written kernel on the phase that is 65%
-          // of the whole factorisation.
+          // Right-side triangular solve of order nb with m independent rows.
           flush();
           MPSMatrix* l11 = window(a, k, k, nb, nb, N);
           MPSMatrix* a21 = window(a, k + nb, k, m, nb, N);
@@ -237,11 +221,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
                      solutionMatrix:a21];
         } else {
         begin();
-        // (2) off-diagonal panel: L21 = A21 · L11⁻ᵀ. One thread per row, so the m
-        // rows are independent — this is where the panel-phase parallelism lives.
-        // Deliberately NOT MPSMatrixSolveTriangular: that is serial in its order and
-        // measured 150 ms at order=4096, but here the order is only nb=64 with m
-        // independent right-hand sides.
+        // (2) L21 = A21 · L11⁻ᵀ. Each thread handles one independent row.
         [enc setComputePipelineState:pso_trsm];
         [enc setBuffer:a offset:0 atIndex:0];
         [enc setBytes:&d length:sizeof(d) atIndex:1];

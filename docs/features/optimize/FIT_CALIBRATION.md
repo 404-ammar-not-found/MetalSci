@@ -36,7 +36,7 @@ native dylib SHA-256 or profile schema change. Use trusted local files only.
 Only plain host f32 Gaussian and exponential fits without a precision override
 participate. Keys require exact model, flattened batch, samples, `max_iter`
 (default 40), and start mode. No interpolation. Unknown keys and noisy or
-close measurements use the original static rule. Omitted/forced backends,
+close measurements use the static rule. Omitted/forced backends,
 explicit precision, advanced options and resident APIs are unaffected. Neither
 arm retries a failed solve on the other. CPU and GPU results need not be
 bit-identical; check each row's convergence, and force a backend for replay.

@@ -1,14 +1,13 @@
-# Audit remediation: numerical and execution contracts
+# Numerical and execution contracts
 
-## What changed
+## Backend guarantees
 
-The original cross-backend probes failed nine tests despite a green correctness suite.
 Run `.venv/bin/python -m pytest tests/python/core/test_{audit,engineering}_contracts.py`.
 The regression cases include optimized Python (`-O`), generated metadata checked against
 independent expectations, and seeded Hypothesis examples for negative strides and replay.
 
-- Tiny solves use the same public 2–8 range on CPU, GPU and auto. CPU no longer returns
-  synthetic ones as pivot diagnostics. For the SPD matrix defined by lower rows `[4]`,
+- Tiny solves support dimensions 2–8 on CPU, GPU and auto. Each backend reports
+  pivot health. For the SPD matrix defined by lower rows `[4]`,
   `[1,4]` and RHS `[1,1]`, even a NaN above the diagonal is ignored: expect `[.2,.2]`
   and `.9375`. A zero pivot or nonfinite active input yields zero health. Discard the
   solution of a flagged system. This ratio is not a condition number.
@@ -17,14 +16,13 @@ independent expectations, and seeded Hypothesis examples for negative strides an
   the float32 exponent range. Resident outputs must be disjoint from DF64 inputs.
 - `compile_graph` rejects symbolic comparisons, truth tests, array conversion and captured
   matrix operands. Pass every resident operand explicitly, e.g. `lambda a, b: a @ b`.
-  A closure capturing the same storage as an input previously changed meaning on replay.
-  Python identity tests (`is`) are not interceptable graph operations. As before, inputs
-  backed by the same original storage must be rebound consistently. `graph.explain()`
+  Python identity tests (`is`) are not interceptable graph operations. Arguments
+  bind independently by position, even when examples share storage. `graph.explain()`
   reports nodes, parameter count, compiler scratch slots/bytes and submissions per replay;
   it does not count private MPS work. Single-use transpose and negation elimination run
   before slot assignment. Manual graph writes remain observable.
 - MLP model and input dimensions, label ranges and training readiness are checked without
-  `assert`. Checked C upload variants return status; legacy void symbols remain for ABI
+  `assert`. Checked C upload variants return status; void symbols provide wrappers for ABI
   compatibility. Callers of raw pointer interfaces still own host extent and lifetime.
 - Negative Cholesky status means execution failure; positive status identifies a failed
   pivot. Production ignores `METALSCI_CHOL_PHASES`, `_NB` and `_STRIPS` overrides.
@@ -37,7 +35,7 @@ opposing infinities. An overflowing subtotal can still lose later cancellation. 
 sums do not guarantee signed-zero bits, preservation of subnormals or permutation
 invariance. For exact cross-order comparisons use the [reproducible path](../numerics/REPRODUCIBLE_REDUCTIONS.md)
 under its own contract. Means retry with power-of-two scaling on nonfinite totals;
-centered variance of the constant `[2e38,2e38]` is now zero. Squared deviations can
+centered variance of the constant `[2e38,2e38]` is zero. Squared deviations can
 still overflow. For grid `[-2e38,2e38]`, values `[0,1]`, query zero returns `.5` rather
 than zero. Coordinates must be finite and strictly increasing.
 
@@ -71,29 +69,27 @@ cmake --build "$d/installed" && "$d/installed/consumer"
 
 ## FFT and sparse measurements
 
-Apple M4 Pro, 31 warmed calls per run, repeated old/new/new/old. Ranges below are the
-two medians per build in µs, not confidence intervals. Use `METALSCI_DYLIB` to select
-compatible builds before and after this change. Replay uses a preallocated output.
+Apple M4 Pro, 31 warmed calls per run. Ranges show two medians in µs, not
+confidence intervals. Replay uses a preallocated output.
 
-| Shape | Prior mixed-radix | New replay | New plan setup |
-|---|---:|---:|---:|
-| 16×48×64, last two axes | 804–850 | 800–812 | 3–4 |
-| 8×257, last axis | 2145–2153 | 289–290 | 214–216 |
-| 4×1031, last axis | 14226–14232 | 466–469 | 245–247 |
-| 64×1024, last axis | 295–299 | 254 | 3 |
+| Shape | Replay | Plan setup |
+|---|---:|---:|
+| 16×48×64, last two axes | 800–812 | 3–4 |
+| 8×257, last axis | 289–290 | 214–216 |
+| 4×1031, last axis | 466–469 | 245–247 |
+| 64×1024, last axis | 254 | 3 |
 
 Binary stages use 2/4/8/16-point register blocks. Axes with factors above 31 use
 Bluestein: cached chirp and transformed convolution kernel, plus two reusable padded
 complex work buffers sized to the largest padded batch. Padding is the next power of
 two at least `2*n-1`; padded element counts must fit INT32_MAX. The result length is
-unchanged. Plan construction now performs GPU work on such axes. The 1031 result is
-about 30× faster than the old direct stage, **not** faster than SciPy. The 48×64 case
-shows no reliable speedup. The original one-dimensional radix-2 APIs are unchanged.
+unchanged. Plan construction performs GPU work on these axes. SciPy is faster
+on these host workloads. The 1-D radix-2 APIs use a dedicated path.
 
 CSR products with a multiple of four columns process four RHS entries together with
 the same per-result FMA order. For 32,768 tridiagonal rows × 16 RHS, scalar medians
 were 303 and 199 µs, packed 203 and 205 µs. No consistent speedup; this does not
-justify new CPU/GPU routing thresholds. Uneven long rows still need a separate study.
+establish a CPU/GPU crossover. See [uneven row scheduling](EXECUTION.md).
 
 ```bash
 .venv/bin/python benchmarks/signal/bench_fft_plans.py --reps 31
@@ -106,7 +102,6 @@ justify new CPU/GPU routing thresholds. Uneven long rows still need a separate s
 The C ABI and installed shader resources are active interfaces. Legacy void uploads
 are compatibility adapters. Keep independent numerical oracles and CPU controls for
 validation. The unselected `matmul_tiled` kernel is an experimental reference, not
-the production `matmul_blocked` path. Historical phase-skipping measurements are not
-correctness evidence. Portable CI checks source contracts and typing; the local
+the production `matmul_blocked` path. Portable CI checks source contracts and typing; the local
 `tools/quality/verify_numerics.sh` gate requires real Metal hardware. See also the
 [wheel matrix](WHEELS.md). Do not run timing gates alongside GPU workloads.

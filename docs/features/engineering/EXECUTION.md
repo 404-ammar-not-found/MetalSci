@@ -21,10 +21,10 @@ with ms.compile_graph(lambda a, b: a - b, x, x) as plan:
     assert plan.execute().sum() == 0
 ```
 
-Both operands initially point to the same allocation. Each node now carries two
+Both operands initially point to the same allocation. Each node carries two
 parameter indices independent of buffer identity. A negative sentinel (-1) marks
 internal or absent operands. Rewrites propagate parameter indices alongside
-operands, including through transpose flags. The legacy pointer-binding ABI remains
+operands, including through transpose flags. The pointer-binding ABI is
 available, but Python uses `metal_plan_parameters` and `metal_plan_apply`.
 Replay checks input shapes and rejects written buffers as replacements. Plans
 remain fixed shape, own their original bindings and reuse their output and scratch.
@@ -32,7 +32,7 @@ Default replay requires live example tensors. Explicit replacements work even af
 closing the examples. Wait for an event before starting another replay.
 
 Pointwise batches, ordinary graph descriptors, frozen plans and asynchronous
-submissions now use `graph::Plan`; synchronous replay waits on the same event path.
+submissions use `graph::Plan`; synchronous replay waits on the same event path.
 Recurrences, tiled grouped reductions and domain-specific encoders still have
 specialised schedules. Metal dispatch checks pipeline availability, buffers,
 inline constant lengths and threadgroup sizes. Reproducible matrix operations and
@@ -61,7 +61,7 @@ for explicit download.
 
 ## Skewed CSR and parallel permutations
 
-`A.matmul(x, schedule='stored')` retains the original CSR path. For matrices whose
+`A.matmul(x, schedule='stored')` processes rows in stored order. For matrices whose
 longest row exceeds eight times the mean, construction also caches a stable row
 permutation by log₂ length (four additional bytes per row). `schedule='length'`
 uses this permutation when available. `schedule='auto'` queries the compiled Metal
@@ -92,9 +92,9 @@ sample below is the range of the two medians (µs), not a confidence interval.
 | 16 | 302–363 | 291–336 |
 | 32 | 279–319 | 304–341 |
 
-The initial heuristic grouped all widths below W. The single-column regression
-refutes that rule. For 4 and 16 the improvements were small relative to run-to-run
-variation; keep stored order as the default. Length grouping can reduce divergence
+Automatic grouping excludes single-column products because they can be slower.
+For 4 and 16 columns the gains are small relative to run-to-run variation. Stored
+order is the default. Length grouping can reduce divergence
 but also concentrate long work in too few threadgroups.
 
 For 16,384×16 samples, 16 centers, 3 epochs and 2,048-row batches, complete resident

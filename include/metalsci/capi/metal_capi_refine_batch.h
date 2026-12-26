@@ -1,5 +1,5 @@
 #pragma once
-// C ABI for S6, refined batched tiny solves (metalsci::refine_batch_solve_f64). Built
+// C ABI for refined batched tiny solves (metalsci::refine_batch_solve_f64). Built
 // into libmetalsci.dylib; bound from python/metalsci/_refine_batch.py.
 //
 // Return codes: 0 ok, 1 runtime/GPU error, 2 invalid argument, 3 no Metal device.

@@ -59,7 +59,4 @@ ctest --test-dir build --output-on-failure    # native tests: the authoritative 
 .venv/bin/python -m pytest tests/python -ra
 bash tools/quality/verify_numerics.sh                 # clean build, three correctness runs, timings</code></pre>
 <p>On a working M4 Pro, the first command printed <code>0.8.0 Apple M4 Pro</code>.</p>
-
-<h2 id="upgrading">Upgrading from jaxmetal</h2>
-<p>Rebuild and reinstall with the commands above. Then change <code>import jaxmetal</code> to
-<code>import metalsci</code> and rename <code>JAXMETAL_*</code> environment variables to <code>METALSCI_*</code>.</p>
+<p>Use <code>import metalsci</code> in Python. Runtime settings use the <code>METALSCI_</code> prefix.</p>

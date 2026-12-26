@@ -7,7 +7,7 @@ threshold below does not include the residual passes or input conversion. Reques
 Metal for the integer-accumulated residual. An explicit CPU override conflicts with
 that request. [Measurements and reproduction commands](../linalg/REFINED_SOLVE.md).
 
-**Since v0.2.0 (MLP), v0.7.0 (scientific ops)** · `python/metalsci/mlp.py` ·
+`python/metalsci/mlp.py` ·
 `python/metalsci/routing.py` · `tests/python/mlp/test_mlp_auto.py` ·
 `tests/python/core/test_routing.py`
 
@@ -28,7 +28,7 @@ metalsci.Mlp(..., device="gpu")                  # force an arm
 METALSCI_MLP_DEVICE=cpu python ...               # or force from the environment
 ```
 
-## The CPU arm introduces no new numerics
+## CPU execution
 
 It delegates to `metalsci.reference` — the pure-NumPy golden reference that is
 already gate-verified against `jax.grad` to ~1e-8. Its matmuls are plain `@`, so they
@@ -36,16 +36,12 @@ run on Accelerate/BLAS: this is a genuinely fast CPU path, not a teaching
 implementation. `test_cpu_arm_matches_gpu_arm` asserts both arms agree on the loss
 and all four parameter arrays after a step.
 
-Writing a second CPU trainer would have meant a second implementation of the
-gradients to keep correct. There was already a verified one in the repo.
 
 ## The model is a crossover, not two cost lines
 
-The obvious approach — fit `time = fixed + marginal × work` per arm and compare — was
-tried and **does not work here**.
-
-Across the ~500× range of `work` the sweep covers, a per-arm linear fit is dominated
-by the large end. The least-squares result was:
+Fitting `time = fixed + marginal × work` separately for each backend biases
+the result towards large workloads. Across the ~500× range of the sweep,
+least squares gives:
 
 ```
 kGpuFixed = 0.1597    kCpuFixed = 0.2154
@@ -165,13 +161,9 @@ checked against a clock is a hardcoded guess:
 
 - **The model is fitted, not derived.** It interpolates the measured grid; well
   outside it (very large `hidden`, tiny `in_dim`) it is extrapolating.
-- **The router lives in Python, not the C ABI.** The original plan put it beside
-  `auto_prefer_gpu` in `capi_matmul.mm`, but the CPU arm is NumPy and there is no C++
-  consumer, so a C-side policy would have had no callers.
-- **It routes at construction, on one batch size.** A trainer that varied batch size
-  across its lifetime would want per-call routing; nothing needs that yet.
-- **`matmul` still has its own separate FLOP-threshold router** and is not covered by
-  `routing.py`.
+- **MLP routing runs in Python** because the CPU trainer uses NumPy. The trainer
+  selects a backend once at construction for the specified batch size.
+- **`matmul` uses a separate FLOP threshold** outside `routing.py`.
 - **`reduce_sum` is not routed.** Its argument is accuracy rather than speed —
   compensated summation is 127× more accurate at no cost — so "which is faster" is the
   wrong question for it.

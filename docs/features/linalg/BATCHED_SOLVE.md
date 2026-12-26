@@ -1,6 +1,6 @@
 # Batched tiny-system solve
 
-**Since v0.5.0** · `kernels/linalg/batched_solve.metal` · `src/ops/linalg/batched_solve.mm` ·
+`kernels/linalg/batched_solve.metal` · `src/ops/linalg/batched_solve.mm` ·
 `tests/cpp/linalg/batched_solve_test.cpp` · `benchmarks/linalg/bench_batched_solve.py`
 
 ## The problem
@@ -144,6 +144,5 @@ than the entire solve.
 - **`spd=True` selects Cholesky** for symmetric positive definite systems.
 - **f32 only.** Apple GPUs have no f64. Forward error tracks `cond · eps_f32`, so
   systems with cond ≳ 1e4 want the CPU regardless of throughput.
-- **No `auto` router.** [DEVICE_ROUTING.md](../core/DEVICE_ROUTING.md) has the machinery and
-  the crossover table above is the input it needs, but nothing calls this from a
-  size-varying path yet.
+- **Host routing.** `batched_solve` defaults to `device="auto"` and uses the
+  [batch-size crossover](../core/DEVICE_ROUTING.md). The resident API runs on the GPU.

@@ -51,8 +51,8 @@ With `s = sigma*sqrt(2)` and `z = (delta + i gamma)/s`:
    5e-6 of the profile's max |dsigma| (measured at gamma/sigma ≈ 5.6).
 3. **Lorentzian limit: `sigma <= 1e-4·gamma`, including sigma = 0.** This branch returns
    `L + (sigma²/2) L''` with `dsigma = sigma L''`. The neglected terms are ≤ ~1e-8 relative. Without
-   the branch, tiny sigma makes `w' ~ (s/delta)²` underflow, so `dcenter`/`dgamma` became 0. At
-   sigma = 1e-30 the old output was 0; it now matches the Lorentzian. This branch is written in
+   the branch, tiny sigma can make `w' ~ (s/delta)²` underflow and zero the derivatives.
+   At sigma = 1e-30 the result matches the Lorentzian. This branch uses
    `r = delta/gamma` with a `1/r` form for |r| > 1, so huge |r| cannot overflow.
 
 Complex division uses Smith's algorithm, so |b|² never overflows for large |z|.
@@ -127,7 +127,7 @@ inputs: 16.7M points in ~32–36 ms of GPU time.
   fast-math reassociation, so with fast math the accuracy would silently fall back to plain Horner
   (~1.4e-7 more absolute error in w).
 
-## Refuted or rejected alternatives
+## Approximation errors
 
 - **The Laplace CF everywhere / below |z| = 5.** At |z| ≥ 4 near the real axis, even 24 levels
   leave a 2.6e-4 relative error in Re w, and at |z| ≥ 3 the error is O(1). The CF does converge for

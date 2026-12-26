@@ -1,4 +1,4 @@
-"""Track R: metalsci.repro on the GPU vs the independent Python oracle (repro_ref)
+"""Metalsci.repro on the GPU vs the independent Python oracle (repro_ref)
 and the exact oracles (oracles.py). Every check is bitwise unless stated."""
 import time
 from fractions import Fraction

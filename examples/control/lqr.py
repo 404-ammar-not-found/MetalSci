@@ -1,4 +1,4 @@
-"""Finite-horizon discrete LQR over thousands of parallel scenarios (Track B, B4).
+"""Finite-horizon discrete LQR over thousands of parallel scenarios.
 
 The Riccati backward pass
 

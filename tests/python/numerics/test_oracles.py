@@ -1,6 +1,6 @@
-"""Tests for the shared numerical oracles (`metalsci.oracles`, plan task T2).
+"""Tests for the shared numerical oracles (`metalsci.oracles`).
 
-Every accuracy claim in Tracks R/S/B is judged against these oracles, so they get
+Every accuracy claim in the reduction and solve tests is judged against these oracles, so they get
 tested first. They are CPU-only and pure Python/NumPy: the module is loaded straight
 from its file so these tests need neither the Metal dylib nor a GPU.
 

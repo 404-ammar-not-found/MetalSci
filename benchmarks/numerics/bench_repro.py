@@ -1,4 +1,4 @@
-"""Reproducible reductions: cost against the tree and Neumaier sums (Track R6).
+"""Reproducible reductions: cost against the tree and Neumaier sums.
 
 All three sums run on the same resident f32 buffer, so the timings measure the
 reduction, not a host copy. Each is the best of `--reps` end-to-end calls

@@ -12,30 +12,15 @@ class MetalBuffer;
 // gradients, and per-batch activations kept GPU-resident. Parameters are uploaded
 // explicitly (set_params) so init matches the JAX/NumPy golden reference exactly.
 //
-// The whole forward+backward+SGD train step is encoded into a SINGLE Metal command
-// buffer (compute encoders + MPS matmuls, automatic intra-command-buffer hazard
-// tracking), committed once and waited on once. That single waitUntilCompleted is
-// the only host sync per step, and it guarantees every parameter update has landed
-// before get_params/next-step reads — the residency condition under which the GPU
-// beats the CPU (params never leave the device across the SGD loop).
-//
-// Buffers are sized to `max_batch` once; every op takes the runtime batch (<= max)
-// so eval can run trailing partial batches without reallocation.
-//
-// ONE COMMAND BUFFER PER STEP IS NOT ENOUGH. Measured on an M4 Pro, a single
-// commit + waitUntilCompleted round trip costs ~140 us of pure driver latency on
-// top of GPU execution, and the ~100 us of CPU-side encoding cannot overlap it
-// because the host is blocked. At hidden=128 that fixed ~0.42 ms swamped the step
-// until batch ~1000. `upload_chunk` + `train_steps` therefore encode up to
-// `chunk_steps` consecutive SGD steps into ONE command buffer: the round trip is
-// paid once per chunk instead of once per step, and encoding step i+1 overlaps
-// the GPU running step i. Steps stay correctly ordered because Metal hazard-tracks
-// within a command buffer, and each step's SGD update is a read-after-write on the
-// same resident parameter buffers.
+// train_step submits a single forward/backward/SGD step. upload_chunk and
+// train_steps encode up to chunk_steps steps per command buffer and wait once
+// for the chunk. Metal hazard tracking orders parameter reads and updates.
+// Activations are sized for max_batch; trailing partial batches do not require
+// reallocation. See docs/features/nn/CHUNKED_TRAINING.md.
 class MLP {
  public:
   // `chunk_steps` sizes the input/label buffers to hold that many consecutive
-  // minibatches (activations stay sized to one). 1 keeps the old per-step behaviour.
+  // minibatches (activations stay sized to one). 1 submits one step at a time.
   MLP(int64_t in_dim, int64_t hidden, int64_t out_dim, int64_t max_batch,
       int64_t chunk_steps = 1);
   ~MLP();

@@ -1,8 +1,7 @@
 # Operator registration and backend contracts
 
 The framework exposes 27 registered operations with 28 resident execution paths, including fused
-squared sums, interpolation, Euclidean norms and triangular solves. Previously only
-matrix multiplication had discoverable backend metadata. See the [generated table](../../API.md).
+squared sums, interpolation, Euclidean norms and triangular solves. See the [generated table](../../API.md).
 
 ```python
 import metalsci as ms

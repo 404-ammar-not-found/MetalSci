@@ -1,5 +1,5 @@
 #pragma once
-// C ABI for the bitwise-reproducible reductions (Track R). Built into
+// C ABI for the bitwise-reproducible reductions. Built into
 // libmetalsci.dylib; bound from python/metalsci/repro.py.
 //
 // Return codes: 0 ok, 1 runtime/GPU error, 2 invalid argument, 3 no Metal device.

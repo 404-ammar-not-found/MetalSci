@@ -44,7 +44,7 @@ float64 inertia evaluation remain host-side.
 Use for float32-tolerant workloads only: update rounding, near ties and revival
 choices can differ. With revival enabled, an extra seed initializes device-side
 weighted draws without replacement, so the subsequent shuffle stream also
-changes. Stable tiled grouping now lets each feature visit only its own cluster's
+changes. Stable tiled grouping lets each feature visit only its own cluster's
 rows, preserving iteration order. Assignment batches of at least 4096 samples
 process four rows per lane. See [measurements](../engineering/SCALING.md). Limits include n ≤ 2²⁴, uint32
 element and revival bounds and the available memory for all samples.
@@ -87,10 +87,9 @@ cmake --build build
 The tests check shuffled updates against an independent per-cluster loop,
 including a partial batch, zero-count recovery and seeded repeatability.
 
-Before native migration, M4 Pro, example above, 11 alternating warmed end-to-end runs: CPU 17.77 ± 0.65 ms,
-hybrid Metal 20.55 ± 5.34 ms (median ± MAD). Both recorded five revivals and
-inertia 108751.478541. The GPU path did not demonstrate a speedup at this size;
-CPU remains the default. This is not a comparison against Lloyd k-means.
+On the M4 Pro, 11 alternating samples of the example above give median ± MAD
+latencies of 4.476 ± 0.020 ms on CPU and 8.431 ± 0.054 ms on hybrid Metal.
+CPU is the default. See [permutation timings](../engineering/EXECUTION.md) for resident fits.
 
 ### Sensitivity to seeds and budgets
 
@@ -102,13 +101,7 @@ error, revivals and incremental peak MetalSci buffer bytes. The minimum tested
 median reaching held-out squared error ≤1.1 times the dimension is reported as
 `best_tested_us` (`null` if never reached). This is not a continuous stopping time.
 Only 2/9 dataset-seed pairs met this target for each of CPU, hybrid and resident;
-GPU shuffle reached 1/9. Peak additional owned Metal bytes reached 149,504 for
+serial GPU shuffle reached 1/9. Peak additional owned Metal bytes reached 149,504 for
 hybrid and 8,848,644 for both resident modes. This excludes host arrays and
 private driver allocations. The chosen noise-energy target is deliberately
 strict, not a global optimum or evidence of superiority over other algorithms.
-
-A paired migration run with a saved copy of the previous Python loop, the same
-inputs and 11 alternating samples measured CPU 16.207 ± 0.104 → 4.476 ± 0.020 ms
-and hybrid Metal 12.133 ± 0.170 → 8.431 ± 0.054 ms. Labels and centers matched
-exactly, while inertia changed from 108751.47854105802 to 108751.47854105812.
-The checked-in benchmark measures the current paths, not that saved snapshot.

@@ -1,4 +1,4 @@
-"""Latency / throughput of the differentiable batched solve (Track B, B8).
+"""Latency / throughput of the differentiable batched solve.
 
 For B in {1, 64, 1k, 4k, 16k, 64k} and n in {3, 6, 8}, p50 and p99 wall-clock per
 call of:

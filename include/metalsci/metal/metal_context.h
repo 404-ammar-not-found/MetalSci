@@ -19,7 +19,7 @@ struct MetalUnavailable : std::runtime_error {
 };
 
 // Owns the single MTLDevice + MTLCommandQueue used by the runtime, and is the
-// factory for device buffers. Process-wide singleton for now (one GPU).
+// factory for device buffers. Process-wide singleton (one GPU).
 class MetalContext {
  public:
   static MetalContext& instance();

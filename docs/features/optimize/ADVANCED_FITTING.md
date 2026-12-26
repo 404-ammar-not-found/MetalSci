@@ -2,7 +2,7 @@
 
 `metalsci.optimize.curve_fit` preserves the leading batch dimensions. Each row is
 an independent fit. Check `result.converged` before using fitted parameters. The
-[original API](CURVE_FITTING.md) explains status codes, MLX and trace file I/O.
+[curve fitting API](CURVE_FITTING.md) explains status codes, MLX and trace file I/O.
 
 ## Models and routing
 
@@ -118,14 +118,12 @@ the weighted Metal fit with automatic initialization and covariance took 19.85 m
 including host transfers. All fits converged. On the first 100 versus SciPy,
 maximum absolute parameter difference was 6.45e-6 and maximum relative standard
 error difference was 2.02e-5. This is a single peak shape with independent noise,
-not a guarantee across arbitrary width ratios. Subtracting rounded Voigt heights
-stalled 12 of 40 noisy fits in an early check. Near the minimum, the solver now
+not a guarantee across arbitrary width ratios. Near the minimum, the Voigt solver
 uses the analytic tangent for tiny trial changes, then checks the actual undamped
 step at the new parameters. A predicted decrease alone never means convergence.
 
-Subtracting rounded predicted heights stalled 8 of 10,000 Lorentzians. Computing
-the difference of the two rational profiles directly removed those stalls without
-relaxing convergence. Tests also compare covariance to analytic weighted linear
+Lorentzian fits compute differences of rational profiles directly to avoid
+cancellation. Tests also compare covariance to analytic weighted linear
 regression and require refined noiseless parameter error below 2e-12 on fixed cases.
 
 ```bash

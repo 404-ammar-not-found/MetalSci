@@ -1,4 +1,4 @@
-// XLA FFI custom-call handler for the batched tiny-system solve (Track B, B1).
+// XLA FFI custom-call handler for the batched tiny-system solve.
 //
 // Makes `metal_batched_solve_f32` callable from inside a jitted JAX program via
 // jax.ffi.ffi_call, so the solve composes with jnp code, jax.grad (through the

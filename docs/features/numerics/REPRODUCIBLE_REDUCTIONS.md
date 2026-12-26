@@ -1,4 +1,4 @@
-# Reproducible reductions (Track R)
+# Reproducible reductions
 
 **Code:** `kernels/numerics/repro.metal`, `src/ops/numerics/repro.mm`,
 `src/cpu/repro_cpu.cpp`, `src/capi/numerics/capi_repro.mm`, `python/metalsci/repro.py`,
@@ -22,7 +22,7 @@ After this feature, `sum`, `dot`, `gemv`, the axis-0 sum and the df64 residual
 `r = b - A x` return **the same bits** whatever the thread count, threadgroup size,
 input permutation or row split, and **the CPU and GPU return the same bits**. The bits
 are also **correct**: each result is the exact value rounded once (round to nearest,
-ties to even), so the error is ≤ 0.5 ulp rather than the plan's ≤ 2 ulp.
+ties to even), so the error is ≤ 0.5 ulp.
 
 ## How it works: an exact integer superaccumulator
 
@@ -51,7 +51,7 @@ value = Σ_k limb[k] · 2^(32k) · 2^-298        k = 0..19, limb[k] is int64
 - **Round once.** Find the most significant bit, take 24 bits (fewer for subnormals),
   and apply round-to-nearest-even using the round bit and a sticky bit. Then assemble
   the f32 bits directly, including the subnormal and overflow-to-Inf cases. The df64
-  collapse (R7) computes `hi = RNE(exact)`, adds `-hi` exactly, and sets
+  collapse computes `hi = RNE(exact)`, adds `-hi` exactly, and sets
   `lo = RNE(exact - hi)`.
 - **Specials** are tracked as OR-ed flag bits, so they are order-independent too.
   NaN → NaN. +Inf together with -Inf → NaN. Otherwise Inf wins. For products,
@@ -92,7 +92,7 @@ the tests can show that it doesn't matter.
 | CPU == GPU bitwise | **65** (n, data) cases, n ∈ {1 … 2^24+7}, random / adversarial / NaN / ±Inf / Inf-Inf / ±0 / subnormal | `ctest -R ReproGpuEqualsCpuBitwise -V` |
 | launch invariance | (1,32), (1,1024), (7,64), (64,256), (1024,256), (4096,128): identical bits | `ctest -R ReproGpuLaunchInvariant` |
 | vs independent Python oracle and `oracles.correctly_rounded_f32` | 200 arrays, **0 ulp**, bitwise | `pytest tests/python/numerics/test_repro.py::test_sum_matches_oracles_on_200_arrays` |
-| R7 residual, 64×64 with ‖r‖/‖b‖ = 1.3e-15 | rel. error **1.6e-15** (bound 2^-44 = 5.7e-14); plain f32 > 1e-3 | `ctest -R ReproResidualAccuracy -V`; Fraction check in `test_residual_accuracy_vs_fraction` |
+| Reproducible residual, 64×64 with ‖r‖/‖b‖ = 1.3e-15 | rel. error **1.6e-15** (bound 2^-44 = 5.7e-14); plain f32 > 1e-3 | `ctest -R ReproResidualAccuracy -V`; Fraction check in `test_residual_accuracy_vs_fraction` |
 
 ### Cost
 
@@ -114,7 +114,7 @@ Measured on an Apple M4 Pro, resident buffers, best of 20 end-to-end calls:
 repro dot  2^24: 108.4 GB/s, 1.238 ms, 13.55 Gelem/s
 ```
 
-The repro sum costs **about 1.6–2.9× the tree sum**, inside the plan's 4× sanity bound
+The repro sum costs **about 1.6–2.9× the tree sum**, within the 4× performance gate
 (`METALSCI_PERF=1 pytest tests/python/numerics/test_repro.py -m perf`). The tree and Neumaier
 sums are bandwidth-bound. The repro sum is compute-bound at roughly 20–30 Gelem/s,
 because each element costs a decode plus two read-modify-writes into a dynamically
@@ -137,7 +137,7 @@ R.sum(x)                             # np.float32, x must be float32 (or exactly
 R.dot(x, y)
 R.gemv(A, x)                         # A [M,N] float32
 R.sum_axis0(a)
-R.residual(A, x, b)                  # float64 in/out, df64-accurate (R7)
+R.residual(A, x, b)                  # float64 in/out, df64-accurate
 R.sum(x, device="cpu")               # C++ reference; identical bits
 R.sum(x, groups=7, tg=64)            # launch shape; never changes the result
 ```
@@ -146,7 +146,7 @@ C++: `metalsci::repro_sum/dot/gemv/sum_axis0` (host pointers), the `*_f32` resid
 forms and `reduce_sum_axis0_repro` in `include/metalsci/ops/repro.h`; CPU reference in
 `include/metalsci/cpu/repro_cpu.h`. C ABI in `include/metalsci/capi/metal_capi_repro.h`.
 
-The **R7 bridge for Track S** is
+The **reproducible refinement residual** is
 `void metalsci::repro_residual(const double* A, const double* x, const double* b, double* out, int n, int groups, int tg)`.
 
 - It splits A, x and b to df64 (`hi = f32(v)`, `lo = f32(v - hi)`) and forms all four
@@ -194,26 +194,21 @@ The **R7 bridge for Track S** is
 
 ## Design choices and trade-offs
 
-- **An integer superaccumulator was used instead of ReproBLAS K=3 binning.** The plan
-  allowed this "if needed to meet guarantees", and it is needed; see Refuted below.
+- **An integer superaccumulator** preserves small terms under cancellation.
   `BinnedF32`/`binned_*` remain as aliases of `ReproAcc`/`acc_*` in `repro_cpu.h`.
 - **Exact integer products replace `two_prod`** for dot, gemv and the residual.
   `two_prod`'s error term is itself an f32 and underflows for tiny products, which
   would make the dot inexact near the subnormal range. The 24×24-bit integer product
   is always exact.
-- **There is no global max-abs pre-pass.** The integer accumulator needs no bin index,
-  so the plan's pass 1 (global max-abs) would be wasted bandwidth.
-- **The fast-math test asserts immunity, not change.** The plan expected a test showing
-  that fast math changes the result. This design is immune, so the test asserts
-  identical bits under fast math. The ability to fail is provided by the companion
-  tests (`*NaiveIsNotReproducible`, `ReproGpuTreeSumIsNotReproducible`,
-  `ReproResidualPlainF32IsWorse`) and by mutation. Two mutations were tried:
-  removing RNE in the CPU rounding fails 11 tests, and dropping the carry limb in the
-  GPU add fails 5.
+- **No global max-abs pass is needed.** The integer accumulator uses no bin index.
+- **Fast-math control.** The integer path must produce identical bits in the
+  fast-math test. Negative controls include `ReproGpuTreeSumIsNotReproducible`
+  and `ReproResidualPlainF32IsWorse`. Compensated floating-point kernels still
+  require safe math.
 
-## Refuted
+## Accuracy and performance controls
 
-- **ReproBLAS-style K=3 binned summation (the plan's design) cannot meet "≤ 2 ulp of
+- **ReproBLAS-style K=3 binned summation cannot meet "≤ 2 ulp of
   the exact sum".**
   - *Why it fails:* its error bound is relative to `max|x|` (about `n·2^-(W(K-1))·max|x|`),
     not relative to the result. On cancelling data the exact sum is about
@@ -223,16 +218,10 @@ The **R7 bridge for Track S** is
     reproducible across permutations, but it misses the exact sum by far more than
     2 ulp: every value below 2^13 is dropped. The superaccumulator is correctly
     rounded on the same data.
-  - *Fallback considered:* raising K until the bins span the whole f32 range (about 21
-    bins) amounts to a slower superaccumulator.
-- **Static-index (register) accumulator for the sum.**
-  - *Hypothesis:* replacing the dynamically indexed limb update with an unrolled
-    `for j in 4..13: l[j] += (j==k) ? t0 : (j==k+1) ? t1 : 0` would keep the
-    accumulator in registers and beat the stack-resident array.
-  - *Result:* **slower**: at 2^20, 0.43 ms (best, 80 groups) vs 0.14 ms (64 groups); at
-    2^24, 0.89–0.92 ms vs 0.57 ms (80–320 groups × 256). Measured with an ad-hoc sweep
-    script, not a checked-in benchmark. 10 selects plus 64-bit adds per element cost more than two
-    cached stack read-modify-writes. Reverted.
+  - Spanning the f32 range with about 21 bins has the storage cost of a superaccumulator.
+- **Dynamic indexing.** At 2^24 elements, static unrolling measures 0.89–0.92 ms
+  versus 0.57 ms for indexed updates (80–320 groups × 256). This comparison
+  uses a separate sweep, not the checked-in benchmark.
 - **More threads is not faster.** At 2^24 the time grows from about 0.85 ms at 64–512
   groups to 1.38 ms at 4096 groups (tg=256), and to 1.77 ms at tg=1024. The
   per-threadgroup normalise-and-merge tail is not free, so the default caps at 160

@@ -85,7 +85,7 @@ def timing(reps):
         gpu_ms, (x, info) = best(lambda: ms.solve(a, b, device='gpu', return_info=True))
         if cpu.device != 'cpu' or info.device != 'gpu' or not info.converged or fwd_err(x, ref) > 1e-11:
             raise RuntimeError((cpu, info))
-        # S7 go/no-go: estimate the triangular portion separately. Use a
+        # Estimate the triangular portion separately. Use a
         # preallocated dense lower factor with the same shape, not host copies.
         lower = np.array(a, order='F', dtype=np.float32)
         rhs = b.astype(np.float32)

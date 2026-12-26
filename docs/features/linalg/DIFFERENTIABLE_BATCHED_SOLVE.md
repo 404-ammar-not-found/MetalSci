@@ -1,6 +1,6 @@
 # Differentiable batched solve
 
-**Since v0.8.0** · `src/ffi/batched_solve_ffi.cpp` · `python/metalsci/bsolve.py` ·
+`src/ffi/batched_solve_ffi.cpp` · `python/metalsci/bsolve.py` ·
 `examples/control/{lqr,kalman,sysid,mppi}.py` · `tests/python/linalg/test_bsolve_grad.py`,
 `test_control.py`, `test_kalman.py` · `benchmarks/linalg/bench_bsolve.py`
 
@@ -55,9 +55,7 @@ correctly.
 
 **Lazy loading.** Importing `bsolve.py` imports neither JAX nor the dylib. Both load
 on the first `solve` call, and a missing piece raises a clear error at that point.
-`test_import_is_lazy` loads the module in a subprocess with `jax` blocked. (The
-package `__init__` currently imports `jax.numpy` itself. That shared file is outside
-Track B; see the limits below.)
+`test_import_is_lazy` loads the module in a subprocess with `jax` blocked.
 
 ## Correctness: tests that can fail
 
@@ -158,28 +156,24 @@ lock-step, so each horizon step is one solve of 81,920 2×2 systems:
 - **n ≤ 8.** Above that, Apple's batched MPS LU beats a thread-per-system kernel
   (BATCHED_SOLVE.md). n > 8 raises `ValueError`.
 - **f32 only.** Forward error grows like `cond · 6e-8`. For cond ≳ 1e4, use the CPU,
-  or refinement (S6 / `metalsci.refine`).
-- **The CPU wins below B ≈ 1k–16k** (see the crossover above). There is no `auto`
-  router on this path yet: under `jit`, the batch size is static, so a trace-time
-  router would be possible, but it isn't built.
+  or refinement (`metalsci.refine`).
+- **The CPU wins below B ≈ 1k–16k** on these workloads. The JAX FFI solve
+  dispatches to Metal without automatic routing.
 - **Reverse mode only.** `jax.jvp` / `jacfwd` raise, because the solve uses
   `custom_vjp`.
 - **`spd=True` gradient is the general-matrix gradient** −b̄xᵀ. That matches what
   `jnp.linalg.solve` returns, but it is not symmetrised. Perturbing only the lower
   triangle (which is all the kernel reads) gives a different directional derivative.
 - **Host round trip on every call.** Inputs arrive as XLA CPU buffers and go
-  memcpy → MTLBuffer → kernel → memcpy. Resident chaining across calls would need the
-  PJRT device, which is not pursued.
-- **`import metalsci` still imports JAX**, through the shared `__init__.py`, which
-  Track B does not own. Only `bsolve.py` itself is lazy. Making the package import
-  JAX-free is an INT-1 item.
+  memcpy → MTLBuffer → kernel → memcpy. The [FFI integration](../../ARCHITECTURE.md#jax-execution)
+  does not register a JAX device. Importing MetalSci does not require JAX.
 - **The LQR scenario set is screened.** Scenarios whose optimal closed loop decays
   slower than |λ| = 0.9, or with ‖P_DARE‖ > 1e3, are redrawn. The redraw rate is 1.35% at (2,1) and ≤ 0.2% for the other groups,
   and `lqr.py` prints it. With ‖P‖ = 3e5, the f32 Riccati recursion overflows at
   t ≈ 310 **with `jnp.linalg.solve` as well**, so that is an f32 limit, not a solver
   limit.
 
-## Refuted / negative results
+## Numerical controls
 
 - **"The GPU solve speeds up MPPI."** Only against `jnp.linalg.solve`, which is 7.7×
   slower. A closed-form 2×2 Cramer inverse in jnp runs at 23.5 ticks/s against the
@@ -194,6 +188,6 @@ lock-step, so each horizon step is one solve of 81,920 2×2 systems:
   β₂ = 0.9.
 - **Finite-difference gradient checks on unscaled systems.** `check_grads` failed
   (abs diff 1.3) on cond-10 matrices with singular values in [0.1, 1]: the central
-  difference truncation error grows like ‖A⁻¹‖³. This was the test's fault, not the
-  VJP's. `jax.grad` agreed with `jnp.linalg.solve` to 1e-5. The gate uses singular
+  difference truncation error grows like ‖A⁻¹‖³. `jax.grad` agrees with
+  `jnp.linalg.solve` to 1e-5. The gate uses singular
   values in [1, 10].

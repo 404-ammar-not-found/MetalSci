@@ -1,4 +1,4 @@
-// Bitwise-reproducible reductions: exact integer superaccumulator (Track R).
+// Bitwise-reproducible reductions: exact integer superaccumulator.
 //
 // Same algorithm and constants as the CPU reference, include/metalsci/cpu/
 // repro_cpu.h — read that header for the design. Summary:
@@ -325,7 +325,7 @@ kernel void repro_rows(device const uint* A    [[buffer(0)]],
     }
 }
 
-// ---- R7: reproducible df64 residual r = b - A x ----------------------------------
+// ---- reproducible df64 residual r = b - A x ----------------------------------
 // A (n x n, row-major) = a_hi (+ a_lo if d.has_alo), x and b df64 (hi, lo). Each row
 // accumulates b_hi + b_lo - sum_c (a_hi + a_lo)(x_hi + x_lo) EXACTLY (four exact
 // f32 products per entry), then collapses to df64 -> r[row] = uint2(hi, lo) bits.

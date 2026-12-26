@@ -115,13 +115,12 @@ relative bound for arbitrarily small residuals.
   bitwise permutation guarantee is implied. Intermediate overflow and underflow
   can invalidate the error-free transforms.
 
-## Refuted
+## Performance and accuracy controls
 
-**A faster Cholesky guarantees a faster solve.** The timing table shows why the
-router cannot reuse the Cholesky threshold. The TRSV estimate is also small
-relative to total time, so the optional blocked GPU TRSV (S7) is a no-go here.
+The solve router uses end-to-end latency, not Cholesky throughput. Triangular
+correction accounts for a small fraction of total time on this workload.
 
-A tree of `df_add(acc, df_mul(a, x))` followed by `df_sub(b, acc)` passed the
-input-scaled check but failed `RefineResidualAccuracy` at N=64. Subtraction exposed
-the bits discarded during the dot product. Tightening the **denominator**, rather
-than merely comparing against f32, caught this. Keep both assertions.
+`RefineResidualAccuracy` checks both input-scaled and residual-relative error.
+At N=64 a tree of `df_add(acc, df_mul(a, x))` followed by `df_sub(b, acc)`
+can pass the first check while failing the second: subtraction exposes bits
+discarded during the dot product.

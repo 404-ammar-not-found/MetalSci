@@ -1,4 +1,4 @@
-"""Refined batched tiny solves on the Apple GPU (S6), f64 in and f64 out.
+"""Refined batched tiny solves on the Apple GPU, f64 in and f64 out.
 
     x = batched_solve(A, b)                       # A [..., n, n], b [..., n], 2 <= n <= 8
     x, info = batched_solve(A, b, return_info=True)

@@ -1,12 +1,12 @@
 # Native execution and binding decision
 
-## Where the time went
+## Scheduling cost
 
-`benchmarks/core/bench_native.py` runs the previous Python orchestration and new
+`benchmarks/core/bench_native.py` runs Python orchestration and
 native path in alternating order, checks output bits and measures 31 completed
 calls after warmup. Inputs are resident. M4 Pro, median ± MAD in µs:
 
-| Workload | Prior | Native | Speedup |
+| Workload | Python | Native | Speedup |
 |---|---:|---:|---:|
 | Autonomous RK4, y'=-y, 4096 states, eight steps | 13512 ± 78 | 417 ± 8 | 32.4× |
 | Real FFT, 4096 samples | 374 ± 5 | 145 ± 2 | 2.58× |
@@ -14,7 +14,7 @@ calls after warmup. Inputs are resident. M4 Pro, median ± MAD in µs:
 
 These are scheduling changes, not general language speedups. The RK4 timing
 includes tracing. The real FFT reads real values directly on its first stage,
-removing the explicit zero vector and stack. The new native scheduler uses at
+removing the explicit zero vector and stack. The native scheduler uses at
 most one scratch pair buffer and alternates destinations based on stage parity.
 The SPD path keeps checked Cholesky separate, then encodes the initial triangular
 solves and all requested corrections in one command buffer. It needs at most
@@ -43,9 +43,9 @@ storage to the exact-size cache through a weak reference; an expired or closed
 cache cannot receive late returns. Each context entry creates a new generation.
 The limit bounds idle bytes only, not live data, GPU scratch or async jobs.
 The Python facade retains context selection and preserves identity-based alias
-checks. Each Python Tensor and signed-stride view now retains a native Tensor.
-See [native planning](PLANS.md) for the updated metadata costs, workspace
-recycling and split between Python tracing and native execution. See [e-means](../cluster/EMEANS.md) for the new CPU and GPU paths.
+checks. Each Python Tensor and signed-stride view retains a native Tensor.
+See [native planning](PLANS.md) for the metadata costs, workspace
+recycling and split between Python tracing and native execution. See [e-means](../cluster/EMEANS.md) for the CPU and GPU paths.
 
 ## Binding experiment
 

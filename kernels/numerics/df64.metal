@@ -8,14 +8,9 @@
 // f32 limbs (hi + lo, with |lo| <= ulp(hi)/2), giving ~48 bits of significand against
 // f32's 24 and f64's 53.
 //
-// THIS IS A PRECISION FEATURE, NOT A PERFORMANCE FEATURE. It is SLOWER than doing the
-// same work in f64 on the CPU, at every size measured. The original rationale for it
-// — that the GPU's higher memory bandwidth would pay for the emulation on
-// bandwidth-bound kernels — was WRONG, because Apple Silicon is unified memory: the
-// CPU and GPU share one memory controller, so there is no bandwidth advantage to
-// exploit. See docs/features/numerics/DF64_PRECISION.md for the numbers. It exists so that a
-// pipeline already resident on the GPU can take a few high-precision steps without
-// round-tripping to the CPU, and because ~48 bits beats 24 when that is what you need.
+// Resident elementwise operations avoid host copies. For large resident arrays
+// throughput can exceed CPU float64, while transfers dominate the host path.
+// See docs/features/numerics/DF64_PRECISION.md for the measured crossover.
 //
 // ACCURACY CLAIM, STATED CAREFULLY: ~48 bits of significand. This is NOT IEEE
 // float64. The exponent range is f32's (so it overflows around 3.4e38, not 1.8e308),

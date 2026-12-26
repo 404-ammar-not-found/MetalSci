@@ -1,7 +1,7 @@
-"""Shared numerical test oracles (plan task T2). CPU-only, pure Python + NumPy.
+"""Shared numerical test oracles. CPU-only, pure Python + NumPy.
 
-Every accuracy claim in this project — reproducible sums (Track R), f64-accurate
-refined solves (Track S), the batched solver (Track B) — is judged against the
+Every accuracy claim in this project — reproducible sums, f64-accurate
+refined solves, the batched solver — is judged against the
 functions here. They are therefore deliberately simple and *exact* where possible:
 
     exact_sum(x)               exact rational sum (fractions.Fraction), no rounding at all

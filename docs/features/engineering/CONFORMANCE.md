@@ -105,7 +105,7 @@ cmake --build build
 .venv/bin/python benchmarks/core/history.py
 ```
 
-History now records the four science workloads alongside resident controls under
+History records the four science workloads alongside resident controls under
 `resident-science-v4`. It also checks autonomous RK4, SPD corrections, FFT plans,
 CSR products, tiled segments, queued graphs and resident clustering. Match the active
 binding and available local compiler flags; set `METALSCI_BUILD_LABEL` for an installed

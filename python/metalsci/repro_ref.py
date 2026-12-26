@@ -1,4 +1,4 @@
-"""Pure-NumPy/Python oracle for the reproducible reductions (plan task R2).
+"""Pure-NumPy/Python oracle for the reproducible reductions.
 
 An independent re-implementation of the algorithm in src/cpu/repro_cpu.cpp and
 kernels/numerics/repro.metal, used only to cross-check them. It shares the *format*, not
@@ -12,8 +12,8 @@ carries. Rounding is re-derived with Python integer arithmetic.
     to_df64(acc)                 # (hi, lo) np.float32 pair
     repro_sum(x), repro_dot(x, y)
 
-Also `binned_sum(x, K, W)`: a simplified ReproBLAS-style K-bin summation, kept
-as the measured *refuted* alternative (see REPRODUCIBLE_REDUCTIONS.md): it is
+`binned_sum(x, K, W)` is a simplified ReproBLAS-style K-bin summation
+used as a negative control (see REPRODUCIBLE_REDUCTIONS.md). It is
 reproducible, but drops everything below its lowest bin, so it is not accurate
 on cancelling data. No dependency on the dylib or JAX.
 """
@@ -170,10 +170,10 @@ def repro_dot(x, y) -> np.float32:
     return to_f32(accumulate_products(x, y))
 
 
-# ------------------------------------------------------------------ refuted design
+# ------------------------------------------------------------------ binned accuracy control
 
 def binned_sum(x, K: int = 3, W: int = 13) -> float:
-    """Simplified ReproBLAS-style binned sum (the plan's original suggestion).
+    """Simplified ReproBLAS-style binned sum.
 
     Bins of W bits are aligned to a global index derived from max|x|; each value is
     split exactly into its parts in the top K bins and the part below the lowest

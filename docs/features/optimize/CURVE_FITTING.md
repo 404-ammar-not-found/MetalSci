@@ -47,7 +47,7 @@ stagnation (no improving step or an unrepresentable center correction). **Mask f
 guess or last iterate. Inspect residuals even for successful rows; a local minimum
 need not describe the data well. See [advanced fitting](ADVANCED_FITTING.md) for additional models, uncertainty,
 weights, constraints, CPU options and hybrid refinement. [Differentiable fits](FIT_GRAD.md)
-use separate JAX and MLX entry points. The remainder describes the original two
+use separate JAX and MLX entry points. The remainder describes two
 Metal models with explicit initial guesses.
 
 ## Stay on the GPU with MLX

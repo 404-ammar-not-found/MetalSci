@@ -45,7 +45,7 @@ dev = ["hypothesis>=6", "scipy-stubs; python_version >= '3.11'", "jax[cpu]>=0.5"
 [project.urls]
 Homepage = "https://github.com/404-ammar-not-found/MetalSci"
 Documentation = "https://github.com/404-ammar-not-found/MetalSci/tree/main/docs"
-Changelog = "https://github.com/404-ammar-not-found/MetalSci/blob/main/CHANGELOG.md"
+"Source code" = "https://github.com/404-ammar-not-found/MetalSci/tree/main"
 Issues = "https://github.com/404-ammar-not-found/MetalSci/issues"
 
 # Normal wheels bundle the C ABI. Editable installs use the checkout CMake build.

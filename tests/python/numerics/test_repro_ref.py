@@ -1,4 +1,4 @@
-"""R2: the pure-Python repro oracle (python/metalsci/repro_ref.py). CPU-only."""
+"""The pure-Python repro oracle (python/metalsci/repro_ref.py). CPU-only."""
 import importlib.util
 import math
 import pathlib

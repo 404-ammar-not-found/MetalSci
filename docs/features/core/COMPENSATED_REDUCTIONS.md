@@ -1,6 +1,6 @@
 # Compensated f32 reductions
 
-**Since v0.3.0** · `kernels/core/reduce.metal` · `src/ops/core/reduce.mm` · `tests/cpp/core/reduce_test.cpp` ·
+`kernels/core/reduce.metal` · `src/ops/core/reduce.mm` · `tests/cpp/core/reduce_test.cpp` ·
 `benchmarks/core/bench_reduce.py`
 
 ## The problem
@@ -124,22 +124,16 @@ loop. Beating a naive loop would prove nothing.
 | 67.1 M (268 MB) | 214 GB/s | 212 GB/s | **0.99×** |
 
 Both kernels are bandwidth-bound against the M4 Pro's ~273 GB/s, so the extra 3–4
-fp32 ops per element hide entirely under memory latency. The original estimate for
-this feature was "~2× cost"; the measurement says free at the sizes it is for.
+fp32 operations per element have no measurable cost at these sizes.
 
 ## Limits and things left out
 
 - **Small arrays are dominated by submission overhead, not bandwidth.** The 22 GB/s
   at 4 MB is two command-buffer round trips (~140 µs each — see
   [CHUNKED_TRAINING.md](../nn/CHUNKED_TRAINING.md)), not a property of the reduction.
-  Fusing the two passes into one command buffer would fix it. Not done: the sizes
-  this feature targets are large.
 - **`reduce_sum_f32` allocates scratch per call** (512 `float2` + one `float`).
   Negligible beside a multi-megabyte scan, but real at small n.
-- **The MLP still uses the uncompensated `nn_reduce_sum_axis0`.** Its batch
-  reductions are short, the golden-reference gate already bounds the error, and
-  switching would change MLP numerics for no measured benefit. `reduce_sum_axis0_comp`
-  exists and is tested if that changes.
-- **Only `sum`.** No compensated `mean`, `var`, or dot product yet. `mean` is a
-  division away; `var` needs a compensated two-pass or Welford formulation to be
-  worth having.
+- **The MLP uses the uncompensated `nn_reduce_sum_axis0`.** Its batch reductions
+  are short and the reference gate bounds the error. `reduce_sum_axis0_comp`
+  provides a compensated column sum. See [resident tensors](TENSORS.md) for
+  higher-level reduction modes.

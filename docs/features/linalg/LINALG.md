@@ -68,6 +68,6 @@ host float64 driver. See also `solve_triangular`, `norm` and `residual`.
 
 - For a single symmetric positive-definite system, use [linalg.solve](REFINED_SOLVE.md).
   `linalg.cholesky` returns the factor instead of solving for a right-hand side.
-- `linalg.batched_solve` is the original float32 tiny-system solver. It is **not**
+- `linalg.batched_solve` is the float32 tiny-system solver. It is **not**
   [refine.batched_solve](REFINED_BATCH.md), which computes corrections and diagnostics.
 - For derivatives inside JAX use [bsolve.solve](DIFFERENTIABLE_BATCHED_SOLVE.md).

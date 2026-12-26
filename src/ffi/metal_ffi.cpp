@@ -2,7 +2,7 @@
 // jitted JAX program via jax.ffi.ffi_call. This is the modern, supported native
 // integration (jaxlib ships xla/ffi/api/ffi.h). It runs on the CPU backend's
 // custom-call path — JAX hands us host pointers — and we dispatch to MPS on the
-// GPU. (A separate `mps` *device* is the PJRT-plugin path; see docs/PJRT_PLUGIN.md.)
+// GPU. This call does not register a JAX device. See docs/ARCHITECTURE.md#jax-execution.
 
 #include "xla/ffi/api/ffi.h"
 

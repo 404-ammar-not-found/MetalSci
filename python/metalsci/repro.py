@@ -1,4 +1,4 @@
-"""metalsci.repro — bitwise-reproducible f32 reductions on the Apple GPU (Track R).
+"""metalsci.repro — bitwise-reproducible f32 reductions on the Apple GPU.
 
 Every function returns the CORRECTLY ROUNDED exact result (one round-to-nearest-
 even of an exact integer superaccumulator), so the bits do not depend on thread
@@ -8,7 +8,7 @@ count, threadgroup size, input order or batch split, and GPU == CPU bitwise:
     metalsci.repro.dot(x, y)
     metalsci.repro.gemv(A, x)             # y = A @ x, each row a repro dot
     metalsci.repro.sum_axis0(a)           # column sums of a 2-D array
-    metalsci.repro.residual(A, x, b)      # f64 r = b - A x, df64-accurate (R7)
+    metalsci.repro.residual(A, x, b)      # f64 r = b - A x, df64-accurate
 
 `device="gpu"` (default) or `"cpu"` (the C++ reference; identical bits).
 `groups`/`tg` set the GPU launch shape (0 = default) — they exist so tests can
@@ -31,7 +31,7 @@ _DEVICES = ("gpu", "cpu")
 
 @cache
 def _lib():
-    """Bind the Track R C ABI (include/metalsci/capi/metal_capi_repro.h) lazily."""
+    """Bind the reduction C ABI (include/metalsci/capi/metal_capi_repro.h) lazily."""
     from ._capi._runtime import _bind, lib
 
     f32p, f64p = POINTER(c_float), POINTER(c_double)
@@ -142,7 +142,7 @@ def sum_axis0(a, *, groups: int = 0, tg: int = 0) -> np.ndarray:
 
 
 def residual(A, x, b, *, device: str = "gpu", groups: int = 0, tg: int = 0) -> np.ndarray:
-    """r = b - A x for square float64 A, reproducible and df64-accurate (Track R7).
+    """r = b - A x for square float64 A, reproducible and df64-accurate.
 
     A, x and b are split to df64 (hi = f32(v), lo = f32(v - hi)); every product is
     exact and each row is rounded once to df64, so r is within ~2^-48 relative of

@@ -1,4 +1,4 @@
-// S6: refined batched tiny solves, entirely on the GPU. One thread per system, n <= 8.
+// Refined batched tiny solves, entirely on the GPU. One thread per system, n <= 8.
 //
 // THIS FILE IS NOT COMPILED ON ITS OWN. register_refine_batch_kernels()
 // (src/ops/linalg/refine_batch.mm) compiles `df64_msl + refine_msl + refine_batch_msl` as

@@ -1,8 +1,8 @@
-// Track S: mixed-precision iterative refinement.
+// Mixed-precision iterative refinement.
 //
-//   RefineTrsv*      S1  correction solve (L Lᵀ x = r) via cblas_strsv on MTLBuffer.contents
-//   RefineResidual*  S2  df64 residual r = b - (A_hi + A_lo) x on the GPU
-//   RefineSolve*     S3  the refinement driver; R7 reproducible-residual integration
+//   RefineTrsv*      correction solve (L Lᵀ x = r) via cblas_strsv on MTLBuffer.contents
+//   RefineResidual*  df64 residual r = b - (A_hi + A_lo) x on the GPU
+//   RefineSolve*     the refinement driver; reproducible-residual integration
 //
 // References are computed in double-double on the CPU: every limb product here is
 // f32 x f32, which is exact in double, so a double-double accumulation of those exact
@@ -170,7 +170,7 @@ ResidualErr run_residual(const ResidualCase& c, bool use_df64) {
 }  // namespace
 
 // ============================================================================
-// S1 -- correction solve
+// correction solve
 // ============================================================================
 
 TEST(RefineTrsvRejectsShortFactor) {
@@ -242,7 +242,7 @@ TEST(RefineTrsvNoCopy) {
 }
 
 // ============================================================================
-// S2 -- df64 residual
+// df64 residual
 // ============================================================================
 //
 // Require relative accuracy against the small residual, not just the input scale.
@@ -317,7 +317,7 @@ TEST(RefineResidualRagged) {
 }
 
 // ============================================================================
-// S3 -- refinement driver (and the R7 reproducible-residual integration)
+// refinement driver (and the reproducible-residual integration)
 // ============================================================================
 //
 // Problems are A = Q diag(σ) Qᵀ with σ log-spaced from 1 to 1/cond and Q from a
@@ -496,7 +496,7 @@ TEST(RefineSolveConvergesWellConditioned) {
 }
 
 TEST(RefineSolveCondSweep) {
-  // cond up to 1e6 must converge with bwd <= 1e-13 and fwd within the plan's bound
+  // cond up to 1e6 must converge with bwd <= 1e-13 and fwd within the specified bound
   // max(10 * f64 Cholesky, 64 * cond * 2^-48), for both residual kernels.
   for (int64_t n : {32, 256, 1024}) {
     for (double cond : {1e1, 1e2, 1e3, 1e4, 1e5, 1e6}) {
@@ -682,7 +682,7 @@ TEST(RefineSolvePowerOfTwoScaled) {
 }
 
 TEST(RefineSolveReproducibleLaunchInvariant) {
-  // R7: with the reproducible residual every iteration is bitwise independent of the
+  // with the reproducible residual every iteration is bitwise independent of the
   // residual's launch shape, so the whole solve is.
   for (int64_t n : {65, 300}) {
     auto p = spd_with_cond(n, 1e5, (uint32_t)(31 + n));

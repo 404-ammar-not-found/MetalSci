@@ -1,11 +1,7 @@
 // Blocked right-looking Cholesky factorisation: A = L·Lᵀ, lower triangular, f32.
 //
-// WHY HAND-WRITTEN. MPS ships MPSMatrixDecompositionCholesky, and it is unusable:
-// measured on an M4 Pro it takes 620 ms at N=4096 against LAPACK's 45 ms — 14x
-// SLOWER than the CPU, and the gap is worse at small N (0.01x at N=512). Its timing
-// scales like one dispatch per column. So "just call MPS" is not an option here, and
-// jax-mps punting all decompositions to the CPU was the correct call rather than a
-// missed opportunity.
+// At N=4096 on M4 Pro, MPSMatrixDecompositionCholesky takes 620 ms versus
+// 45 ms for LAPACK. The blocked implementation uses MPS only for matrix products.
 //
 // THE STRATEGY. Only the O(NB³) panel work is hand-written; the O(N³) trailing
 // update is an MPS GEMM, which is where essentially all the FLOPs are and where the
@@ -21,17 +17,8 @@
 // block step — the same lesson as docs/features/nn/CHUNKED_TRAINING.md. Correctness
 // across steps relies on Metal's intra-command-buffer hazard tracking.
 //
-// NB=64 IS A MEASURED OPTIMUM, AND THE PANEL PHASES ARE THE BOTTLENECK. Larger NB
-// makes the trailing GEMM more efficient (rank-64 at M=4096 runs at 1985 GFLOP/s,
-// rank-256 at 3297), so raising it looks like an obvious win. Measured at N=4096 it is
-// the opposite: NB=64 -> 46 ms, NB=128 -> 64 ms, NB=256 -> 111 ms, NB=512 -> 228 ms.
-// That inversion is the diagnosis — if the GEMM dominated, bigger NB would help. It
-// does not, because chol_panel is ONE threadgroup doing O(NB^3) work and
-// chol_trsm_right is one thread per row doing O(NB^2) SEQUENTIAL work, both of which
-// grow faster than the GEMM saving. Sweep it yourself with METALSCI_CHOL_NB.
-//
-// The real fix is a blocked TRSM that expresses the panel solve as GEMMs too, i.e.
-// genuine two-level blocking. That is a different algorithm, not a tuning constant.
+// The host fixes NB=64. Larger blocks increase serial work in chol_panel and
+// chol_trsm_right. CHOL_NB must match kCholNB in src/ops/linalg/cholesky.mm.
 //
 // Only the lower triangle is read and written. The strictly upper triangle of the
 // result is left exactly as the caller supplied it — callers that want a clean L
@@ -53,23 +40,8 @@ constant constexpr uint CHOL_TG = 256;  // threads per threadgroup for the panel
 //
 // Unblocked right-looking Cholesky on one threadgroup. The column loop is inherently
 // sequential (column j needs every column before it), so there is a barrier per
-// column: NB barriers over O(NB^3/6) work. At NB=64 that is ~44 kFLOP per panel, and
-// the NB sweep above shows this phase — not the trailing GEMM — is what stops NB from
-// being raised.
-// THE PANEL IS THE LARGEST PHASE, AND IT RESISTS OPTIMISATION. Measured with GPU
-// timestamps at N=4096: panel 27.1 ms, TRSM 15.2 ms, trailing GEMM 26.1 ms. It does
-// only ~2.8 MMAC over the whole factorisation, i.e. ~0.2 GFLOP/s, so it is entirely
-// latency: 64 columns x 64 blocks = 4096 sequential steps, each with a serial section
-// (the diagonal) and a barrier. That chain is Cholesky's inherent dependency.
-//
-// Tried and measured, none of which helped (all in the feature doc):
-//   * threadgroup staging of the block: panel 28.9 ms (no better; and it caps NB=64)
-//   * one SIMD group with simdgroup_barrier instead of 256 threads with
-//     threadgroup_barrier: panel 32.1 ms (lost column parallelism costs more than the
-//     cheaper barrier saves)
-//
-// Left operating directly on device memory: simplest, marginally fastest, and it does
-// not cap NB, which keeps METALSCI_CHOL_NB able to sweep.
+// column. At N=4096 the 64 blocks require 4096 sequential column steps.
+// The panel operates directly on device memory.
 kernel void chol_panel(device float*       A [[buffer(0)]],
                        constant CholDims&  d [[buffer(1)]],
                        device uint*        status [[buffer(2)]],
@@ -110,8 +82,8 @@ kernel void chol_panel(device float*       A [[buffer(0)]],
 // ---- 2. off-diagonal panel: solve L21 · L11^T = A21 for L21 ----------------------
 //
 // One thread per row of A21, so the m rows are fully independent — this is where the
-// panel-phase parallelism lives (m is up to N-NB). L11 is shared by every row, so it
-// is read straight from device memory and served by cache.
+// panel-phase parallelism lives (m is up to N-NB). Full blocks stage L11 once
+// per threadgroup to share the triangular factor across rows.
 constant constexpr uint CHOL_NB = 64;   // fast-path block width; matches kCholNB
 
 kernel void chol_trsm_right(device float*      A [[buffer(0)]],
@@ -133,23 +105,14 @@ kernel void chol_trsm_right(device float*      A [[buffer(0)]],
     if (gid >= d.m) return;
     device float* row = A + (ulong)(d.k + nb + gid) * n + d.k;
 
-    // FAST PATH: hold this thread's row in REGISTERS across the whole substitution.
-    // The obvious version keeps the row in device memory and reads row[p] inside the
-    // inner loop, which makes every one of the nb^2/2 inner iterations a dependent
-    // device load. That version measured 31.6 ms of a 46.6 ms N=4096 factorisation --
-    // 68% of total runtime, against ~0.5% for the trailing GEMM. nb must be a
-    // COMPILE-TIME constant and both loops fully unrolled, or `r[p]` becomes a dynamic
-    // index into a register array and spills straight back to thread-local memory.
+    // Keep one row local across the substitution. A constant width and unrolled
+    // loops allow static indexing of r[p] and avoid repeated device loads.
     if (nb == CHOL_NB) {
         float r[CHOL_NB];
         #pragma unroll
         for (uint j = 0; j < CHOL_NB; ++j) r[j] = row[j];
 
-        // Single accumulator. A four-way split was tried to break the dependent FMA
-        // chain (safe math forbids the compiler reassociating it) and measured NO
-        // improvement: 29.13 -> 29.47 ms. The chain is not what binds this loop; at 64
-        // floats per thread `r` is almost certainly spilling, which is what a real fix
-        // has to address. Reverted rather than left in as unearned complexity.
+        // One accumulator preserves the order of the dependent FMA chain.
         #pragma unroll
         for (uint j = 0; j < CHOL_NB; ++j) {
             float s = r[j];
@@ -173,17 +136,8 @@ kernel void chol_trsm_right(device float*      A [[buffer(0)]],
     }
 }
 
-// ---- 2b. chunked variant: fewer registers, higher occupancy ---------------------
-//
-// The full-row variant above holds all CHOL_NB=64 floats of a row in registers. That
-// is ~64 registers per thread before anything else, which on Apple GPUs collapses
-// occupancy -- and occupancy, not arithmetic, is what limits this kernel: it does only
-// ~273 MMAC in total across an N=4096 factorisation yet runs at ~19 GFLOP/s against a
-// ~5000 GFLOP/s machine.
-//
-// This variant keeps only CHOL_CH columns live at a time. Columns already solved are
-// re-read from device memory (this thread's own row, 256 contiguous bytes, so it stays
-// in cache). Trades a little extra traffic for a lot more threads in flight.
+// Chunked substitution keeps CHOL_CH columns live at once. This trades lower
+// register pressure for repeated loads of solved columns from the same row.
 constant constexpr uint CHOL_CH = 16;
 
 kernel void chol_trsm_right_chunked(device float*      A [[buffer(0)]],
@@ -237,19 +191,9 @@ kernel void chol_trsm_right_chunked(device float*      A [[buffer(0)]],
 
 // ---- 2c. invert the diagonal block, so the panel solve becomes a GEMM -----------
 //
-// THE POINT. The panel solve L21 = A21 * L11^-T is 65% of this factorisation and runs
-// at ~19 GFLOP/s on a ~5000 GFLOP/s machine. Five attempts to make the solve itself
-// faster all measured flat or worse (see the feature doc). So instead: form L11^-1
-// explicitly, once per block step, and the solve becomes L21 = A21 * (L11^-1)^T --
-// a pure GEMM, which the phase breakdown shows costs essentially nothing here.
-//
-// The inverse costs O(nb^3/6) ~ 44 kMAC per step and ~2.8 MMAC over an N=4096
-// factorisation, against 273 MMAC for the solve it replaces.
-//
-// NUMERICAL NOTE: explicit inversion is less backward-stable than a triangular solve.
-// It is acceptable here for the same reason MAGMA does it -- L11 is the Cholesky
-// factor of a diagonal block of an SPD matrix, so it is well conditioned -- but it is
-// a real trade, and CholeskyMatchesLapack's residual check is what bounds it.
+// Form L11^-1 once per block and compute L21 = A21 * (L11^-1)^T with MPS.
+// Explicit inversion can reduce stability. CholeskyMatchesLapack checks
+// the residual on the test matrices, not an arbitrary ill-conditioned input.
 //
 // One thread per COLUMN of the inverse: column j is the solution of L*x = e_j, found
 // by forward substitution. Columns are independent.

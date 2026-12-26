@@ -1,4 +1,4 @@
-"""MPPI stabilisation of an inverted cart-pole with GPU batched solves (Track B, B7).
+"""MPPI stabilisation of an inverted cart-pole with GPU batched solves.
 
 Model-predictive path integral control: every tick, K = 4096 perturbed control
 sequences are rolled out over a short horizon through the cart-pole dynamics of

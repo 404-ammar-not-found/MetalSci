@@ -1,4 +1,4 @@
-"""Track B gates: forward (B1), custom_vjp/vmap (B2), bitwise determinism (B3).
+"""Solver checks: forward, custom_vjp/vmap, bitwise determinism.
 
 The forward reference is numpy's f64 LAPACK solve; the gradient references are
 finite differences (check_grads) and jax.grad through jnp.linalg.solve on the CPU.
@@ -53,7 +53,7 @@ def np_solve(A, b):
     return np.linalg.solve(A.astype(np.float64), b.astype(np.float64)[..., None])[..., 0]
 
 
-# ------------------------------------------------------------------------------ B1
+# ------------------------------------------------------------------------------ Forward solve
 @pytest.mark.parametrize("n", range(2, 9))
 @pytest.mark.parametrize("spd", [False, True])
 def test_forward_matches_numpy(n, spd):
@@ -168,7 +168,7 @@ def test_import_is_lazy():
     assert "LAZY_OK" in out.stdout, out.stdout + out.stderr
 
 
-# ------------------------------------------------------------------------------ B2
+# ------------------------------------------------------------------------------ Differentiation and batching
 def _well_conditioned(batch, n, seed):
     """cond <= 10 and well scaled (singular values in [1, 10]), so that central
     differences in f32 are accurate: the FD truncation error grows with ||A^-1||^3."""
@@ -266,7 +266,7 @@ def test_backward_uses_gpu(monkeypatch):
     assert "lapack" not in hlo.lower() and "getrf" not in hlo.lower()
 
 
-# ------------------------------------------------------------------------------ B3
+# ------------------------------------------------------------------------------ Determinism
 def _bits(a):
     return np.asarray(a).view(np.uint32)
 
@@ -320,7 +320,7 @@ def test_bitwise_gradients():
         np.testing.assert_array_equal(_bits(x), _bits(y))
 
 
-# ------------------------------------------------------------------------------ B8
+# ------------------------------------------------------------------------------ Throughput
 @pytest.mark.perf
 def test_perf_gpu_beats_jnp_at_64k():
     B, n = 65536, 6

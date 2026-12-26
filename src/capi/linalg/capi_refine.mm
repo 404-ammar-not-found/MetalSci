@@ -1,4 +1,4 @@
-// C ABI for Track S (include/metalsci/capi/metal_capi_refine.h).
+// C ABI for iterative refinement (include/metalsci/capi/metal_capi_refine.h).
 #include "metalsci/capi/metal_capi_refine.h"
 
 #include "metalsci/metal/metal_context.h"

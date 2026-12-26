@@ -85,9 +85,8 @@ convergence test allows.
 - `jax.py` must not import MLX, and `_integrations/mlx_grad.py` must not import JAX.
   `metalsci.mlx` is imported lazily to avoid a circular re-export.
 
-## Refuted / not done
+## Derivative choice
 
-- Gauss–Newton `H ≈ JᵀJ`: measured above as 13–46% wrong at σ = 0.15. Rejected.
-- Differentiating through the unrolled LM iterations was not implemented. It
-  would require a differentiable on-device loop and would differentiate the
-  iteration path rather than the solution.
+The Gauss–Newton approximation `H ≈ JᵀJ` gives 13–46% error at σ = 0.15 in
+the example above. Implicit differentiation targets the solution rather than
+the trajectory of the Levenberg–Marquardt iterations.

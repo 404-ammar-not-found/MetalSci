@@ -123,7 +123,7 @@ bitwise. Results do not establish a speedup: raw 512 timings ranged from 250 to
 The benchmark uses fixed inputs, three warmups and 31 completed products per path.
 Raw and planned MPS calls alternate order. It checks output bits between those paths
 and tolerance against Accelerate. The CPU row includes output allocation. Samples
-are median and median absolute deviation (MAD), in microseconds. Earlier sequential
-blocks showed large swings even for unchanged small products, so don't interpret a
+are median and median absolute deviation (MAD), in microseconds. Small products
+show substantial run-to-run variation, so do not interpret a
 single run as a regression verdict. A comparison requires matching platform, Python,
 NumPy, GPU, native binary hash and workload. Keep machine-local JSON outside Git.

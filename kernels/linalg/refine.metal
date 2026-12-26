@@ -1,4 +1,4 @@
-// Track S: kernels for mixed-precision iterative refinement.
+// Kernels for mixed-precision iterative refinement.
 //
 // THIS FILE IS NOT COMPILED ON ITS OWN. register_refine_kernels() (src/ops/linalg/refine.mm)
 // compiles `df64_msl + refine_msl` as ONE module, so the error-free transformations

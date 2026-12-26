@@ -56,12 +56,10 @@ ill-conditioned, 4 stalled. `iterations` counts accepted and rejected proposals.
   term). Reject nonpositive widths. Undamped normalized Cholesky pivots at or
   below `1e-5`, zero columns and component RMS below `1e-6` of the data half-range
   flag rank loss. These are f32 diagnostics, not an SVD condition estimate.
-* Two numerical pitfalls: correcting a huge starting amplitude by subtraction
-  gave a false success (height 1024 instead of 1 from a `1e10` seed); the first
-  projection now solves from zero. Direct differences of rounded trial profiles
-  stalled 15 of 2304 noisy pixels below. Within a small relative neighborhood
-  the gain now uses analytic tangents; success still requires a fresh undamped
-  step test on the actual model. All 2304 pixels then converged.
+* The first projection solves from zero to avoid cancellation with large starting
+  amplitudes. For small relative changes the gain uses analytic tangents rather
+  than differences of rounded profiles. Success requires a fresh undamped step
+  test on the actual model.
 
 ## Reproduce
 

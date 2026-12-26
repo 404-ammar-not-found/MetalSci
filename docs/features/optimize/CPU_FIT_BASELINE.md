@@ -92,13 +92,10 @@ the other, because their reduction orders differ.
   max(1, batch/10⁴). Its p99 relative RSS excess must be at most 1e-4.
 - The generating truth is reconstructed from the seed and checked against `y`.
 
-## Findings, including refuted hypotheses
+## Performance by workload
 
-- **Refuted: "Metal wins batched fitting."** It does not win against an optimised CPU
-  on host data. The host path's own overhead is about 2.2× the resident kernel time
-  (38.4 vs 17.4 ms at 100k Gaussian). The input is only 25.6 MB. This overhead was not
-  investigated here. It is a candidate for the Metal path: it could reuse buffers or
-  wrap the NumPy memory without copying.
+- **Host transfers matter.** At 100k Gaussian fits, the host path takes 38.4 ms
+  versus 17.4 ms for the resident kernel. The input occupies 25.6 MB.
 - **The GPU's resident advantage is model-dependent.** Exponentials need 3 parameters
   and one `exp` per sample, and Metal wins there by 1.33×. Gaussians need a 4×4
   system, so the per-lane register and reduction load rises. In that case Metal is
@@ -119,6 +116,6 @@ the other, because their reduction orders differ.
   branches and were not timed.
 - The test hardware was the M4 Pro only. The ratios depend on core count and GPU
   size.
-- These historical measurements predate the [production CPU backend](CPU_FIT_ROUTING.md).
-  The standalone benchmark now builds the shared solver source with benchmark-only
-  controls; GCD scratch is now per chunk rather than retained in thread-local storage.
+- These measurements characterise a standalone benchmark, not the
+  [production CPU backend](CPU_FIT_ROUTING.md). The benchmark builds the shared
+  solver with benchmark-only controls and allocates GCD scratch per chunk.
