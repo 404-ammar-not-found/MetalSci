@@ -20,6 +20,14 @@ _bind("metal_matmul_resident", c_int, *_RESIDENT)
 _bind("metal_mps_matmul_resident", c_int, *_RESIDENT)
 
 
+_bmm = _bind('metal_bmm_f32', c_int, *_RESIDENT, c_int64)
+
+
+def batched_product(a, b, out, batch, m, k, n):
+    if _bmm(a.handle, b.handle, out.handle, batch, m, k, n):
+        raise RuntimeError('MPS batched product failed')
+
+
 def _matmul2d(fn, a, b, *, used=None):
     """Validate host matrices before passing raw pointers to the C ABI."""
     a, b = _c_f32(a), _c_f32(b)

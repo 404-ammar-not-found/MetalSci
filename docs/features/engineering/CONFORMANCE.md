@@ -3,8 +3,8 @@
 ## One definition per shared operation
 
 [Resident specifications](../../../python/metalsci/_core/specs.py) describe the
-10 pointwise operations, the graph's MPS product, axis sum, mean, squared sum,
-variance, uniform trapezoids and fractional-index interpolation. See the
+10 pointwise operations, MPS matrix and equal-batch products, axis sum, mean, squared sum,
+variance, standard deviation, uniform trapezoids, causal FIR and fractional-index interpolation. See the
 [shared schema](../../../schema/operators.csv) for additional single-node and
 dedicated contracts.
 The eager frontend, recorder, pointwise plans and expression compiler share
@@ -40,7 +40,9 @@ The host refinement and specialised multi-limb paths keep their own contracts.
 float32 constant bits. In particular `+0` and `-0` are not interchangeable.
 It never reorders addition, contracts multiply-add pairs, or silently changes
 serial reduction order. A single-consumer `x*x` can feed the existing square
-sum/mean kernel directly. The default heuristic requires at least 1 MiB of
+sum/mean kernel directly. A chain of up to 16 scalar-right arithmetic operations
+can run in a single kernel with the original order and float32 constants.
+The default heuristic requires at least 1 MiB of
 avoided write/read traffic and 256 output elements. It is not an autotuner.
 `fusion='force'` ignores the size rule but still requires a single use;
 `fusion='off'` preserves common-subexpression elimination (CSE) only.

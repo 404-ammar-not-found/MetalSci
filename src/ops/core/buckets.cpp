@@ -40,11 +40,11 @@ void grouped_sum(MetalBuffer& labels, MetalBuffer* values, MetalBuffer& output) 
     throw std::invalid_argument("invalid grouped reduction");
   Buckets buckets(n,size/width);
   Dispatcher d(MetalContext::instance());
-  d.begin_batch();
-  uint32_t tiles=buckets.encode(d,labels,nullptr,0,n,false);
-  uint32_t args[]={tiles,buckets.groups,uint32_t(width),uint32_t(values!=nullptr)};
-  d.dispatch_1d(arithmetic().pipeline("ew_bucket_sum"),
-    {buckets.rows.get(),buckets.offsets.get(),values ? values : &labels,&output},size,args,sizeof(args));
-  d.wait();
+  d.batch([&] {
+    uint32_t tiles=buckets.encode(d,labels,nullptr,0,n,false);
+    uint32_t args[]={tiles,buckets.groups,uint32_t(width),uint32_t(values!=nullptr)};
+    d.dispatch_1d(arithmetic().pipeline("ew_bucket_sum"),
+      {buckets.rows.get(),buckets.offsets.get(),values ? values : &labels,&output},size,args,sizeof(args));
+  });
 }
 }

@@ -27,25 +27,42 @@ id<MTLCommandBuffer> submit_mps_matmul(MetalContext& ctx, MetalBuffer& a, MetalB
   return cmd;
 }
 
+void mps_bmm_into(MetalContext& ctx, MetalBuffer& a, MetalBuffer& b, MetalBuffer& out,
+                  int64_t batch, int64_t m, int64_t k, int64_t n) {
+  @autoreleasepool {
+    auto queue = (__bridge id<MTLCommandQueue>)ctx.queue_handle();
+    auto cmd = [queue commandBuffer];
+    encode_mps_matmul(cmd, a, b, out, m, k, n, false, false, batch);
+    [cmd commit];
+    wait_and_check(cmd);
+  }
+}
+
 void encode_mps_matmul(id<MTLCommandBuffer> cmd, MetalBuffer& a, MetalBuffer& b,
-                       MetalBuffer& out, int64_t M, int64_t K, int64_t N, bool ta, bool tb) {
+                       MetalBuffer& out, int64_t M, int64_t K, int64_t N, bool ta, bool tb, int64_t batch) {
   require_product(a,b,out,M,K,N);
+  if (batch != 1) {
+    if (batch <= 0) throw std::invalid_argument("invalid batch size");
+    require_f32(a, checked_extent(batch,M*K));
+    require_f32(b, checked_extent(batch,K*N));
+    require_f32(out, checked_extent(batch,M*N));
+  }
   if (!cmd) throw std::runtime_error("MPS command buffer unavailable");
   id<MTLDevice> dev = cmd.device;
   id<MTLBuffer> ab = (__bridge id<MTLBuffer>)a.mtl_handle();
   id<MTLBuffer> bb = (__bridge id<MTLBuffer>)b.mtl_handle();
   id<MTLBuffer> cb = (__bridge id<MTLBuffer>)out.mtl_handle();
 
-  const NSUInteger fsz = sizeof(float);
-  MPSMatrixDescriptor* ad =
-      [MPSMatrixDescriptor matrixDescriptorWithRows:(ta ? K : M) columns:(ta ? M : K) rowBytes:(ta ? M : K) * fsz
-                                           dataType:MPSDataTypeFloat32];
-  MPSMatrixDescriptor* bd =
-      [MPSMatrixDescriptor matrixDescriptorWithRows:(tb ? N : K) columns:(tb ? K : N) rowBytes:(tb ? K : N) * fsz
-                                           dataType:MPSDataTypeFloat32];
-  MPSMatrixDescriptor* cd =
-      [MPSMatrixDescriptor matrixDescriptorWithRows:M columns:N rowBytes:N * fsz
-                                           dataType:MPSDataTypeFloat32];
+  auto matrix = [batch](NSUInteger rows, NSUInteger cols) {
+    if (batch == 1)
+      return [MPSMatrixDescriptor matrixDescriptorWithRows:rows columns:cols
+                 rowBytes:cols*sizeof(float) dataType:MPSDataTypeFloat32];
+    return [MPSMatrixDescriptor matrixDescriptorWithRows:rows columns:cols matrices:batch
+               rowBytes:cols*sizeof(float) matrixBytes:rows*cols*sizeof(float) dataType:MPSDataTypeFloat32];
+  };
+  auto ad = matrix(ta ? K : M, ta ? M : K);
+  auto bd = matrix(tb ? N : K, tb ? K : N);
+  auto cd = matrix(M,N);
 
   MPSMatrix* am = [[MPSMatrix alloc] initWithBuffer:ab descriptor:ad];
   MPSMatrix* bm = [[MPSMatrix alloc] initWithBuffer:bb descriptor:bd];
@@ -64,6 +81,7 @@ void encode_mps_matmul(id<MTLCommandBuffer> cmd, MetalBuffer& a, MetalBuffer& b,
   // The ordinary (retaining) command buffer keeps all encoded MTLBuffers alive
   // through completion even if both the caller and the job release them early.
   if (!cmd || !mm || !am || !bm || !cm) throw std::runtime_error("MPS setup failed");
+  if (batch != 1) mm.batchSize = batch;
   [mm encodeToCommandBuffer:cmd leftMatrix:am rightMatrix:bm resultMatrix:cm];
 }
 

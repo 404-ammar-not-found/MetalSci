@@ -63,6 +63,11 @@ int metal_pointwise_batch(const metal_step_t* steps, int count);
 // 12 square-axis, 13 strided gather, 14 triangular, 15 norm, 16 interpolation.
 // 17 variance, 18 trapezoid, 19/20 argmin/argmax (left: width, inner, ddof),
 // 21 grid packing, 22 packed interpolation, 23 grouped sum (null b: counts).
+// 10: flags & 4 selects left[3] batches. 17: flags & 1 sqrt, & 2 SIMD.
+// 25 pack/unpack or i32 to f32, 26 modular i32 axis sum, 27 causal FIR,
+// 28 binary map with scalar tail and optional reduction, 29 i32 gather.
+// 30 biquad (left[0] row width), 31 Simpson (left[0:2] width/inner, scalar dx).
+// 24 scalar chain: flags = count (2..16), left = opcodes 0..3, right = f32 bits.
 typedef struct {
   metal_step_t step;
   int rank, flags;
@@ -95,6 +100,43 @@ void metal_fftn_free(void* plan);
 void* metal_csr_create(int rows, int cols, int nnz, const int32_t* ptr, const int32_t* idx, const float* data);
 void metal_csr_free(void* matrix);
 int metal_csr_scheduled(void* matrix, metal_buffer_t x, metal_buffer_t out, int schedule);
+int metal_bmm_f32(metal_buffer_t a, metal_buffer_t b, metal_buffer_t out,
+                  int64_t batch, int64_t m, int64_t k, int64_t n);
+// Dense postfix expression, independent of shape and storage identity.
+void* metal_dynamic_plan(int rank, int product, int axis, int mean);
+int metal_dynamic_run(void* plan, metal_buffer_t a, metal_buffer_t b, metal_buffer_t out,
+                      const int64_t* dims, int64_t k);
+void metal_dynamic_free(void* plan);
+void* metal_expression_new(int arity, int count, const uint32_t* codes, const uint32_t* bits);
+int metal_expression_run(void* plan, int n, const metal_buffer_t* inputs, metal_buffer_t out);
+// shapes = output followed by n padded input shapes, all of rank dimensions.
+int metal_expression_broadcast(void* plan,int n,const metal_buffer_t* inputs,metal_buffer_t out,
+                               int rank,const int64_t* shapes);
+int metal_expression_sum(void* plan,int n,const metal_buffer_t* inputs,metal_buffer_t out,
+                         int rank,const int64_t* shapes,metal_buffer_t sum,int64_t width,int64_t inner);
+void metal_expression_free(void* plan);
+// count x 8 signed operand IDs, padded with INT32_MIN. Negative IDs are -1-input.
+void* metal_stages_new(int arity,int count,void* const* programs,const int* operands);
+int metal_stages_run(void* plan,int n,const metal_buffer_t* inputs,metal_buffer_t out,int rank,const int64_t* layouts);
+void metal_stages_free(void* plan);
+// Owned result. count = -1 for empty/out-of-range selection, 0 for execution error.
+int metal_index_range(metal_buffer_t out);
+int metal_assign_indices(metal_buffer_t x, metal_buffer_t ids, metal_buffer_t values);
+int metal_normalise_indices(metal_buffer_t ids, metal_buffer_t out, int64_t width);
+metal_buffer_t metal_select_rows(metal_buffer_t x, metal_buffer_t indices, int64_t width,
+                                 int64_t inner, int64_t* count);
+// Packed 16-bit storage: kind 0 = IEEE half, 1 = bfloat16.
+metal_buffer_t metal_packed_alloc(int64_t n, int kind);
+metal_buffer_t metal_mask_alloc(int64_t n);
+int metal_mask_download(metal_buffer_t mask, uint8_t* out, int64_t n);
+// compare: 0 <, 1 <=, 2 >, 3 >=, 4 ==, 5 !=. Null b selects scalar.
+int metal_compare_f32(int op, metal_buffer_t a, metal_buffer_t b, float scalar, metal_buffer_t out);
+int metal_where_f32(metal_buffer_t mask, metal_buffer_t a, metal_buffer_t b,
+                    float yes, float no, metal_buffer_t out);
+int metal_i32_broadcast(int op, metal_buffer_t a, int na, const int64_t* da,
+                        metal_buffer_t b, int nb, const int64_t* db, metal_buffer_t out);
+metal_buffer_t metal_i64_alloc(int64_t n);
+int metal_i64_transfer(metal_buffer_t h, int64_t* data, int64_t n, int upload);
 metal_buffer_t metal_i32_alloc(int64_t n);
 int metal_i32_transfer(metal_buffer_t buffer, int32_t* data, int64_t n, int upload);
 int metal_i32_apply(int op, metal_buffer_t a, metal_buffer_t b, metal_buffer_t out, int32_t scalar, int first);
@@ -103,6 +145,13 @@ int metal_csr_cg_metrics(void* matrix, metal_buffer_t rhs, metal_buffer_t x, int
                          float rtol, int jacobi, double* residual);
 int metal_csr_cg(void* matrix, metal_buffer_t rhs, metal_buffer_t x, int steps, float rtol, int jacobi);
 uint64_t metal_workspace_stat(int hits);
+// mode 0 QR, 1 symmetric lower-triangle eigenpairs. Status 3 = numerical failure.
+// Dense mode 0 reduced QR, 1 thin SVD, 2 least squares, 3 general real 2x2 eigenpairs.
+int metal_lu(int n,int panel,metal_buffer_t input,metal_buffer_t packed,metal_buffer_t perm,metal_buffer_t inverse);
+int metal_csr_ilu0(void* matrix,metal_buffer_t out);
+int metal_factor_dense(int mode, int m, int n, float cutoff, metal_buffer_t a, metal_buffer_t rhs,
+                       metal_buffer_t first, metal_buffer_t second, metal_buffer_t third);
+int metal_small_factors(int mode, int n, metal_buffer_t a, metal_buffer_t first, metal_buffer_t second);
 int metal_resident_residual(metal_buffer_t a, metal_buffer_t x, metal_buffer_t b, metal_buffer_t out);
 // Array descriptors use node.left for dimensions and node.right for strides/parameters.
 // Layout pair: left/right carry output dimensions and signed element strides.

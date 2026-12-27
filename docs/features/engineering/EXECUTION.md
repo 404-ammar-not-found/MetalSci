@@ -51,13 +51,46 @@ assert out.numpy().tolist() == [16777220, 1]
 
 `tensor`, `empty`, `zeros`, `ones` and `full` select `IntTensor` for native
 int32; no conversion through float32 occurs. Upload rejects non-integer data and
-out-of-range values. Contiguous equal-shaped add/subtract/multiply, signed min/max
+out-of-range values. Contiguous add/subtract/multiply, signed min/max
 (`fmin`, `fmax`), negation and absolute value execute on Metal. Arithmetic wraps
 modulo 2³², including `abs(INT32_MIN)`. Binary operations also accept an in-range
-integer scalar. No implicit mixed floating-point promotion, integer division,
-broadcasting, views, graph tracing, reductions or integer linear algebra. The
-existing float32 `Tensor` and its graph contracts are unchanged. Use `.numpy()`
-for explicit download.
+integer scalar or broadcast differing shapes over trailing axes up to rank 16.
+Integer and float32 indexing accept integers, negative steps, one ellipsis
+and `None` for new axes. Views retain storage; empty layouts are unsupported.
+An integer view gathers on `.contiguous()`, download or reduction. Integer
+`.sum(axis=None, keepdims=False)` wraps modulo 2³² and returns resident int32,
+including a one-element result for a full reduction. No implicit integer/float
+mixing, integer division, general graph tracing or integer linear algebra.
+See [shape-independent arithmetic](../core/COMPILATION.md#shape-independent-arithmetic)
+for compiled modular expressions.
+
+## Packed storage
+
+Use `ms.tensor(data, dtype=ms.float16)` or `ms.bfloat16`, also accepted by
+`ones`, `zeros`, `empty` and `full`. These explicit storage tags are distinct from NumPy
+dtype requests. `ms.astype(x, ms.bfloat16)` packs on Metal, rounding float32
+to nearest even with NaN preservation. Half uses Metal's half conversion.
+A packed tensor owns two bytes per element but widening needs a separate
+float32 allocation. Basic binary arithmetic, packed-left matrix products and
+axis sums widen before computation; `.numpy()` returns float32. This is not
+native half accumulation or a throughput guarantee. Use `a, b = ms.promote(a, b)`
+for explicit mixed conversion to resident float32, including int32 values
+which can round beyond 2²⁴. Regular graph inputs require dense float32.
+The separate pointwise compiler uses Metal half or bfloat arithmetic for
+homogeneous packed inputs. Its bfloat kernel compiles on demand; a device or
+compiler lacking bfloat support raises an execution error, not a CPU fallback.
+
+## Bounded scheduling
+
+`run_chunks` in the native dispatcher encodes ordered ranges and waits for
+completion before consulting shared state. Recurrent graphs budget 1024
+logical dispatches per chunk, sparse CG checks convergence every 32 iterations,
+and resident e-means batches up to 256 updates without changing sample order.
+The same blocking batch primitive brackets FFT stages, corrected SPD solves,
+mask counts and grouped reductions. Temporary storage spans the completion wait.
+`Dispatcher::status_1d` appends a zeroed status word to factorisation, gather,
+index validation and assignment dispatches. It waits before returning the word;
+callers distinguish bad coordinates from numerical failures.
 
 ## Skewed CSR and parallel permutations
 

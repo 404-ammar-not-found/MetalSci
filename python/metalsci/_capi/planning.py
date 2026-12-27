@@ -41,6 +41,92 @@ class _NativeOwner:
         raise TypeError('native resources cannot be copied or serialized')
 
 
+_words = ct.POINTER(ct.c_uint32)
+_expr_new = _bind('metal_expression_new', _p, _i, _i, _words, _words)
+_expr_run = _bind('metal_expression_run', _i, _p, _i, ct.POINTER(_p), _p)
+_expr_sum = _bind('metal_expression_sum', _i, _p, _i, ct.POINTER(_p), _p, _i, _dims, _p, _long, _long)
+_expr_free = _bind('metal_expression_free', None, _p)
+
+
+_dynamic_new = _bind('metal_dynamic_plan', _p, _i, _i, _i, _i)
+_dynamic_run = _bind('metal_dynamic_run', _i, _p, _p, _p, _p, _dims, _long)
+_dynamic_free = _bind('metal_dynamic_free', None, _p)
+
+
+class DynamicPlan(_NativeOwner):
+    def __init__(self, rank, product, axis, mean):
+        self.rank = rank
+        self.handle = _dynamic_new(rank, product, axis, mean)
+        if not self.handle:
+            raise ShapeError('invalid dynamic topology')
+
+    def run(self, a, b, out, shape, k):
+        if len(shape) != self.rank:
+            raise ShapeError('dynamic rank mismatch')
+        dims = (_long*self.rank)(*shape)
+        if _dynamic_run(self.handle, a.handle, b.handle if b is not None else None, out.handle, dims, k):
+            raise ExecutionError('dynamic execution failed')
+
+    def __del__(self, free=_dynamic_free):
+        free(getattr(self, 'handle', None))
+
+
+_stages_new = _bind('metal_stages_new', _p, _i, _i, ct.POINTER(_p), ct.POINTER(_i))
+_stages_run = _bind('metal_stages_run', _i, _p, _i, ct.POINTER(_p), _p, _i, _dims)
+_stages_free = _bind('metal_stages_free', None, _p)
+
+
+class Stages(_NativeOwner):
+    def __init__(self, arity, stages):
+        count = len(stages)
+        programs = (_p*count)(*(p.handle for p, _ in stages))
+        ids = [i for _, operands in stages for i in (*operands, *([-2**31]*(8-len(operands))))]
+        self.handle = _stages_new(arity, count, programs, (_i*len(ids))(*ids))
+        if not self.handle:
+            raise ValueError('invalid DAG schedule')
+
+    def run(self, args, out, shape, layouts):
+        buffers = (_p*len(args))(*(x.handle for x in args))
+        dims = list(shape or ())
+        rank = len(dims)
+        if rank:
+            for layout in layouts:
+                dims.extend((1,)*(rank-len(layout))+layout)
+        if _stages_run(self.handle, len(args), buffers, out.handle, rank, (_long*len(dims))(*dims)):
+            raise ExecutionError('native DAG failed')
+
+    def __del__(self, free=_stages_free):
+        free(getattr(self, 'handle', None))
+
+
+class Expression(_NativeOwner):
+    def __init__(self, arity, codes, bits):
+        words = ct.c_uint32 * len(codes)
+        self.handle = _expr_new(arity, len(codes), words(*codes), words(*bits))
+        if not self.handle:
+            raise ValueError('invalid expression program')
+
+    def run(self, args, out, shape=None, layouts=(), reduced=None, axis_dims=(0, 0)):
+        buffers = (_p * len(args))(*(x.handle for x in args))
+        if shape is not None or reduced is not None:
+            if shape is None:
+                shape, layouts = (), ()
+            dims = list(shape)
+            for layout in layouts:
+                dims.extend((1,)*(len(shape)-len(layout))+layout)
+            if len(dims) != (len(args)+1)*len(shape):
+                raise ShapeError('invalid expression layouts')
+            status = _expr_sum(self.handle, len(args), buffers, out.handle, len(shape),
+                               (_long*len(dims))(*dims), reduced.handle if reduced else None, *axis_dims)
+        else:
+            status = _expr_run(self.handle, len(args), buffers, out.handle)
+        if status:
+            raise ExecutionError('expression execution failed')
+
+    def __del__(self, free=_expr_free):
+        free(getattr(self, 'handle', None))
+
+
 class Layout(_NativeOwner):
     __slots__ = ('handle', 'shape', 'strides', 'offset')
 

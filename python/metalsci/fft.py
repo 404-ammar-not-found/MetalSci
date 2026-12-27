@@ -41,6 +41,105 @@ class ComplexTensor:
         a = np.asarray(data, dtype=complex64)
         return ComplexTensor(tensor(np.stack((a.real, a.imag), axis=-1)))
 
+    device = 'gpu'
+
+    def _binary(self, other, op, reverse=False):
+        if isinstance(other, (int, float, complex, np.number)):
+            from ._core.creation import full
+            other = ComplexTensor(stack((full(self.shape, float(other.real)),
+                                         full(self.shape, float(other.imag))), -1))
+        if isinstance(other, Tensor):
+            other = ComplexTensor(stack((other, zeros(other.shape)), -1))
+        if not isinstance(other, ComplexTensor):
+            raise ShapeError('expected matching complex operands or a scalar')
+        from ._core.specs import broadcast
+        shape = broadcast(self.shape, other.shape)+(2,)
+        a, b = self._expand(shape)._buffer(), other._expand(shape)._buffer()
+        out = Tensor(shape)
+        native.single(32, b if reverse else a, a if reverse else b, out._buffer(), flags=op)
+        return ComplexTensor(out)
+
+    def _expand(self, shape):
+        if shape == self.pairs.shape:
+            return self.pairs
+        from math import prod
+        dims = (1,)*(len(shape)-self.pairs.ndim)+self.pairs.shape
+        strides = tuple(0 if n == 1 else prod(dims[i+1:]) for i, n in enumerate(dims))
+        result = Tensor(shape)
+        native.single(13, self.pairs._buffer(), None, result._buffer(), rank=len(shape), left=shape, right=strides)
+        return result
+
+    @staticmethod
+    def product(a, b, *, out=None):
+        """Matrix or equal-batch product via real MPS products and resident pair assembly."""
+        from ._core.tensor import prepare_output
+        def parts(x):
+            if isinstance(x, Tensor):
+                return x, None
+            if not isinstance(x, ComplexTensor):
+                raise TypeError('expected resident matrices')
+            return x.pairs[..., 0].contiguous(), x.pairs[..., 1].contiguous()
+        ar, ai = parts(a)
+        br, bi = parts(b)
+        real = ar @ br
+        if ai is None and bi is None:
+            raise TypeError('expected a complex matrix')
+        if ai is None:
+            imag = ar @ bi
+        elif bi is None:
+            imag = ai @ br
+        else:
+            real = real - ai @ bi
+            imag = ar @ bi + ai @ br
+        result = stack((real, imag), -1)
+        if out is None:
+            return ComplexTensor(result)
+        if not isinstance(out, ComplexTensor):
+            raise TypeError('expected complex destination')
+        _, target = prepare_output(result.shape, out.pairs, *(
+            (x.pairs if isinstance(x, ComplexTensor) else x)._buffer() for x in (a, b)))
+        from ._capi.planning import Expression
+        Expression(1, [0], [0]).run([result._buffer()], target)
+        return out
+
+    def __matmul__(self, other):
+        return self.product(self, other)
+
+    def __add__(self, other):
+        return self._binary(other, 0)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return self._binary(other, 1)
+
+    def __rsub__(self, other):
+        return self._binary(other, 1, True)
+
+    def __mul__(self, other):
+        return self._binary(other, 2)
+
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        return self._binary(other, 3)
+
+    def __rtruediv__(self, other):
+        return self._binary(other, 3, True)
+
+    def conj(self):
+        """Return the complex conjugate on Metal."""
+        return self._binary(self, 4)
+
+    def sum(self, axis=-1, *, keepdims=False):
+        """Reduce real and imaginary parts independently with compensation."""
+        axis = index(axis)
+        if not -len(self.shape) <= axis < len(self.shape):
+            raise ShapeError('invalid complex reduction axis')
+        from ._core.reductions import sum_axis
+        result = sum_axis(self.pairs, axis % len(self.shape), keepdims=keepdims)
+        return ComplexTensor(result if result.ndim > 1 else result.reshape(1, 2))
+
     def numpy(self) -> np.ndarray:
         """Download a complex64 copy."""
         return self.pairs.numpy().view(complex64).reshape(self.shape)

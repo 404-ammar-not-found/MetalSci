@@ -1,5 +1,32 @@
 #include <metal_stdlib>
 using namespace metal;
+// No fill or pivoting. Intersect sorted rows to update only stored columns.
+kernel void csr_ilu0(device const int* ptr, device const int* col, device const float* data,
+                     device float* lu, device atomic_uint* bad, constant int& n,
+                     uint lane [[thread_position_in_grid]]) {
+  for (int i=0;i<n;++i) {
+    int end=ptr[i+1];
+    for (int j=ptr[i];j<end;++j) lu[j]=data[j];
+    int j=ptr[i];
+    for (;j<end && col[j]<i;++j) {
+      int k=col[j], t=ptr[k];
+      while (t<ptr[k+1] && col[t]<k) ++t;
+      // Earlier rows have already passed the pivot check.
+      float factor=lu[j]/lu[t];
+      lu[j]=factor;
+      int l=j+1;
+      for (++t;t<ptr[k+1] && l<end;++t) {
+        while (l<end && col[l]<col[t]) ++l;
+        if (l<end && col[l]==col[t]) lu[l]=fma(-factor,lu[t],lu[l]);
+      }
+    }
+    if (j==end || col[j]!=i || lu[j]==0) { atomic_store_explicit(bad,1u,memory_order_relaxed); return; }
+    for (int t=ptr[i];t<end;++t) if (!isfinite(lu[t])) {
+      atomic_store_explicit(bad,1u,memory_order_relaxed); return;
+    }
+  }
+}
+
 kernel void csr_product(device const int* ptr [[buffer(0)]], device const int* col [[buffer(1)]],
                         device const float* data [[buffer(2)]], device const float* x [[buffer(3)]],
                         device float* y [[buffer(4)]], constant uint& width [[buffer(5)]],

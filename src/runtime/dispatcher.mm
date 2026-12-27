@@ -20,6 +20,17 @@ Dispatcher::Dispatcher(MetalContext& ctx) : impl_(std::make_unique<Impl>()) {
   impl_->last = nil;
 }
 
+uint32_t Dispatcher::status_1d(void* pipeline, std::vector<MetalBuffer*> buffers,
+                               int64_t threads, const void* args, size_t bytes) {
+  if (impl_->batch) throw std::logic_error("status dispatch requires a completion boundary");
+  uint32_t zero = 0;
+  auto status = impl_->ctx->from_host(&zero, {1}, DType::I32);
+  buffers.push_back(status.get());
+  dispatch_1d(pipeline, buffers, threads, args, bytes);
+  wait();
+  return *static_cast<uint32_t*>(status->contents());
+}
+
 Dispatcher::~Dispatcher() {
   // An exception during encoding must not submit a partial batch.
   if (impl_->encoder) [impl_->encoder endEncoding];

@@ -6,9 +6,104 @@
 #include "metalsci/metal/metal_context.h"
 #include "../../graph/encoder.h"
 #include <stdexcept>
+#include "kernels_small_factors.h"
+#include "kernels_rectangular.h"
+#include "kernels_schur.h"
+#include "kernels_pivoted.h"
+#include <cmath>
 
 namespace metalsci {
 using namespace graph;
+// Every factorisation checks its numerical status only after the GPU completes.
+static void run_factor(void* pipeline, std::vector<MetalBuffer*> buffers, int64_t batch,
+                       const void* args, size_t bytes) {
+  Dispatcher disp(MetalContext::instance());
+  if (disp.status_1d(pipeline,std::move(buffers),batch,args,bytes))
+    throw std::domain_error("nonfinite or unconverged factorisation");
+}
+
+void pivoted_lu(int n, Storage input, Storage packed, Storage permutation, Storage inverse, int panel) {
+  const auto size=buffer(input).num_elements();
+  if (n<1 || n>512 || size<1 || size>UINT32_MAX || size%(n*n) || panel<1 || panel>32 ||
+      buffer(packed).num_elements()!=size || input==packed || !permutation ||
+      permutation->dtype()!=DType::I32 || permutation->num_elements()!=size/n ||
+      (inverse && (buffer(inverse).num_elements()!=size || inverse==packed || inverse==input)))
+    throw std::invalid_argument("LU operands");
+  const auto batch=size/(n*n);
+  auto& ctx=MetalContext::instance();
+  static KernelLibrary lib(ctx);
+  static const bool ready=(lib.add_source("pivoted",kernels::pivoted_msl),true);
+  (void)ready;
+  uint32_t zero=0;
+  auto bad=ctx.from_host(&zero,{1},DType::I32);
+  Dispatcher d(ctx);
+  d.batch([&] {
+    for (int start=0; start<n; start+=panel) {
+      int end=std::min(n,start+panel), width=n-end;
+      uint32_t args[]={uint32_t(n),uint32_t(start),uint32_t(end),0};
+      d.dispatch_1d(lib.pipeline("lu_panel"),{input.get(),packed.get(),permutation.get(),bad.get()},
+                    batch,args,sizeof(args));
+      if (width) {
+        d.dispatch_1d(lib.pipeline("lu_upper"),{packed.get()},batch*width,args,sizeof(args));
+        d.dispatch_1d(lib.pipeline("lu_update"),{packed.get()},batch*width*width,args,sizeof(args));
+      }
+    }
+    d.dispatch_1d(lib.pipeline("lu_check"),{packed.get(),bad.get()},size);
+    if (inverse) d.dispatch_1d(lib.pipeline("lu_inverse"),
+        {packed.get(),permutation.get(),inverse.get(),bad.get()},batch*n,&n,sizeof(n));
+  });
+  if (*static_cast<uint32_t*>(bad->contents())) throw std::domain_error("singular or nonfinite LU");
+}
+
+void factor_dense(FactorKind kind,int m,int n,float cutoff,Storage a,Storage rhs,
+                  Storage x,Storage y,Storage z) {
+  auto size=buffer(a).num_elements();
+  if (n<1 || m<n || m>32 || n>16 || size<1 || size>UINT32_MAX || size%(m*n) ||
+      !std::isfinite(cutoff) || cutoff<0 || cutoff>1) throw std::invalid_argument("factor dimensions");
+  auto batch=size/(m*n);
+  const bool wide=kind==FactorKind::WideSVD || kind==FactorKind::WideLeastSquares;
+  const bool solve=kind==FactorKind::LeastSquares || kind==FactorKind::WideLeastSquares;
+  const bool svd=kind==FactorKind::SVD || kind==FactorKind::WideSVD;
+  const bool schur=kind==FactorKind::Schur;
+  const bool eig=kind==FactorKind::EigenPair || schur;
+  const int64_t rows=wide ? n : m, cols=wide ? m : n;
+  auto nrhs=solve ? buffer(rhs).num_elements()/(batch*rows) : 1;
+  if ((!eig && !solve && !svd && kind!=FactorKind::QR) || (eig && (n!=m || (schur ? n>16 : n!=2) || size>UINT32_MAX/2)) ||
+      (solve ? (nrhs<1 || nrhs>UINT32_MAX/batch/m || buffer(rhs).num_elements()!=batch*rows*nrhs) : bool(rhs)) ||
+      buffer(x).num_elements()!=(solve ? batch*cols*nrhs : eig ? 2*batch*n : size) ||
+      (solve ? bool(y) : buffer(y).num_elements()!=(eig ? 2*size : svd ? batch*n : batch*n*n)) ||
+      (svd ? buffer(z).num_elements()!=batch*n*n : bool(z)) || x==a || x==rhs ||
+      (y && (y==a || y==x || y==rhs)) || (z && (z==a || z==x || z==y || z==rhs)))
+    throw std::invalid_argument("factor operands");
+  static KernelLibrary lib(MetalContext::instance());
+  static const bool ready=(lib.add_source("rectangular",kernels::rectangular_msl),true);
+  if (schur) {
+    static KernelLibrary qr(MetalContext::instance());
+    static const bool compiled=(qr.add_source("schur",kernels::schur_msl),true);
+    (void)compiled;
+    return run_factor(qr.pipeline("general_schur"),{a.get(),x.get(),y.get()},batch,&n,sizeof(n));
+  }
+  (void)ready;
+  if (eig) return run_factor(lib.pipeline("general_pair"),{a.get(),x.get(),y.get()},batch,nullptr,0);
+  struct { uint32_t m,n,mode; float cutoff; uint32_t nrhs,wide; } args{
+      uint32_t(m),uint32_t(n),solve ? 2u : uint32_t(svd),cutoff,uint32_t(nrhs),uint32_t(wide)};
+  run_factor(lib.pipeline(m>16 ? "tall_factor" : "rectangular"),{a.get(),rhs ? rhs.get() : a.get(),x.get(),
+             y ? y.get() : x.get(),z ? z.get() : x.get()},batch,&args,sizeof(args));
+}
+
+void small_factors(bool symmetric, int n, Storage a, Storage first, Storage second) {
+  auto size=buffer(a).num_elements();
+  if (n<2 || n>8 || size<1 || size>UINT32_MAX || size%(n*n) || a==first || a==second || first==second ||
+      buffer(first).num_elements()!=(symmetric ? size/n : size) || buffer(second).num_elements()!=size)
+    throw std::invalid_argument("small factor dimensions");
+  auto& ctx=MetalContext::instance();
+  static KernelLibrary lib(ctx);
+  static const bool ready=(lib.add_source("small_factors",kernels::small_factors_msl),true);
+  (void)ready;
+  run_factor(lib.pipeline(symmetric ? "tiny_eigh" : "tiny_qr"),
+             {a.get(),first.get(),second.get()},size/(n*n),&n,sizeof(n));
+}
+
 static void encode_residual(Dispatcher& disp, bool parallel, Storage a, Storage x,
                             Storage b, Storage out) {
   auto n = buffer(x).num_elements();
@@ -51,19 +146,19 @@ void spd_corrections(Storage a, Storage lower, Storage b,
     v.flags = (transpose ? 2 : 0) | (parallel ? 4 : 0);
     encode_node(lib, disp, v);
   };
-  disp.begin_batch();
-  Storage x = steps % 2 ? alternate : out;
-  tri(b, work, false);
-  tri(work, x, true);
-  for (int i = 0; i < steps; ++i) {
-    auto next = x == out ? alternate : out;
-    encode_residual(disp, parallel, a, x, b, delta);
-    tri(delta, work, false);
-    tri(work, delta, true);
-    encode_step(lib, disp, 0, x, delta, next, 0.f, false);
-    x = next;
-  }
-  disp.wait();
+  disp.batch([&] {
+    Storage x = steps % 2 ? alternate : out;
+    tri(b, work, false);
+    tri(work, x, true);
+    for (int i = 0; i < steps; ++i) {
+      auto next = x == out ? alternate : out;
+      encode_residual(disp, parallel, a, x, b, delta);
+      tri(delta, work, false);
+      tri(work, delta, true);
+      encode_step(lib, disp, 0, x, delta, next, 0.f, false);
+      x = next;
+    }
+  });
 }
 
 }  // namespace metalsci

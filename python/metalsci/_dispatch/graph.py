@@ -86,6 +86,30 @@ class Graph:
         dims = matrix_product(a.shape, b.shape)
         return self._record(specs.MATMUL.opcode, a, b, (dims[0], dims[2]), out, left=dims)
 
+    def simpson(self, x: Tensor, axis: int = -1, *, dx: float = 1., keepdims: bool = False, out: Tensor) -> Tensor:
+        """Record compensated uniform-spacing Simpson quadrature."""
+        _, shape, dims, step = specs.simpson(x.shape, axis, keepdims, dx)
+        return self._record(31, x, None, shape, out, left=dims, scalar=step)
+
+    def biquad(self, x: Tensor, coefficients: Tensor, *, out: Tensor) -> Tensor:
+        """Record zero-state filtering with five normalised coefficients."""
+        if coefficients.shape != (5,):
+            raise ValueError('expected five normalised coefficients')
+        return self._record(30, x, coefficients, x.shape, out, left=(x.shape[-1],))
+
+    def fir(self, x: Tensor, taps: Tensor, *, out: Tensor) -> Tensor:
+        """Record a causal FIR along the final axis, with zero initial state."""
+        if taps.ndim != 1:
+            raise ShapeError('expected a vector of FIR coefficients')
+        return self._record(specs.SPECS['fir'].opcode, x, taps, x.shape, out, left=(x.shape[-1],))
+
+    def bmm(self, a: Tensor, b: Tensor, *, out: Tensor) -> Tensor:
+        """Record an equal-batch product on the same queue as other graph nodes."""
+        batch, m, n = shape = specs.batch_product(a.shape, b.shape)
+        spec = specs.SPECS['linalg.bmm']
+        return self._record(spec.opcode, a, b, shape, out, flags=spec.flags,
+                            left=(m, a.shape[2], n, batch))
+
     def pointwise(self, name: str, a: Tensor, b: Tensor | Scalar | None = None, *, out: Tensor) -> Tensor:
         """Record unary, scalar-right or broadcast binary arithmetic."""
         op = specs.pointwise(name, b is not None).opcode
@@ -106,13 +130,18 @@ class Graph:
         return self._record(op, a, None, shape, out, left=dims, flags=flags)
 
     def variance(self, x: Tensor, axis: int, *, out: Tensor, ddof: int = 0,
-                 keepdims: bool = False) -> Tensor:
-        """Record a two-pass compensated variance with no full-size intermediate."""
-        from operator import index
-        _, shape, dims = specs.reduction(x.shape, axis, keepdims)
-        if not 0 <= index(ddof) < dims[0]:
-            raise ShapeError('invalid ddof')
-        return self._record(specs.SPECS['variance'].opcode, x, None, shape, out, left=(*dims, index(ddof)))
+                 keepdims: bool = False, parallel: bool = False) -> Tensor:
+        """Record two-pass variance without a full-size intermediate."""
+        return self._moments(x, axis, ddof, keepdims, False, parallel, out=out)
+
+    def std(self, x: Tensor, axis: int, *, out: Tensor, ddof: int = 0,
+            keepdims: bool = False, parallel: bool = False) -> Tensor:
+        """Record standard deviation with a fused square root."""
+        return self._moments(x, axis, ddof, keepdims, True, parallel, out=out)
+
+    def _moments(self, x, axis, ddof, keepdims, root, parallel, *, out):
+        _, shape, dims, flags = specs.moments(x.shape, axis, ddof, keepdims, root, parallel)
+        return self._record(specs.SPECS['variance'].opcode, x, None, shape, out, left=dims, flags=flags)
 
     def trapezoid(self, x: Tensor, axis: int = -1, *, out: Tensor, dx: float = 1.,
                   keepdims: bool = False) -> Tensor:

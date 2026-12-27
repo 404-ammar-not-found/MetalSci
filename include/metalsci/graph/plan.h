@@ -32,6 +32,16 @@ class Event {
   std::unique_ptr<Impl> impl_;
 };
 
+// Fixed topology, dimensions supplied at replay. Axis -1 means no reduction.
+class DynamicPlan {
+ public:
+  DynamicPlan(int rank, bool product, int axis, bool mean);
+  void run(Storage a, Storage b, Storage out, const int64_t* dims, int64_t k) const;
+ private:
+  int rank_, axis_;
+  bool product_, mean_;
+};
+
 class Plan {
  public:
   explicit Plan(std::vector<Node> nodes);

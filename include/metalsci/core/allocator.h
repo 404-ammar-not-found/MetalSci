@@ -1,7 +1,7 @@
 #pragma once
 #include "metalsci/metal/metal_buffer.h"
 #include <mutex>
-#include <unordered_map>
+#include <map>
 
 namespace metalsci {
 // Leases keep the buffer alive but not the cache. The last owner returns it
@@ -10,6 +10,7 @@ class StoragePool : public std::enable_shared_from_this<StoragePool> {
  public:
   explicit StoragePool(size_t limit) : limit_(limit) {}
   std::shared_ptr<MetalBuffer> acquire(int64_t elements);
+  std::shared_ptr<MetalBuffer> acquire(int64_t elements, DType type);
   void clear();
   void close();
   size_t cached_bytes() const;
@@ -19,7 +20,7 @@ class StoragePool : public std::enable_shared_from_this<StoragePool> {
   struct Lease;
   void recycle(std::shared_ptr<MetalBuffer> buffer) noexcept;
   mutable std::mutex lock_;
-  std::unordered_map<int64_t, std::vector<std::shared_ptr<MetalBuffer>>> idle_;
+  std::map<std::pair<int64_t, DType>, std::vector<std::shared_ptr<MetalBuffer>>> idle_;
   const size_t limit_;
   size_t bytes_ = 0, hits_ = 0;
   bool active_ = true;

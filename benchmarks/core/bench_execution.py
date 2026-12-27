@@ -12,6 +12,27 @@ else:
     from _timing import measure
 
 
+def replay(reps):
+    """Compare warmed resident snapshots, including scheduling and completion."""
+    def expression(x, scale):
+        shared = x * scale
+        z = shared + shared
+        for _ in range(42):
+            z = z + shared
+        return z - shared
+    compiled = ms.compile_pointwise(expression, dag=True, broadcast=True)
+    print(ms.device_name())
+    for rows in (32, 256, 1024):
+        x = ms.randn(rows, 256, seed=40)
+        y = ms.randn(256, seed=41)
+        ms.testing.assert_same_bits(expression(x, y), compiled(x, y))
+        print('DAG', x.shape, measure({'eager': lambda: expression(x, y),
+                                      'native': lambda: compiled(x, y)}, reps))
+    for batch, n in ((256, 32), (16, 64), (4, 128)):
+        _, report = ms.scheduling.calibrate(batch, n, reps, lu=True)
+        print('LU', batch, n, report['lu'])
+
+
 def run(reps):
     rng = np.random.default_rng(7)
     lengths = rng.integers(0, 5, size=32768)
@@ -44,4 +65,6 @@ def run(reps):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reps', type=int, default=31)
-    run(parser.parse_args().reps)
+    parser.add_argument('--replay', action='store_true')
+    args = parser.parse_args()
+    (replay if args.replay else run)(args.reps)

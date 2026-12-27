@@ -9,10 +9,34 @@ from .._validation import Scalar, scalar as _scalar
 from .tensor import Tensor, prepare_output
 from .views import StridedView
 from .integer import IntTensor
+from .packed import PackedTensor
 from ..errors import ShapeError
 
 
 def _binary(op, a, b, out=None):
+    from .empty import EmptyTensor
+    from .long import LongTensor
+    if isinstance(a, EmptyTensor) or isinstance(b, EmptyTensor):
+        result = a._binary(b, op == 3) if isinstance(a, EmptyTensor) else b._binary(a, op == 3)
+        return result._destination(out)
+    from ..dtypes import _promote, result_type, float32, complex64
+    if _promote.get() and (isinstance(a, (IntTensor, LongTensor)) or isinstance(b, (IntTensor, LongTensor))):
+        if result_type(a, b) == float32:
+            from .packed import astype
+            a = astype(a, float32) if isinstance(a, (IntTensor, LongTensor)) else a
+            b = astype(b, float32) if isinstance(b, (IntTensor, LongTensor)) else b
+    if isinstance(a, LongTensor) or isinstance(b, LongTensor):
+        from operator import add, sub, mul
+        if op not in (0, 1, 2):
+            raise TypeError('unsupported int64 operation')
+        fn = (add, sub, mul)[op]
+        return a._apply(fn, b, out=out) if isinstance(a, LongTensor) else b._apply(fn, a, True, out)
+    if getattr(b, 'dtype', None) == complex64 and getattr(b, 'device', None) == 'gpu' and isinstance(a, Tensor) and op < 4 and out is None:
+        return b._binary(a, op, True)
+    if isinstance(a, PackedTensor):
+        a = a.float()
+    if isinstance(b, PackedTensor):
+        b = b.float()
     if isinstance(a, IntTensor):
         return a._apply(op, b, out)
     if isinstance(b, IntTensor):
@@ -45,6 +69,11 @@ def _binary(op, a, b, out=None):
 
 
 def _unary(op, a, out):
+    import numpy as np
+    from .empty import EmptyTensor
+    if isinstance(a, EmptyTensor):
+        a._check()
+        return EmptyTensor(a.shape, a.dtype if a.dtype in (np.int32, np.int64) else np.float32)._destination(out)
     if isinstance(a, IntTensor):
         return a._apply(op, None, out)
     if isinstance(a, StridedView):
@@ -59,6 +88,11 @@ def _unary(op, a, out):
 
 def transpose(a: Tensor, *, out: Tensor | None = None) -> Tensor:
     """Materialize a 2-D transpose using the native NN transpose kernel."""
+    from .empty import EmptyTensor
+    if isinstance(a, EmptyTensor):
+        if a.ndim != 2:
+            raise ShapeError('transpose requires a 2-D matrix')
+        return a.T._destination(out)
     if not isinstance(a, Tensor):
         raise TypeError("expected a Tensor")
     if a.ndim != 2:

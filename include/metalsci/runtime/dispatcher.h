@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <algorithm>
+#include <stdexcept>
 #include <vector>
 
 namespace metalsci {
@@ -19,6 +21,13 @@ class Dispatcher {
 
   // Group subsequent dispatches into one serial command buffer until wait().
   void begin_batch();
+  // The caller owns all workspace leases through completion. If encoding
+  // throws, unwinding destroys this dispatcher without committing the batch.
+  template<class Encode> void batch(Encode encode) {
+    begin_batch();
+    encode();
+    wait();
+  }
   // End compute encoding for an external encoder; caller must not commit.
   void* batch_command_buffer();
 
@@ -31,6 +40,10 @@ class Dispatcher {
                    int64_t n_threads,
                    const void* push_constants = nullptr,
                    size_t push_constants_bytes = 0);
+
+  // Blocking dispatch with a zeroed uint32 status appended to the buffers.
+  uint32_t status_1d(void* pipeline, std::vector<MetalBuffer*> buffers, int64_t threads,
+                     const void* args, size_t bytes);
 
   // Launch a grid of `groups_{x,y,z}` threadgroups, each `tg_{x,y,z}` threads
   // (dispatchThreadgroups:). Used by tiled kernels that rely on a fixed,
@@ -53,4 +66,17 @@ class Dispatcher {
   std::unique_ptr<Impl> impl_;
 };
 
+// Encode bounded, ordered chunks. Inspect shared state only after completion;
+// a false completion callback cancels remaining chunks (e.g. converged CG).
+template<class Encode, class Continue>
+void run_chunks(MetalContext& ctx, int64_t count, int64_t limit, Encode encode, Continue proceed) {
+  if (count < 0 || limit < 1) throw std::invalid_argument("invalid chunk bounds");
+  for (int64_t begin=0; begin<count;) {
+    const auto end = begin + std::min(limit,count-begin);
+    Dispatcher dispatch(ctx);
+    dispatch.batch([&] { encode(dispatch,begin,end); });
+    if (!proceed()) break;
+    begin=end;
+  }
+}
 }  // namespace metalsci

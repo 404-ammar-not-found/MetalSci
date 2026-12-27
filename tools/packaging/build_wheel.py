@@ -248,6 +248,13 @@ print("dylib:", lib)
 if os.getenv('METALSCI_NANOBIND') == '1':
     from metalsci._capi.pool import accelerator
     assert isinstance(metalsci.ones(3)._layout, accelerator.Tensor)
+batch = metalsci.randn(3, 4, 5, seed=12)
+weights = metalsci.ones((3, 5, 7))
+product = metalsci.compile(lambda a, b: (a @ b).std(1))
+np.testing.assert_allclose(product(batch, weights).numpy(),
+                           (batch.numpy() @ weights.numpy()).std(1), rtol=2e-6, atol=2e-6)
+np.testing.assert_array_equal(metalsci.where(batch > 0, batch, 0).numpy(), np.maximum(batch.numpy(), 0))
+product.cache_clear()
 np.testing.assert_array_equal(metalsci.histogram(metalsci.tensor([0, 2, 0]), 3).numpy(), [2, 0, 1])
 resident = metalsci.emeans([[1.], [2.], [8.], [9.]], 2, device='resident')
 np.testing.assert_allclose(sorted(resident.centers[:, 0]), [1.5, 8.5], rtol=1e-6)

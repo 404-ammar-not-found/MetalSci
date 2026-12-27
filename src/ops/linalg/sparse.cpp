@@ -26,6 +26,7 @@ CSR::CSR(int m,int n,int nz,const int32_t* ptr,const int32_t* index,const float*
     check(ptr[i]<=ptr[i+1] && ptr[i+1]<=nz);
     for (int j=ptr[i]; j<ptr[i+1]; ++j) {
       check(index[j]>=0 && index[j]<n);
+      if (j>ptr[i] && index[j]<=index[j-1]) canonical_=false;
       if (index[j]==i) diag[i]+=data[j];
     }
     positive_ &= diag[i]>0 && std::isfinite(diag[i]);
@@ -50,6 +51,13 @@ CSR::CSR(int m,int n,int nz,const int32_t* ptr,const int32_t* index,const float*
   index_=nz ? ctx.from_host(index,{nz},DType::I32) : ctx.alloc({1},DType::I32);
   data_=nz ? ctx.from_host(data,{nz},DType::F32) : ctx.alloc({1},DType::F32);
   diagonal_=ctx.from_host(diag.data(),{m},DType::F32);
+}
+void CSR::ilu0(MetalBuffer& out) const {
+  check(canonical_ && rows_==cols_ && out.dtype()==DType::F32 &&
+        out.num_elements()==data_->num_elements() && &out!=data_.get());
+  Dispatcher d(MetalContext::instance());
+  if (d.status_1d(kernel("csr_ilu0"),{ptr_.get(),index_.get(),data_.get(),&out},1,&rows_,sizeof(rows_)))
+    throw std::domain_error("missing, nonfinite or zero ILU pivot");
 }
 void CSR::encode(Dispatcher& d,MetalBuffer& x,MetalBuffer& out,int width, Schedule schedule) const {
   // A single RHS loses occupancy when all long rows cluster in a few groups.
@@ -94,9 +102,8 @@ int CSR::cg_metrics(MetalBuffer& b,MetalBuffer& x,int steps,float rtol,bool jaco
   auto r=pool.acquire(rows_), z=pool.acquire(rows_), p=pool.acquire(rows_), ap=pool.acquire(rows_);
   auto state=pool.acquire(8);
   struct { uint32_t n, jacobi, op; float tol; } a{uint32_t(rows_),uint32_t(jacobi),0,rtol};
-  for (int start=0; start<steps; start+=32) {
-    Dispatcher d(MetalContext::instance());
-    d.begin_batch();
+  int iterations = -1;
+  run_chunks(MetalContext::instance(),steps,32,[&](Dispatcher& d,int64_t start,int64_t end) {
     auto update=[&](uint32_t op) {
       a.op=op;
       d.dispatch_1d(kernel("cg_update"),{&b,&x,r.get(),z.get(),p.get(),ap.get(),diagonal_.get(),state.get()},
@@ -111,20 +118,21 @@ int CSR::cg_metrics(MetalBuffer& b,MetalBuffer& x,int steps,float rtol,bool jaco
       update(0);
       reduce(0,r.get(),z.get());
     }
-    for (int i=start; i<std::min(start+32,steps); ++i) {
+    for (auto i=start; i<end; ++i) {
       encode(d,*p,*ap,1);
       reduce(1,p.get(),ap.get());
       update(1);
       reduce(2,r.get(),z.get());
       update(2);
     }
-    update(start+32 >= steps ? 4 : 3);  // restore original units on the final chunk only
-    d.wait();
+    update(end == steps ? 4 : 3);  // restore original units on the final chunk only
+  }, [&] {
     auto* status=static_cast<float*>(state->contents());
     if (status[4]<0) throw std::runtime_error("CG breakdown");
     residual=std::sqrt(double(status[7]))*status[6];
-    if (status[4]>0) return int(status[5]);
-  }
-  return -1;
+    if (status[4]>0) iterations = int(status[5]);
+    return iterations < 0;
+  });
+  return iterations;
 }
 }

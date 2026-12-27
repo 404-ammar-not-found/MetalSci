@@ -1,8 +1,14 @@
 # Basenames must be unique: each generates kernels_<name>.h and <name>_msl.
 set(METAL_SOURCES
   core/elementwise.metal
+  core/selection.metal
+  core/expression.metal
   core/buckets.metal
   linalg/sparse.metal
+  linalg/small_factors.metal
+  linalg/rectangular.metal
+  linalg/schur.metal
+  linalg/pivoted.metal
   core/reduce.metal
   core/arrays.metal
   cluster/ema.metal

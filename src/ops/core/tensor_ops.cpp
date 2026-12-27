@@ -44,7 +44,24 @@ Tensor add(const Tensor& a, const Tensor& b) {
   return execute(node, Shape(std::move(dims)));
 }
 
+Tensor bmm(const Tensor& a, const Tensor& b) {
+  dense(a);
+  dense(b);
+  const auto& x = a.shape().sizes();
+  const auto& y = b.shape().sizes();
+  if (x.size()!=3 || y.size()!=3 || x[0]!=y[0] || x[2]!=y[1])
+    throw std::invalid_argument("incompatible batches");
+  graph::Node node{{a.storage(), b.storage(), nullptr, ops::linalg_bmm.code}};
+  node.flags = ops::linalg_bmm.flags;
+  node.left[0] = x[1];
+  node.left[1] = x[2];
+  node.left[2] = y[2];
+  node.left[3] = x[0];
+  return execute(node, Shape({x[0],x[1],y[2]}));
+}
+
 Tensor matmul(const Tensor& a, const Tensor& b) {
+  if (a.shape().sizes().size()==3) return bmm(a,b);
   dense(a);
   dense(b);
   const auto& x = a.shape().sizes();
@@ -57,19 +74,32 @@ Tensor matmul(const Tensor& a, const Tensor& b) {
   return execute(node, Shape({x[0], y[1]}));
 }
 
-Tensor sum(const Tensor& a, int64_t axis) {
+static Tensor reduce_axis(const Tensor& a, int64_t axis, const ops::Contract& op,
+                          int64_t ddof, bool parallel) {
   dense(a);
   auto dims = a.shape().sizes();
   const auto rank = static_cast<int64_t>(dims.size());
   if (axis < 0) axis += rank;
   if (axis < 0 || axis >= rank) throw std::invalid_argument("invalid reduction axis");
-  graph::Node node{{a.storage(), nullptr, nullptr, ops::sum_axis.code}};
+  if (ddof<0 || ddof>=dims[axis]) throw std::invalid_argument("invalid degrees of freedom");
+  graph::Node node{{a.storage(), nullptr, nullptr, op.code}};
+  node.flags = op.flags | (parallel ? 2 : 0);
+  node.left[2] = ddof;
   node.left[0] = dims[axis];
   node.left[1] = a.strides()[axis];
   dims.erase(dims.begin()+axis);
   if (dims.empty()) dims.push_back(1);
   return execute(node, Shape(std::move(dims)));
 }
+
+Tensor sum(const Tensor& a, int64_t axis) {
+  return reduce_axis(a,axis,ops::sum_axis,0,false);
+}
+
+Tensor stddev(const Tensor& a, int64_t axis, int64_t ddof, bool parallel) {
+  return reduce_axis(a,axis,ops::std,ddof,parallel);
+}
+
 namespace linalg {
 Tensor cholesky(const Tensor& a) {
   dense(a);

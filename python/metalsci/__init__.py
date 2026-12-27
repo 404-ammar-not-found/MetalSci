@@ -21,15 +21,24 @@ from ._capi import (
 )
 from ._core.tensor import Tensor
 from . import fft, integrate, special, interpolate, interop, dtypes, sparse, memory
-from .dtypes import float32, int32, result_type
+from ._core.long import LongTensor
+from .dtypes import float32, int32, int64, bool_, result_type
+from ._core.mask import BoolTensor, compare, where
+from ._core.scientific import std, fir
+from ._core.creation import randn
+from ._core.empty import EmptyTensor
+from ._core.packed import PackedTensor, astype, promote
+from .dtypes import float16, bfloat16
+from . import random, scheduling
 from ._core.integer import IntTensor
-from ._core.arrays import concatenate, stack, split, take, pad
+from ._core.arrays import concatenate, stack, split, take, pad, masked_select
 from ._core.scientific import interp_grid
 from ._core.pool import MemoryPool
 from ._core.scientific import squared_sum, variance, covariance, trapezoid, interp
 from ._core.views import StridedView
 from ._dispatch.graph import Event, Graph
-from ._dispatch.compiler import compile_graph
+from ._dispatch.compiler import compile_graph, compile, MatrixReductionPlan
+from ._dispatch.pointwise_compiler import compile_pointwise
 from ._core.reductions import mean, sum_axis
 from ._core.indexing import argmin, argmax, scatter_add, segment_sum, histogram
 from ._dispatch.pointwise import PointwisePlan
@@ -38,7 +47,7 @@ from ._core.pointwise import transpose, add, sub, mul, div, fmax, fmin, neg, abs
 from .linalg import (
     DEVICES as DEVICES,
     devices,
-    matmul,
+    matmul, bmm,
     matmul_resident_mps_async,
     cholesky,
     cholesky_resident,
@@ -55,13 +64,15 @@ __version__ = "0.8.0"
 
 __all__ = [
     "__version__",
+    "scheduling", "random", "float16", "bfloat16", "PackedTensor", "EmptyTensor", "astype", "promote",
     "cluster",
     "emeans",
     "linalg",
     "operators",
     "testing",
     "mlp",
-    "matmul",
+    "matmul", "bmm", "std", "fir", "randn", "compile", "compile_pointwise", "MatrixReductionPlan",
+    "bool_", "BoolTensor", "compare", "where",
     "matmul_resident_mps_async",
     "device_name",
     "devices",
@@ -78,7 +89,7 @@ __all__ = [
     "interpolate",
     "interop",
     "dtypes", "sparse", "memory",
-    "float32", "int32", "IntTensor",
+    "float32", "int32", "IntTensor", "int64", "LongTensor", "masked_select",
     "result_type",
     "concatenate",
     "stack",

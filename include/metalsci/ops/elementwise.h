@@ -15,6 +15,18 @@ class MetalBuffer;
 enum class BinaryOp { Add = 0, Sub = 1, Mul = 2, Div = 3, Max = 4, Min = 5 };
 enum class UnaryOp { Neg = 0, Abs = 1, Exp = 2, Sqrt = 3 };
 
+// Stable full-mask selection or integer gather along a dense axis.
+void index_range(MetalBuffer& out);
+void assign_indices(MetalBuffer& x, MetalBuffer& ids, MetalBuffer& values);
+void normalise_indices(MetalBuffer& ids, MetalBuffer& out, int64_t width);
+std::shared_ptr<MetalBuffer> select_rows(MetalBuffer&, MetalBuffer& indices, int64_t width, int64_t inner);
+
+// Trailing-axis broadcast for dense float32 and modular int32 arithmetic.
+void broadcast_into(KernelLibrary&, Dispatcher&, int op, MetalBuffer&, MetalBuffer&, MetalBuffer&,
+                    int rank, const int64_t* left, const int64_t* right);
+void compare_into(Dispatcher&, int op, MetalBuffer&, MetalBuffer*, float scalar, MetalBuffer&);
+void where_into(Dispatcher&, MetalBuffer& mask, MetalBuffer*, MetalBuffer*, float, float, MetalBuffer&);
+
 // Same-size int32 execution, using unsigned bit arithmetic for wraparound.
 void integer_into(Dispatcher&, int op, MetalBuffer&, MetalBuffer*, MetalBuffer&, int32_t scalar, bool first);
 // Encode into a distinct, equally sized f32 output. The caller owns the wait.

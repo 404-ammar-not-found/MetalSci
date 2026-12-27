@@ -1,5 +1,7 @@
 #include "encoder.h"
+#include "metalsci/core/workspace.h"
 #include "metalsci/core/contracts.h"
+#include "metalsci/core/validation.h"
 #include "metalsci/metal/metal_context.h"
 #include "metalsci/ops/elementwise.h"
 #include <algorithm>
@@ -10,18 +12,7 @@
 
 namespace metalsci::graph {
 bool broadcast_shape(int na, const int64_t* a, int nb, const int64_t* b, int64_t* out) {
-  const int rank = std::max(na,nb);
-  if (!a || !b || !out || na < 1 || nb < 1 || rank > 16) return false;
-  int64_t count = 1;
-  for (int i = rank-1; i >= 0; --i) {
-    const auto x = i < rank-na ? 1 : a[i+na-rank];
-    const auto y = i < rank-nb ? 1 : b[i+nb-rank];
-    if (x < 1 || y < 1 || (x != y && x != 1 && y != 1)) return false;
-    out[i] = std::max(x,y);
-    if (out[i] > UINT32_MAX/count) return false;
-    count *= out[i];
-  }
-  return true;
+  return broadcast_extents(na,a,nb,b,out);
 }
 
 
@@ -50,6 +41,47 @@ std::vector<int> assign_slots(const std::vector<Value>& values) {
       if (src>=0 && !--uses[src]) free[values[src].elements].push_back(slots[src]);
   }
   return slots;
+}
+
+DynamicPlan::DynamicPlan(int rank,bool product,int axis,bool mean)
+    : rank_(rank),axis_(axis),product_(product),mean_(mean) {
+  if (rank<1 || rank>16 || (product && rank!=2 && rank!=3) || axis>=rank || axis< -1 ||
+      (axis<0 && (!product || mean))) throw std::invalid_argument("dynamic topology");
+}
+void DynamicPlan::run(Storage a,Storage b,Storage out,const int64_t* dims,int64_t k) const {
+  if (!dims || !a || !out || bool(b)!=product_ || a==out || b==out)
+    throw std::invalid_argument("dynamic operands");
+  int64_t size=1,inner=1;
+  for (int j=0;j<rank_;++j) {
+    if (dims[j]<1 || dims[j]>UINT32_MAX/size) throw std::invalid_argument("dynamic shape");
+    size*=dims[j];
+    if (j>axis_) inner*=dims[j];
+  }
+  const auto width=axis_<0 ? 1 : dims[axis_];
+  if (buffer(out).num_elements()!=size/width) throw std::invalid_argument("dynamic output");
+  std::vector<Node> nodes;
+  if (product_) {
+    auto m=dims[rank_-2], n=dims[rank_-1], batch=rank_==3 ? dims[0] : 1;
+    if (k<1 || k>UINT32_MAX/batch/m || k>UINT32_MAX/batch/n ||
+        buffer(a).num_elements()!=batch*m*k || buffer(b).num_elements()!=batch*k*n)
+      throw std::invalid_argument("dynamic matrix");
+    auto target=axis_<0 ? out : workspace().acquire(size);
+    Node mm;
+    mm.step={a,b,target,ops::linalg_matmul.code};
+    mm.flags=rank_==3 ? ops::linalg_bmm.flags : 0;
+    mm.left[0]=m; mm.left[1]=k; mm.left[2]=n; mm.left[3]=batch;
+    nodes.push_back(mm);
+    a=target;
+  }
+  if (axis_>=0) {
+    if (buffer(a).num_elements()!=size) throw std::invalid_argument("dynamic reduction");
+    Node reduce;
+    reduce.step={a,{},out,ops::sum_axis.code};
+    reduce.left[0]=width; reduce.left[1]=inner;
+    reduce.flags=mean_ ? ops::mean.flags : 0;
+    nodes.push_back(reduce);
+  }
+  Plan(std::move(nodes)).run();
 }
 
 Plan::Plan(std::vector<Node> nodes) : nodes_(std::move(nodes)) {
@@ -195,14 +227,11 @@ void Plan::repeat(Storage initial, Storage state, int64_t repetitions) const {
     if (nodes_[i].step.out == initial || nodes_[i].step.out == state) throw std::invalid_argument("recurrence operands");
   // Keep command buffers bounded while preserving serial hazard tracking.
   const int chunk = std::max(1, 1024/(count+1));
-  for (int64_t done = 0; done < repetitions;) {
-    Dispatcher disp(MetalContext::instance());
-    disp.begin_batch();
-    for (int j = 0; j < chunk && done < repetitions; ++j, ++done) {
+  run_chunks(MetalContext::instance(),repetitions,chunk,[&](Dispatcher& disp,int64_t begin,int64_t end) {
+    for (auto done=begin; done<end; ++done) {
       disp.dispatch_1d(lib.pipeline("ew_copy"), {&buffer(done ? output : initial), &buffer(state)}, size);
       for (int i = 0; i < count; ++i) encode_node(lib, disp, nodes_[i]);
     }
-    disp.wait();
-  }
+  }, [] { return true; });
 }
 }  // namespace metalsci::graph

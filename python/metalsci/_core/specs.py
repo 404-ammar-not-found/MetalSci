@@ -72,6 +72,34 @@ def reduction(shape: Dims, axis: int, keepdims: bool) -> tuple[int, Dims, tuple[
     return axis, result or (1,), (shape[axis], math.prod(tail))
 
 
+def simpson(shape, axis, keepdims, dx):
+    from .._validation import scalar
+    axis, result, dims = reduction(shape, axis, keepdims)
+    if dims[0] < 3 or dims[0] % 2 == 0:
+        raise ShapeError('expected an odd sample count of at least three')
+    step = scalar(dx)
+    if not math.isfinite(step) or abs(step) > 3.4028234663852886e38:
+        raise ValueError('expected finite float32 spacing')
+    return axis, result, dims, step
+
+
+def moments(shape: Dims, axis: int, ddof: int, keepdims: bool, root: bool, parallel: bool):
+    axis, result, dims = reduction(shape, axis, keepdims)
+    if not 0 <= index(ddof) < dims[0]:
+        raise ShapeError('invalid ddof')
+    spec = SPECS['std' if root else 'variance']
+    return axis, result, (*dims, index(ddof)), spec.flags | (int(bool(parallel)) << 1)
+
+
+def batch_product(a: Dims, b: Dims) -> Dims:
+    if len(a) != 3 or len(b) != 3 or a[0] != b[0] or a[2] != b[1]:
+        raise ShapeError('expected [B,M,K] and [B,K,N] with equal batch sizes')
+    result = (a[0], a[1], b[2])
+    if max(map(math.prod, (a, b, result))) >= 2**32:
+        raise ShapeError('bmm exceeds uint32 indexing')
+    return result
+
+
 def reduction_code(mean: bool, parallel: bool, square: bool) -> tuple[int, int]:
     spec = MEAN if mean else REDUCE
     return (SQUARE if square else spec).opcode, spec.flags | (int(bool(parallel)) << 1)

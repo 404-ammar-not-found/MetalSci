@@ -1,6 +1,6 @@
 # Operator registration and backend contracts
 
-The framework exposes 27 registered operations with 28 resident execution paths, including fused
+The framework exposes 30 registered operations with 31 resident execution paths, including fused
 squared sums, interpolation, Euclidean norms and triangular solves. See the [generated table](../../API.md).
 
 ```python
@@ -49,7 +49,7 @@ It is not exhaustive over layouts, exceptional values or backend combinations.
 ```
 
 The suite checks output identity, dtype, public alias identity and numerical
-agreement on all 28 paths, plus invalid registrations and differing boolean
+agreement on all 31 paths, plus invalid registrations and differing boolean
 input policies. Refined solves, scalar reductions and fitting are not registered;
 they have independent precision, residency and backend policies. This is not a
 plugin interface or a replacement for numerical regression tests.

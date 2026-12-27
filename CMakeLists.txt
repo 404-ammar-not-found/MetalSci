@@ -44,6 +44,7 @@ add_library(metal_rt STATIC
   src/ops/core/tensor_ops.cpp
   src/ops/core/arrays.cpp
   src/graph/plan.cpp
+  src/graph/expression.cpp
   src/metal/metal_context.mm
   src/metal/metal_buffer.mm
   src/metal/kernel_library.mm
@@ -54,6 +55,7 @@ add_library(metal_rt STATIC
   src/ops/cluster/resident.cpp
   src/cpu/repro_cpu.cpp
   src/ops/core/elementwise.mm
+  src/ops/core/selection.cpp
   src/ops/core/reduce.mm
   src/ops/linalg/batched_solve.mm
   src/ops/linalg/cholesky.mm

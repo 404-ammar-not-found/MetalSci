@@ -8,10 +8,19 @@ from operator import index
 
 import numpy as np
 
+from ._core.scientific import fir
 from ._integrations.signal import _resident, _run
 
-__all__ = ['savgol_filter', 'baseline_correct', 'find_peaks',
+__all__ = ['fir', 'biquad', 'savgol_filter', 'baseline_correct', 'find_peaks',
            'BaselinePlan', 'SpectralPlan', 'spectral_preprocess']
+
+
+def biquad(x, coefficients, *, out=None):
+    """Zero-state, last-axis IIR. Supply resident [b0,b1,b2,a1,a2] with a0=1."""
+    from ._core.tensor import Tensor
+    if not isinstance(x, Tensor):
+        raise TypeError('expected resident float32 inputs')
+    return x.biquad(coefficients, out=out)
 
 
 def _integer(value, name):

@@ -2,8 +2,38 @@
 #include "metalsci/ops/fft.h"
 #include "metalsci/ops/sparse.h"
 #include "plan_adapter.h"
+#include "metalsci/ops/resident_solve.h"
+#include <stdexcept>
 using namespace metalsci;
 
+int metal_lu(int n,int panel,void* a,void* packed,void* perm,void* inverse) {
+  try {
+    pivoted_lu(n,storage(a),storage(packed),storage(perm),storage(inverse),panel);
+    return 0;
+  } catch (const std::domain_error&) { return 3; }
+    catch (...) { return 1; }
+}
+int metal_csr_ilu0(void* matrix,void* out) {
+  if (!matrix || !out) return 2;
+  try { static_cast<CSR*>(matrix)->ilu0(*storage(out)); return 0; }
+  catch (const std::domain_error&) { return 3; }
+  catch (...) { return 1; }
+}
+int metal_factor_dense(int mode,int m,int n,float cutoff,void* a,void* rhs,void* x,void* y,void* z) {
+  if (!a || !x || mode<0 || mode>6) return 2;
+  try {
+    factor_dense(static_cast<FactorKind>(mode),m,n,cutoff,storage(a),rhs ? storage(rhs) : nullptr,
+                 storage(x),y ? storage(y) : nullptr,z ? storage(z) : nullptr);
+    return 0;
+  } catch (const std::domain_error&) { return 3; }
+    catch (...) { return 1; }
+}
+int metal_small_factors(int mode, int n, void* a, void* first, void* second) {
+  if (mode<0 || mode>1 || !a || !first || !second) return 2;
+  try { small_factors(mode,n,storage(a),storage(first),storage(second)); return 0; }
+  catch (const std::domain_error&) { return 3; }
+  catch (...) { return 1; }
+}
 void* metal_fftn_create(int rank,const int64_t* dims,int count,const int* axes,int inverse) {
   if (!dims || !axes || rank<1 || rank>16 || count<1 || count>rank) return nullptr;
   try { return new FFTPlan({dims,dims+rank},{axes,axes+count},inverse); }

@@ -9,6 +9,9 @@ from .tensor import Tensor, prepare_output
 
 def _reduce(a: Tensor, axis: int, keepdims: bool, out: Tensor | None, average: bool,
             parallel: bool, square: bool = False) -> Tensor:
+    from .empty import EmptyTensor
+    if isinstance(a, EmptyTensor):
+        return (a.mean if average else a.sum)(axis, keepdims=keepdims, out=out)
     if not isinstance(a, Tensor):
         raise TypeError('expected a Tensor')
     _, shape, dims = reduction(a.shape, axis, keepdims)

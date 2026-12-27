@@ -14,6 +14,7 @@ inline constexpr Contract abs{"abs", 7, 1, "pointwise", "none", "metal", 0, "gra
 inline constexpr Contract exp{"exp", 8, 1, "pointwise", "none", "metal", 0, "graph", "same", "float32", "float32", "disjoint", "float32"};
 inline constexpr Contract sqrt{"sqrt", 9, 1, "pointwise", "none", "metal", 0, "graph", "same", "float32", "float32", "disjoint", "float32"};
 inline constexpr Contract linalg_matmul{"linalg.matmul", 10, 2, "matrix", "backend", "mps", 0, "graph", "matmul", "float32", "float32", "disjoint", "backend"};
+inline constexpr Contract linalg_bmm{"linalg.bmm", 10, 2, "matrix", "backend", "mps", 4, "graph", "equal-batch", "float32", "float32", "disjoint", "backend"};
 inline constexpr Contract sum_axis{"sum_axis", 11, 1, "axis", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract mean{"mean", 11, 1, "axis", "compensated-f32", "metal", 1, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract squared_sum{"squared_sum", 12, 1, "axis", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
@@ -21,7 +22,9 @@ inline constexpr Contract linalg_solve_triangular{"linalg.solve_triangular", 14,
 inline constexpr Contract linalg_norm{"linalg.norm", 15, 1, "reduction", "scaled-compensated-f32", "metal", 0, "single", "scalar", "float32", "float32", "disjoint", "scaled-compensated-f32"};
 inline constexpr Contract interp{"interp", 16, 2, "interpolation", "none", "metal", 0, "graph", "queries", "float32", "float32", "disjoint", "clamp"};
 inline constexpr Contract variance{"variance", 17, 1, "statistics", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "centered"};
+inline constexpr Contract std{"std", 17, 1, "statistics", "compensated-f32", "metal", 1, "graph", "axis", "float32", "float32", "disjoint", "centered-sqrt"};
 inline constexpr Contract trapezoid{"trapezoid", 18, 1, "quadrature", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
+inline constexpr Contract fir{"fir", 27, 2, "filter", "compensated-f32", "metal", 0, "graph", "causal", "float32", "float32", "disjoint", "zero-initial-state"};
 inline constexpr Contract argmin{"argmin", 19, 1, "index", "none", "metal", 0, "single", "axis", "float32", "float32", "disjoint", "first-nan-tie"};
 inline constexpr Contract argmax{"argmax", 20, 1, "index", "none", "metal", 0, "single", "axis", "float32", "float32", "disjoint", "first-nan-tie"};
 inline constexpr Contract histogram{"histogram", 23, 1, "group", "compensated-f32", "metal", 0, "single", "groups", "float32", "float32", "disjoint", "compensated-f32"};

@@ -2,24 +2,33 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextvars import ContextVar
 
 from .._core import specs
 from .._validation import matrix_product
 from ..dtypes import weak_scalar
 
+_dynamic = ContextVar('dynamic_trace', default=False)
+
 
 @dataclass(eq=False, frozen=True)
 class _Value:
-    shape: tuple[int, ...]
+    _dims: tuple[int, ...]
     op: str = 'input'
     args: tuple = ()
+
+    @property
+    def shape(self):
+        if _dynamic.get():
+            raise TypeError('dynamic expressions cannot inspect concrete shapes')
+        return self._dims
 
     def _binary(self, op, other):
         specs.pointwise(op, True)
         if isinstance(other, _Value):
-            shape = specs.broadcast(self.shape, other.shape)
+            shape = specs.broadcast(self._dims, other._dims)
         else:
-            shape = self.shape
+            shape = self._dims
             other = weak_scalar(other)
         return _Value(shape, op, (self, other))
 
@@ -36,10 +45,10 @@ class _Value:
         return self._binary('div', other)
 
     def __abs__(self):
-        return _Value(self.shape, 'abs', (self,))
+        return _Value(self._dims, 'abs', (self,))
 
     def __neg__(self):
-        return _Value(self.shape, 'neg', (self,))
+        return _Value(self._dims, 'neg', (self,))
 
     # Keys in compiler maps are identities, never numerical comparisons.
     __hash__ = object.__hash__
@@ -55,18 +64,42 @@ class _Value:
 
     @property
     def T(self):
-        if len(self.shape) != 2:
+        if len(self._dims) != 2:
             raise ValueError('expected matrix transpose')
-        return _Value(self.shape[::-1], 'transpose', (self,))
+        return _Value(self._dims[::-1], 'transpose', (self,))
 
     def __matmul__(self, other):
         if not isinstance(other, _Value):
             raise TypeError('pass matrix operands as explicit graph inputs')
-        m, _, n = matrix_product(self.shape, other.shape)
+        if len(self._dims) == len(other._dims) == 3:
+            return _Value(specs.batch_product(self._dims, other._dims), 'bmm', (self, other))
+        m, _, n = matrix_product(self._dims, other._dims)
         return _Value((m, n), 'matmul', (self, other))
 
+    def std(self, axis, *, ddof=0, keepdims=False, parallel=False):
+        axis, shape, dims, _ = specs.moments(self._dims, axis, ddof, keepdims, True, parallel)
+        return _Value(shape, 'std', (self, axis, dims[2], bool(keepdims), bool(parallel)))
+
+    def variance(self, axis, *, ddof=0, keepdims=False, parallel=False):
+        axis, shape, dims, _ = specs.moments(self._dims, axis, ddof, keepdims, False, parallel)
+        return _Value(shape, 'variance', (self, axis, dims[2], bool(keepdims), bool(parallel)))
+
+    def biquad(self, coefficients):
+        if not isinstance(coefficients, _Value) or coefficients._dims != (5,):
+            raise ValueError('expected five normalised coefficients as an explicit input')
+        return _Value(self._dims, 'biquad', (self, coefficients))
+
+    def simpson(self, axis=-1, *, dx=1., keepdims=False):
+        axis, result, _, step = specs.simpson(self._dims, axis, keepdims, dx)
+        return _Value(result, 'simpson', (self, axis, step, bool(keepdims)))
+
+    def fir(self, taps):
+        if not isinstance(taps, _Value) or len(taps._dims) != 1:
+            raise TypeError('pass a vector of FIR coefficients as a graph argument')
+        return _Value(self._dims, 'fir', (self, taps))
+
     def _axis(self, axis, mean, keepdims):
-        axis, dims, _ = specs.reduction(self.shape, axis, keepdims)
+        axis, dims, _ = specs.reduction(self._dims, axis, keepdims)
         return _Value(dims, 'reduce', (self, axis, mean, bool(keepdims)))
 
     def sum(self, axis, *, keepdims=False):
@@ -74,6 +107,34 @@ class _Value:
 
     def mean(self, axis, *, keepdims=False):
         return self._axis(axis, True, keepdims)
+
+
+def specialise(root: _Value, old: list[_Value], symbols: list[_Value]) -> _Value:
+    """Reinfer all dimensions and validate constraints before lowering a dynamic trace."""
+    values = dict(zip(old, symbols))
+    for node in _order(root):
+        args = tuple(values[x] if isinstance(x, _Value) else x for x in node.args)
+        a = args[0]
+        if node.op == 'reduce':
+            result = a._axis(*args[1:])
+        elif node.op in ('std', 'variance'):
+            result = getattr(a, node.op)(args[1], ddof=args[2], keepdims=args[3], parallel=args[4])
+        elif node.op == 'simpson':
+            result = a.simpson(args[1], dx=args[2], keepdims=args[3])
+        elif node.op == 'biquad':
+            result = a.biquad(args[1])
+        elif node.op in ('matmul', 'bmm'):
+            result = a @ args[1]
+        elif node.op == 'fir':
+            result = a.fir(args[1])
+        elif node.op == 'transpose':
+            result = a.T
+        elif node.op in ('neg', 'abs'):
+            result = _Value(a.shape, node.op, (a,))
+        else:
+            result = a._binary(node.op, args[1])
+        values[node] = result
+    return values[root]
 
 
 def _order(root: _Value) -> list[_Value]:

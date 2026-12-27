@@ -67,14 +67,14 @@ void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32
       std::fill(seen.begin(),seen.end(),0);
       for (uint32_t i=0; i<n; ++i) if (perm[i]>=n || seen[perm[i]]++) throw std::invalid_argument("invalid permutation");
     }
-    for (uint32_t start=0; start<n;) {
-      Dispatcher dispatch(MetalContext::instance());
-      dispatch.begin_batch();
+    uint32_t start=0;
+    const int64_t batches = 1 + (n-1)/batch;
+    run_chunks(MetalContext::instance(),batches,256,[&](Dispatcher& dispatch,int64_t begin,int64_t end) {
       if (!shuffle && !start) {
         uint32_t args[]={n,seed+epoch*0x85ebca6bu};
         dispatch.dispatch_1d(permute,{order.get()},parallel_shuffle ? n : 1,args,sizeof(args));
       }
-      for (int part=0; part<256 && start<n; ++part, ++t) {
+      for (auto part=begin; part<end; ++part, ++t) {
         const float alpha = peak*(.1+.45*(1+std::cos(std::acos(-1.)*t/steps)));
         Batch p{n,d,k,start,std::min(n-start,batch),0,seed+t*2654435769u,alpha,float(threshold)};
         assign_batch(dispatch,p);
@@ -89,8 +89,7 @@ void resident_emeans(const float* data, float* centers, uint32_t* labels, uint32
         accumulate(dispatch,final);
         assign_batch(dispatch,final);
       }
-      dispatch.wait();
-    }
+    }, [] { return true; });
   }
   std::memcpy(centers,c->contents(),size_t(k)*d*4);
   std::memcpy(labels,groups->contents(),size_t(n)*4);

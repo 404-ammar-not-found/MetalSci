@@ -5,6 +5,7 @@ namespace metalsci {
 class CSR {
  public:
   CSR(int rows, int cols, int nnz, const int32_t* ptr, const int32_t* index, const float* data);
+  void ilu0(MetalBuffer& out) const;
   enum class Schedule { Stored, Length, Auto };
   void multiply(MetalBuffer& rhs, MetalBuffer& out, Schedule schedule) const;
   void multiply(MetalBuffer& rhs, MetalBuffer& out) const;
@@ -13,6 +14,7 @@ class CSR {
   int cg(MetalBuffer& rhs, MetalBuffer& out, int steps, float rtol, bool jacobi) const;
  private:
   int rows_, cols_;
+  bool canonical_=true;
   bool positive_=true;
   bool skewed_=false;
   std::shared_ptr<MetalBuffer> order_;

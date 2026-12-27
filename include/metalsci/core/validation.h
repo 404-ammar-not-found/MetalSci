@@ -1,11 +1,27 @@
 #pragma once
 #include "metalsci/metal/metal_buffer.h"
+#include <algorithm>
 #include <cstdint>
 #include <stdexcept>
 
 namespace metalsci {
 // A workspace may be larger than the logical extent. Check before narrowing or
 // multiplying: kernel indices and offsets in these operations are uint32.
+inline bool broadcast_extents(int na, const int64_t* a, int nb, const int64_t* b, int64_t* out) {
+  const int rank = std::max(na,nb);
+  if (!a || !b || !out || na < 1 || nb < 1 || rank > 16) return false;
+  int64_t count = 1;
+  for (int i = rank-1; i >= 0; --i) {
+    const auto x = i < rank-na ? 1 : a[i+na-rank];
+    const auto y = i < rank-nb ? 1 : b[i+nb-rank];
+    if (x < 1 || y < 1 || (x != y && x != 1 && y != 1)) return false;
+    out[i] = std::max(x,y);
+    if (out[i] > UINT32_MAX/count) return false;
+    count *= out[i];
+  }
+  return true;
+}
+
 inline uint32_t checked_extent(int64_t count, int64_t width = 1) {
   if (count < 0 || width < 1 || count > UINT32_MAX / width)
     throw std::invalid_argument("invalid GPU extent");

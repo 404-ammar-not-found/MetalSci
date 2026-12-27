@@ -24,16 +24,40 @@ np.testing.assert_allclose(result, a.astype(float) @ b.astype(float), atol=1e-4,
 ## Contracts
 
 - For exact integer uploads use `ms.tensor(data, dtype=ms.int32)`. This returns
-  [IntTensor](../engineering/EXECUTION.md), with equal-shape integer arithmetic,
-  not the float32 view, reduction or graph API described below.
+  [IntTensor](../engineering/EXECUTION.md), with broadcasting for integer arithmetic,
+  signed-stride indexing and modular sums, not float32 graph execution.
+  `ms.int64` selects dense `LongTensor` storage, with broadcast addition,
+  subtraction, multiplication and sums modulo 2⁶⁴. Mixing the two integer
+  types widens to int64. Within `with ms.dtypes.promotion():` mixed integer
+  and floating arithmetic widens to float32 and may round above 2²⁴.
+  Both integer types support signed-stride views, int32 index arrays,
+  full masks and indexed writes. Integer division is unsupported.
+- `ms.fft.ComplexTensor.from_numpy(z)` creates complex64 pairs. Use `+ - * /`
+  with broadcast-compatible complex or float32 tensors or scalars. Use
+  `.conj()` for conjugation and `.sum(axis)` for component-wise reduction.
+  Matrix multiplication (including equal batches) splits pairs into real
+  MPS products and recombines them on Metal. `ms.matmul(a, b, out=z)` accepts
+  a disjoint complex destination. The products still allocate intermediates.
+- `ms.float16` and `ms.bfloat16` select [packed storage](../engineering/EXECUTION.md#packed-storage)
+  with float32 computation. `ms.random.Generator(seed)` samples normal, uniform
+  and int32 integer arrays with NumPy PCG64 and one upload per call.
 - `ms.tensor(data)` copies real host data into contiguous float32 GPU storage.
   Upload rounds to float32. `ms.empty(shape)` skips the upload; write before
-  reading. Shapes must be nonempty and positive. `.numpy()` downloads a copy.
+  reading. Shapes are positive by default. `.numpy()` downloads a copy.
+- `ms.empty((2, 0, 4), allow_zero=True)` returns a zero-byte `EmptyTensor`.
+  It supports basic slices, zero-size reshapes, explicit NumPy conversion and
+  additive reductions, transpose, broadcast arithmetic and float32 matrix
+  products (rank two or equal-batch rank three). Reducing the only empty
+  axis by summation or contracting over zero elements produces resident zeros.
+  Means and centred moments of zero samples return NaN. The same opt-in flag
+  works for zeros, ones and full. Float32 layouts support stacking, joining,
+  padding, comparisons, selection and compiled pointwise arithmetic without a
+  zero-sized Metal allocation. Specialised solvers require positive extents.
   No implicit conversion, pickling of native handles or CPU tensors. Basic slicing and
   permutation produce explicit [strided views](GRAPHS.md), not dense tensors.
 - `x @ y`, `ms.matmul(x, y)` and `ms.linalg.matmul(x, y)` return a new Tensor.
-  `out=` reuses an existing, distinct output. Only 2-D tensor products are
-  supported. For broadcast arrays use the existing [JAX bridge](../linalg/LINALG.md).
+  `out=` reuses an existing, distinct output. Dense products support matrices and equal-sized batches
+  of matrices (rank three, MPS only). For broadcast batches use the [JAX bridge](../linalg/LINALG.md).
 - `ms.devices(resident=True)` lists concrete matrix implementations. `auto` and
   `gpu` use MPS for resident products. `metal` selects the tiled kernel. Explicit
   requests never retry on another backend. Host routing remains in the native ABI.
@@ -64,7 +88,7 @@ print(ms.abs(z).sum())            # 12.0
 
 | Operation | Contract |
 |---|---|
-| `zeros(shape)`, `ones(shape)`, `full(shape, value)`, `eye(n, m=None)` | GPU fill, no host array; `empty` skips the fill. |
+| `zeros(shape)`, `ones(shape)`, `full(shape, value)`, `eye(n, m=None)` | GPU fill except int64 (host upload); `empty` skips the fill. |
 | `x.reshape(2, -1)`, `x.ravel()` | Metadata only. Infer one dimension. All views see writes, and closing one does not invalidate the others. |
 | `x.T`, `transpose(x)` | 2-D only; contiguous copy, not a view. |
 | `add`, `sub`, `mul`, `div` and operators | NumPy-style trailing-axis broadcasting up to rank 16 for differing shapes, or a real scalar on either side. Scalars round to float32. |

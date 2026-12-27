@@ -14,14 +14,22 @@ with ms.compile_graph(lambda a, b, c: ((a @ b) + c).mean(1), x, weight, bias) as
 
 `compile_graph(fn, *inputs)` calls a pure Python expression once with symbolic
 shapes. It supports matrix `.T`, `abs`, `@`, `+`, `-`, `*`, `/`, unary minus, right scalar operands,
-`sum(axis)` and `mean(axis)` with optional `keepdims`. Return one computed value.
+and `sum(axis)`, `mean(axis)` and `std(axis)` with optional `keepdims`. The product
+accepts two matrices or two equal-length batches of matrices. See
+[cached functions](../engineering/RESIDENT_PIPELINES.md). Return one computed value.
 All tensor operands must be arguments. Python side effects happen at trace time;
 this is not a general Python compiler or an automatic differentiation system.
-Data-dependent branching, arbitrary NumPy code, dynamic shapes and strided inputs
-are not supported. Use [explicit graphs](GRAPHS.md) for other graph options.
+Each native plan has concrete dimensions. With `@ms.compile(dynamic=True)`,
+Python traces once for fixed argument ranks. A new shape reuses that expression,
+checks dimensions, and lowers a new native plan; LRU eviction drops a plan, not
+the trace. Shape inspection in dynamic expressions, data-dependent branching,
+arbitrary NumPy code and strided inputs are unsupported. Use [explicit graphs](GRAPHS.md) for other graph options.
 
 The [optimiser](../engineering/CONFORMANCE.md) shares exact repeats and can
-fuse single-use squares into reductions. Only reachable operations are lowered. The planner counts every consumer before
+fuse single-use squares into reductions. Equal-shaped binary arithmetic can
+include one right scalar operation. With `fusion='force'` a single-use binary
+map can feed serial sum or mean directly, with or without that scalar. Neither
+broadcasting nor arbitrary many-input expressions fuse into this kernel. Only reachable operations are lowered. The planner counts every consumer before
 assigning destinations in dependency order. A scratch buffer becomes available
 **after** the final consuming operation, never during it. Exact-size storage can
 be reshaped on reuse. In the 5×5 branching test `p=x@y; a=p+2; b=a*a;
@@ -32,6 +40,84 @@ replay to retain earlier results. Closing the graph releases its references,
 not separately retained outputs. Closing any live operand prevents replay.
 See [standalone plans](../engineering/SCALING.md) for expression-only transpose
 propagation, waitable submissions and per-call replacement inputs.
+
+## Shape-independent arithmetic
+
+```python
+import metalsci as ms
+
+@ms.compile_pointwise
+def blend(x, y, weight, offset):
+    return (x-y)*weight + offset
+
+x = ms.ones(100, dtype=ms.float16)
+y = ms.zeros(100, dtype=ms.float16)
+result = blend(x, y, x, y)
+```
+
+The compiler records an ordered postfix program once per arity and dtype.
+The same immutable C++ program runs different ranks and lengths by deriving
+the launch extent from live storage. Each call allocates an independent
+output. One dispatch accepts 1–8 inputs, 32 instructions including loads and
+16 stack entries. It supports binary `+`, `-`, `*` and floating-point `/`, not
+shape inspection or Python branching. Inputs have equal shapes unless
+`broadcast=True` enables trailing-axis broadcasting (rank ≤16). With `dag=True`,
+shared computed intermediates use save/load instructions rather than repeated
+arithmetic. Without this option, reusing a computed value raises.
+Larger DAGs or calls with more than eight inputs use a topological schedule.
+The tracer groups single-use arithmetic into bounded expression programs.
+Native C++ validates dependencies, assigns scratch slots by last use and
+encodes all map stages in one command buffer. Stages materialise the full
+broadcast extent. Typed workspace leases survive completion and are reusable
+on subsequent calls. Both compilation APIs accept disjoint `out=` on replay.
+
+On M4 Pro, a shared product, doubling, 42 additions and a subtraction over
+1024×256 float32 elements took 739 ± 18 µs compiled versus 6704 ± 147 µs
+eager (resident, warmed, bitwise identical; median ± MAD over 31 calls).
+Run `python benchmarks/core/bench_execution.py --replay --reps 31`. This
+submission-heavy expression is not representative of all graphs.
+
+For float32 graphs, `@ms.compile(dynamic=True, fusion="measure")` traces once
+at fixed ranks and can compose `.biquad(c)`, `.simpson(dx=h)` and `.variance(axis)`.
+Use `dynamic="ranks"` for a bounded LRU of traces by argument ranks. Both
+modes specialise native graphs by concrete shape. Under measured fusion,
+on each shape miss a candidate with fewer nodes must match the unfused
+example output bit for bit (two explicit downloads). Eleven alternating
+completed runs per plan select fusion only if the median saving exceeds both
+15% and three times the larger MAD. This checks the example, not every possible
+input. Cache hits reuse the decision. The default does not time or download.
+
+```python
+@ms.compile_pointwise(dag=True, broadcast=True)
+def scaled_energy(x, scale):
+    y = x * scale
+    return (y * y).sum(-1)
+
+x = ms.ones((32, 64), dtype=ms.int32)
+s = ms.full(64, 2, dtype=ms.int32)
+energy = scaled_energy(x, s)  # 32 resident int32 values, each 256
+```
+
+The optional terminal single-axis sum reads a materialised map result. Single-program int32
+maps and their sums share a native submission. Staged maps submit a separate
+terminal reduction. Floating sums use the
+ordinary resident reduction path and packed values widen before summation.
+
+Homogeneous float32, float16, bfloat16, int32 and int64 programs compute in their storage type.
+Half rounds at each instruction, unlike eager packed operations. Integer math
+wraps modulo 2³² or 2⁶⁴. Embedded integer constants must fit int32. `promote_inputs=True` converts inputs to float32 on Metal
+before running the expression; this also accepts bfloat16. Conversions cost
+extra dispatches. Use `cache_clear()` when captured scalar constants change.
+
+## Dimension-independent matrix and reduction plans
+
+`ms.MatrixReductionPlan(3, operation="mean", axis=-1)` accepts two dense float32
+batches of matrices. Call the same plan on different batch counts and matrix
+sizes at fixed rank. Use rank 2 for ordinary products, omit `operation` for a
+product alone, or pass `product=False` for a standalone `sum` or `mean` on ranks
+1–16. A native topology binds fresh dimensions and encodes the nodes per call;
+it does not cache a separate graph per shape. A product feeding a reduction
+leases workspace until completion. Results own independent storage.
 
 ## Strides and manipulation
 
@@ -48,8 +134,30 @@ matrix slices and dense-only consumers still need `v.contiguous()`.
 constant padding pairs, and `take` gathers a nonempty sequence of host integer
 indices on one axis (including repeats and negatives). These operations issue
 GPU region copies, in batches of at most 1024. `split(x, sections, axis)` returns
-equal, nonempty strided views. There is no boolean masking or general multi-axis
-advanced indexing. Large index lists cost a dispatch per index.
+equal, nonempty strided views. Host sequences passed to `take` cost one copy
+per index. A resident int32 index tensor instead uses one gather dispatch and
+replaces the selected dimension with the index shape.
+
+Dense float32, int32 and int64 support `x[[2, 0, -1]]` and `x[ids]` along axis zero.
+`x[x > 0]` compacts a full-shape resident mask in row-major order. Blocks of
+256 elements count matches, then a prefix scan assigns stable write positions.
+Only the result count or index error flag is read on the host. Selections own
+their output. Empty results raise `IndexError`. Tuple indexing such as `x[rows, ::-1, cols]` broadcasts
+integer arrays, retaining NumPy's placement of adjacent or separated indices.
+Negative coordinates are checked independently before linearisation. The GPU
+normalises each index array, then combines broadcast offsets and gathers from a
+flat view. Slice ranges are uploaded as int32 vectors. Mixed selection requires
+fewer than 2³¹ source elements. Use `ms.masked_select(x, mask, axis=i)` to compact
+consecutive axes matching the mask shape, preserving surrounding dimensions.
+No matches produce a zero-byte layout through this function.
+
+For float32, int32 and int64, `x[key] = value` accepts a scalar or values
+broadcastable to the selection shape. A standalone mask selects leading axes. The implementation
+allocates a resident int32 offset grid the size of the destination, validates
+indices before mutation and snapshots aliased sources. The last repeated index wins.
+For at least 1024 updates touching a destination no larger than 16 times the
+update count, atomic integer maxima elect one writer per destination before
+any store. Smaller or sparser updates use ordered serial writes.
 
 ## Parallel dense kernels
 

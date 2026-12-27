@@ -7,9 +7,16 @@ from .._capi import tensor as native
 from .._validation import scalar
 from ..errors import ShapeError
 from .pointwise import div
-from .specs import CONTRACTS, INTERP, reduction
+from .specs import CONTRACTS, INTERP, moments, reduction
 from .reductions import _reduce, mean
 from .tensor import Tensor, prepare_output
+
+
+def fir(x, taps, *, out=None):
+    """Causal resident FIR with zero initial state and one output per input sample."""
+    if not isinstance(x, Tensor):
+        raise TypeError('expected a resident Tensor')
+    return x.fir(taps, out=out)
 
 
 def squared_sum(x: Tensor, axis: int, *, average: bool = False, parallel: bool = False,
@@ -19,15 +26,27 @@ def squared_sum(x: Tensor, axis: int, *, average: bool = False, parallel: bool =
 
 
 def variance(x: Tensor, axis: int, *, ddof: int = 0, keepdims: bool = False,
-             out: Tensor | None = None) -> Tensor:
-    """Two-pass centered variance with a nonnegative degrees-of-freedom correction."""
-    axis, ddof = index(axis), index(ddof)
-    if not -x.ndim <= axis < x.ndim or not 0 <= ddof < x.shape[axis]:
-        raise ShapeError('invalid axis or ddof')
-    _, shape, dims = reduction(x.shape, axis, keepdims)
+             parallel: bool = False, out: Tensor | None = None) -> Tensor:
+    """Two-pass variance. Parallel mode changes summation order."""
+    return _moments(x, axis, ddof, keepdims, False, parallel, out)
+
+
+def std(x: Tensor, axis: int, *, ddof: int = 0, keepdims: bool = False,
+        parallel: bool = False, out: Tensor | None = None) -> Tensor:
+    """Two-pass standard deviation with fused square root. Parallel mode changes summation order."""
+    return _moments(x, axis, ddof, keepdims, True, parallel, out)
+
+
+def _moments(x, axis, ddof, keepdims, root, parallel, out):
+    from .empty import EmptyTensor
+    if isinstance(x, EmptyTensor):
+        return x.variance(axis, ddof=ddof, keepdims=keepdims, out=out)
+    if not isinstance(x, Tensor):
+        raise TypeError('expected float32 Tensor')
+    _, shape, dims, flags = moments(x.shape, axis, ddof, keepdims, root, parallel)
     source = x._buffer()
     result, target = prepare_output(shape, out, source)
-    native.single(CONTRACTS['variance'].opcode, source, None, target, left=(*dims, ddof))
+    native.single(CONTRACTS['variance'].opcode, source, None, target, left=dims, flags=flags)
     return result
 
 

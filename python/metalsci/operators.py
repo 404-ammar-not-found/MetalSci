@@ -56,13 +56,14 @@ _BUILTINS = _register([
     *(Operator(s.name, getattr(scientific if s is specs.SQUARE else reductions, s.name),
                (s.backend,)) for s in specs.SPECS.values() if s.kind == 'axis'),
     *(Operator(s.name, getattr(scientific, s.name), (s.backend,))
-      for s in specs.SPECS.values() if s.kind in ('statistics', 'quadrature', 'interpolation')),
+      for s in specs.SPECS.values() if s.kind in ('statistics', 'quadrature', 'interpolation', 'filter')),
     *(Operator(s.name, getattr(indexing, s.name), (s.backend,))
       for s in specs.CONTRACTS.values() if s.kind in ('index', 'group')),
     Operator('linalg.norm', linalg.norm, ('metal',)),
     Operator('linalg.solve_triangular', linalg.solve_triangular, ('metal',)),
     Operator('linalg.cholesky', linalg.cholesky, ('metal',), ('gpu', 'cpu')),
     Operator('linalg.batched_solve', linalg.batched_solve, ('metal',), ('gpu', 'cpu')),
+    Operator('linalg.bmm', linalg.bmm, ('mps',)),
     Operator('linalg.matmul', linalg.matmul, RESIDENT_MATMUL,
              tuple(name for name in HOST_MATMUL if name != 'auto')),
 ])

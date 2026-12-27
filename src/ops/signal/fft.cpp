@@ -23,16 +23,16 @@ void fft_radix2(MetalBuffer& input, MetalBuffer& output, bool inverse) {
       (input.num_elements()!=n && input.num_elements()!=2*n)) throw std::invalid_argument("radix-2 capacity");
   auto scratch = n > 2 ? workspace().acquire(2*n) : nullptr;
   Dispatcher d(MetalContext::instance());
-  d.begin_batch();
-  auto pipeline = spectral().pipeline("fft_stage");
-  auto* source = &input;
-  for (int64_t width=2; width<=n; width*=2) {
-    auto* dest = (__builtin_ctzll(n/width) & 1) ? scratch.get() : &output;
-    uint32_t p[] = {uint32_t(n),uint32_t(width),uint32_t(inverse),uint32_t(source->num_elements()==n)};
-    d.dispatch_1d(pipeline,{source,dest},n/2,p,sizeof(p));
-    source=dest;
-  }
-  d.wait();
+  d.batch([&] {
+    auto pipeline = spectral().pipeline("fft_stage");
+    auto* source = &input;
+    for (int64_t width=2; width<=n; width*=2) {
+      auto* dest = (__builtin_ctzll(n/width) & 1) ? scratch.get() : &output;
+      uint32_t p[] = {uint32_t(n),uint32_t(width),uint32_t(inverse),uint32_t(source->num_elements()==n)};
+      d.dispatch_1d(pipeline,{source,dest},n/2,p,sizeof(p));
+      source=dest;
+    }
+  });
 }
 
 static uint32_t binary_radix(uint32_t rest) {
@@ -100,9 +100,9 @@ FFTPlan::FFTPlan(std::vector<int64_t> dims, std::vector<int> axes, bool inverse)
       auto* x=a.get();
       auto* tmp=b.get();
       Dispatcher d(ctx);
-      d.begin_batch();
-      padded_fft(d,x,tmp,m,m,false);
-      d.wait();
+      d.batch([&] {
+        padded_fft(d,x,tmp,m,m,false);
+      });
       stages_.push_back({n,inner,0,uint32_t(chirps_.size()),uint32_t(inverse),0});
       chirps_.push_back({uint32_t(m),factors,x==a.get() ? a : b});
       continue;
@@ -125,35 +125,35 @@ void FFTPlan::execute(MetalBuffer& input, MetalBuffer& output) const {
   auto& lib=spectral();
   auto scratch=stages_.size()>1 ? workspace().acquire(2*size_) : nullptr;
   Dispatcher d(MetalContext::instance());
-  d.begin_batch();
-  MetalBuffer* source=&input;
-  size_t left=stages_.size();
   int64_t max_padded=0;
   for (auto s : stages_) if (!s.radix)
     max_padded=std::max(max_padded,size_/s.n*chirps_[s.width].padded);
   auto pad=max_padded ? workspace().acquire(2*max_padded) : nullptr;
   auto temp=max_padded ? workspace().acquire(2*max_padded) : nullptr;
-  for (auto stage : stages_) {
-    stage.real=source==&input && input.num_elements()==size_;
-    auto dest=left--%2 ? &output : scratch.get();
-    if (!stage.radix) {
-      const auto& chirp=chirps_[stage.width];
-      const uint32_t m=chirp.padded, total=size_/stage.n*m;
-      uint32_t args[]={stage.n,stage.inner,m,stage.inverse,stage.real};
-      auto* x=pad.get();
-      auto* tmp=temp.get();
-      d.dispatch_1d(lib.pipeline("chirp_pack"),{source,x,chirp.factors.get()},total,args,sizeof(args));
-      padded_fft(d,x,tmp,m,total,false);
-      d.dispatch_1d(lib.pipeline("chirp_product"),{x,chirp.spectrum.get()},total,args,sizeof(args));
-      padded_fft(d,x,tmp,m,total,true);
-      d.dispatch_1d(lib.pipeline("chirp_unpack"),{x,dest,chirp.factors.get()},size_,args,sizeof(args));
-    } else if (stage.radix%2==0) {
-      d.dispatch_1d(block_pipeline(stage.radix),{source,dest},size_/stage.radix,&stage,sizeof(stage));
-    } else {
-      d.dispatch_1d(lib.pipeline("fft_mixed"),{source,dest},size_,&stage,sizeof(stage));
+  d.batch([&] {
+    MetalBuffer* source=&input;
+    size_t left=stages_.size();
+    for (auto stage : stages_) {
+      stage.real=source==&input && input.num_elements()==size_;
+      auto dest=left--%2 ? &output : scratch.get();
+      if (!stage.radix) {
+        const auto& chirp=chirps_[stage.width];
+        const uint32_t m=chirp.padded, total=size_/stage.n*m;
+        uint32_t args[]={stage.n,stage.inner,m,stage.inverse,stage.real};
+        auto* x=pad.get();
+        auto* tmp=temp.get();
+        d.dispatch_1d(lib.pipeline("chirp_pack"),{source,x,chirp.factors.get()},total,args,sizeof(args));
+        padded_fft(d,x,tmp,m,total,false);
+        d.dispatch_1d(lib.pipeline("chirp_product"),{x,chirp.spectrum.get()},total,args,sizeof(args));
+        padded_fft(d,x,tmp,m,total,true);
+        d.dispatch_1d(lib.pipeline("chirp_unpack"),{x,dest,chirp.factors.get()},size_,args,sizeof(args));
+      } else if (stage.radix%2==0) {
+        d.dispatch_1d(block_pipeline(stage.radix),{source,dest},size_/stage.radix,&stage,sizeof(stage));
+      } else {
+        d.dispatch_1d(lib.pipeline("fft_mixed"),{source,dest},size_,&stage,sizeof(stage));
+      }
+      source=dest;
     }
-    source=dest;
-  }
-  d.wait();
+  });
 }
 }

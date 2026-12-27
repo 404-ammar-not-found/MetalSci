@@ -87,9 +87,7 @@ kernel void ew_min(device const float* a   [[buffer(0)]],
 
 // A singleton dimension advances neither the storage pointer nor the allocation.
 struct BroadcastArgs { uint rank, op, size[16], x[16], y[16]; };
-kernel void ew_broadcast(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
-                         device float* out [[buffer(2)]], constant BroadcastArgs& p [[buffer(3)]],
-                         uint i [[thread_position_in_grid]]) {
+inline uint2 broadcast_indices(uint i, constant BroadcastArgs& p) {
   uint q = i, x = 0, y = 0;
   for (int d = int(p.rank) - 1; d >= 0; --d) {
     uint j = q % p.size[d];
@@ -97,6 +95,50 @@ kernel void ew_broadcast(device const float* a [[buffer(0)]], device const float
     x += j * p.x[d];
     y += j * p.y[d];
   }
+  return uint2(x, y);
+}
+
+kernel void ew_i32_broadcast(device const uint* a [[buffer(0)]], device const uint* b [[buffer(1)]],
+                            device uint* out [[buffer(2)]], constant BroadcastArgs& p [[buffer(3)]],
+                            uint i [[thread_position_in_grid]]) {
+  uint2 idx = broadcast_indices(i,p);
+  uint x = a[idx.x], y = b[idx.y];
+  switch (p.op) {
+    case 0: out[i] = x+y; break;
+    case 1: out[i] = x-y; break;
+    case 2: out[i] = x*y; break;
+    case 4: out[i] = as_type<int>(x)>as_type<int>(y) ? x : y; break;
+    case 5: out[i] = as_type<int>(x)<as_type<int>(y) ? x : y; break;
+  }
+}
+
+struct CompareArgs { uint op, tensor; float scalar; };
+kernel void ew_compare(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
+                       device uchar* out [[buffer(2)]], constant CompareArgs& p [[buffer(3)]],
+                       uint i [[thread_position_in_grid]]) {
+  float x = a[i], y = p.tensor ? b[i] : p.scalar;
+  switch (p.op) {
+    case 0: out[i] = x < y; break;
+    case 1: out[i] = x <= y; break;
+    case 2: out[i] = x > y; break;
+    case 3: out[i] = x >= y; break;
+    case 4: out[i] = x == y; break;
+    case 5: out[i] = x != y; break;
+  }
+}
+
+struct WhereArgs { uint lhs, rhs; float yes, no; };
+kernel void ew_where(device const uchar* mask [[buffer(0)]], device const float* a [[buffer(1)]],
+                     device const float* b [[buffer(2)]], device float* out [[buffer(3)]],
+                     constant WhereArgs& p [[buffer(4)]], uint i [[thread_position_in_grid]]) {
+  out[i] = mask[i] ? (p.lhs ? a[i] : p.yes) : (p.rhs ? b[i] : p.no);
+}
+
+kernel void ew_broadcast(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
+                         device float* out [[buffer(2)]], constant BroadcastArgs& p [[buffer(3)]],
+                         uint i [[thread_position_in_grid]]) {
+  uint2 idx = broadcast_indices(i,p);
+  uint x = idx.x, y = idx.y;
   switch (p.op) {
     case 0: out[i] = a[x] + b[y]; break;
     case 1: out[i] = a[x] - b[y]; break;
@@ -113,6 +155,122 @@ inline float2 compensated_add(float2 a, float v) {
   float t = a.x + v;
   if (isfinite(t)) a.y += fabs(a.x) >= fabs(v) ? (a.x - t) + v : (v - t) + a.x;
   return float2(t, a.y);
+}
+
+kernel void ew_pack_half(device const float* a [[buffer(0)]], device half* out [[buffer(1)]],
+                         uint i [[thread_position_in_grid]]) { out[i] = half(a[i]); }
+kernel void ew_unpack_half(device const half* a [[buffer(0)]], device float* out [[buffer(1)]],
+                           uint i [[thread_position_in_grid]]) { out[i] = float(a[i]); }
+kernel void ew_unpack_int(device const int* a [[buffer(0)]], device float* out [[buffer(1)]],
+                          uint i [[thread_position_in_grid]]) { out[i] = float(a[i]); }
+kernel void ew_pack_bf(device const uint* a [[buffer(0)]], device ushort* out [[buffer(1)]],
+                       uint i [[thread_position_in_grid]]) {
+  uint bits = a[i];
+  // Round to nearest even; preserve NaNs even if all payload bits are discarded.
+  out[i] = ushort((bits & 0x7fffffffu) > 0x7f800000u ? ((bits >> 16) | 64u)
+                 : ((bits + 0x7fffu + ((bits >> 16) & 1u)) >> 16));
+}
+kernel void ew_unpack_bf(device const ushort* a [[buffer(0)]], device uint* out [[buffer(1)]],
+                         uint i [[thread_position_in_grid]]) { out[i] = uint(a[i]) << 16; }
+kernel void ew_longsum(device const ulong* a [[buffer(0)]],device ulong* out [[buffer(1)]],
+                       constant uint2& dims [[buffer(2)]],uint i [[thread_position_in_grid]]) {
+  uint base=(i/dims.y)*dims.x*dims.y+i%dims.y;
+  ulong sum=0;
+  for (ulong j=0;j<dims.x;++j) sum+=a[base+j*dims.y];
+  out[i]=sum;
+}
+kernel void ew_longfloat(device const long* a [[buffer(0)]],device float* out [[buffer(1)]],
+                         uint i [[thread_position_in_grid]]) { out[i]=float(a[i]); }
+kernel void ew_extend(device const int* a [[buffer(0)]],device long* out [[buffer(1)]],
+                      uint i [[thread_position_in_grid]]) { out[i]=long(a[i]); }
+
+kernel void ew_complex(device const float2* a [[buffer(0)]],device const float2* b [[buffer(1)]],
+                       device float2* out [[buffer(2)]],constant uint& op [[buffer(3)]],
+                       uint i [[thread_position_in_grid]]) {
+  float2 x=a[i],y=b[i];
+  if (op==0) out[i]=x+y;
+  else if (op==1) out[i]=x-y;
+  else if (op==2) out[i]=float2(x.x*y.x-x.y*y.y,x.x*y.y+x.y*y.x);
+  else if (op==4) out[i]=float2(x.x,-x.y);
+  else {
+    float scale=max(abs(y.x),abs(y.y));
+    y/=scale; x/=scale;
+    out[i]=float2(dot(x,y),x.y*y.x-x.x*y.y)/dot(y,y);
+  }
+}
+
+kernel void ew_intsum(device const uint* a [[buffer(0)]], device uint* out [[buffer(1)]],
+                      constant uint2& dims [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+  uint base = (i/dims.y)*dims.x*dims.y + i%dims.y, value = 0;
+  for (uint j=0; j<dims.x; ++j) value += a[base+j*dims.y];
+  out[i] = value;
+}
+kernel void ew_biquad(device const float* a [[buffer(0)]], device const float* c [[buffer(1)]],
+                       device float* out [[buffer(2)]], constant uint& width [[buffer(3)]],
+                       uint row [[thread_position_in_grid]]) {
+  float z1=0, z2=0;
+  for (uint j=0; j<width; ++j) {
+    uint k=row*width+j;
+    float x=a[k], y=c[0]*x+z1;
+    z1=(c[1]*x-c[3]*y)+z2;
+    z2=c[2]*x-c[4]*y;
+    out[k]=y;
+  }
+}
+struct Quadrature { uint width, inner; float dx; };
+kernel void ew_simpson(device const float* a [[buffer(0)]], device float* out [[buffer(1)]],
+                       constant Quadrature& p [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+  uint base=(i/p.inner)*p.width*p.inner+i%p.inner;
+  float2 acc=0;
+  for (uint j=0; j<p.width; ++j) {
+    float weight=(j==0 || j==p.width-1) ? 1.f : ((j&1) ? 4.f : 2.f);
+    acc=compensated_add(acc,weight*a[base+j*p.inner]);
+  }
+  out[i]=((acc.x+acc.y)/3.f)*p.dx;
+}
+
+kernel void ew_fir(device const float* a [[buffer(0)]], device const float* taps [[buffer(1)]],
+                   device float* out [[buffer(2)]], constant uint2& dims [[buffer(3)]],
+                   uint i [[thread_position_in_grid]]) {
+  float2 acc = 0;
+  uint count = min(i%dims.x+1, dims.y);
+  for (uint j=0; j<count; ++j) acc = compensated_add(acc, a[i-j]*taps[j]);
+  out[i] = acc.x+acc.y;
+}
+inline float apply_binary(uint op, float x, float y) {
+  switch (op) {
+    case 0: return x+y;
+    case 1: return x-y;
+    case 2: return x*y;
+    default: return x/y;
+  }
+}
+struct MapArgs { uint op, tail, mode, width, inner; float scalar; };
+kernel void ew_map(device const float* a [[buffer(0)]], device const float* b [[buffer(1)]],
+                   device float* out [[buffer(2)]], constant MapArgs& p [[buffer(3)]],
+                   uint i [[thread_position_in_grid]]) {
+  uint base = (i/p.inner)*p.width*p.inner + i%p.inner;
+  float2 acc = 0;
+  for (uint j=0; j<p.width; ++j) {
+    uint k = base+j*p.inner;
+    float v = apply_binary(p.op,a[k],b[k]);
+    if (p.tail<4) v = apply_binary(p.tail,v,p.scalar);
+    if (!p.mode) { out[i]=v; return; }
+    acc = compensated_add(acc,p.mode==2 ? v*v : v);
+  }
+  float value = acc.x+acc.y;
+  if (p.mode==3 && !isfinite(value)) {
+    float scale = exp2(ceil(log2(float(p.width))));
+    acc = 0;
+    for (uint j=0; j<p.width; ++j) {
+      uint k=base+j*p.inner;
+      float v=apply_binary(p.op,a[k],b[k]);
+      if (p.tail<4) v = apply_binary(p.tail,v,p.scalar);
+      acc = compensated_add(acc,v/scale);
+    }
+    value = ((acc.x+acc.y)/float(p.width))*scale;
+  } else if (p.mode==3) value /= float(p.width);
+  out[i] = value;
 }
 
 // Retry only overflowing means. The common path keeps its original order.
@@ -150,15 +308,22 @@ kernel void ew_axis_parallel(device const float* a [[buffer(0)]], device float* 
 }
 
 struct Layout { long offset, stride[16]; uint size[16], rank; };
-kernel void ew_gather(device const uint* a [[buffer(0)]], device uint* out [[buffer(1)]],
-                      constant Layout& p [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+inline long gather_position(constant Layout& p, uint i) {
   long pos = p.offset;
   uint q = i;
   for (int k = int(p.rank)-1; k >= 0; --k) {
     pos += (q % p.size[k]) * p.stride[k];
     q /= p.size[k];
   }
-  out[i] = a[pos];
+  return pos;
+}
+kernel void ew_gather(device const uint* a, device uint* out, constant Layout& p,
+                      uint i [[thread_position_in_grid]]) {
+  out[i] = a[gather_position(p,i)];
+}
+kernel void ew_gather64(device const ulong* a, device ulong* out, constant Layout& p,
+                        uint i [[thread_position_in_grid]]) {
+  out[i] = a[gather_position(p,i)];
 }
 
 // Linear interpolation on a uniform index grid, clamped to endpoints.
@@ -215,7 +380,25 @@ kernel void ew_bucket_sum(device const uint* rows [[buffer(0)]], device const ui
   out[i]=acc.x+acc.y;
 }
 
-struct AxisProgram { uint width, inner, op, ddof; float scale; };
+struct AxisProgram { uint width, inner, op, ddof; float scale; uint root; };
+
+// One SIMD group per output; order differs from the serial two-pass sum.
+kernel void ew_moments_simd(device const float* a [[buffer(0)]], device float* out [[buffer(1)]],
+                            constant AxisProgram& p [[buffer(2)]], uint i [[threadgroup_position_in_grid]],
+                            uint lane [[thread_index_in_simdgroup]], uint lanes [[threads_per_simdgroup]]) {
+  uint base = (i/p.inner)*p.width*p.inner + i%p.inner;
+  float2 acc = 0;
+  for (ulong j=lane; j<p.width; j+=lanes) acc = compensated_add(acc, a[base+j*p.inner]);
+  float center = simd_sum(acc.x+acc.y)/float(p.width);
+  if (!isfinite(center)) center = scaled_axis_mean(a+base,p.width,p.inner);
+  acc = 0;
+  for (ulong j=lane; j<p.width; j+=lanes) {
+    float delta = a[base+j*p.inner]-center;
+    acc = compensated_add(acc, delta*delta);
+  }
+  float variance = simd_sum(acc.x+acc.y)/float(p.width-p.ddof);
+  if (!lane) out[i] = p.root ? sqrt(variance) : variance;
+}
 kernel void ew_program(device const float* a [[buffer(0)]], device float* out [[buffer(1)]],
                        constant AxisProgram& p [[buffer(2)]], uint i [[thread_position_in_grid]]) {
   uint base = (i/p.inner)*p.width*p.inner+i%p.inner;
@@ -249,7 +432,8 @@ kernel void ew_program(device const float* a [[buffer(0)]], device float* out [[
     float delta = a[base+j*p.inner]-center;
     acc = compensated_add(acc, delta*delta);
   }
-  out[i] = (acc.x+acc.y)/float(p.width-p.ddof);
+  float variance = (acc.x+acc.y)/float(p.width-p.ddof);
+  out[i] = p.root ? sqrt(variance) : variance;
 }
 
 kernel void ew_table(device const float* x [[buffer(0)]], device const float* y [[buffer(1)]],
@@ -325,6 +509,23 @@ kernel void ew_scalar(device const float* a [[buffer(0)]], device float* out [[b
     case 4: out[i] = max(x, y); break;
     case 5: out[i] = min(x, y); break;
   }
+}
+
+// The opcodes are uniform across the grid. Keep each original rounding point.
+struct ChainArgs { uint count, op[16], bits[16]; };
+kernel void ew_chain(device const float* a [[buffer(0)]], device float* out [[buffer(1)]],
+                     constant ChainArgs& p [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+  float x = a[i];
+  for (uint j=0; j<p.count; ++j) {
+    float y = as_type<float>(p.bits[j]);
+    switch (p.op[j]) {
+      case 0: x += y; break;
+      case 1: x -= y; break;
+      case 2: x *= y; break;
+      case 3: x /= y; break;
+    }
+  }
+  out[i] = x;
 }
 
 struct FillArgs { float value; uint cols; uint n; };

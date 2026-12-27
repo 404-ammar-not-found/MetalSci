@@ -3,11 +3,13 @@ import math
 import operator
 import numpy as np
 
-from .._capi.buffers import IntStorage
+from .._capi.buffers import IntStorage, LongStorage
 from .._validation import dimensions
-from ..dtypes import int32
+from ..dtypes import int32, int64
 from ..errors import BackendError, ClosedTensorError, ShapeError
-from .specs import POINTWISE
+from .specs import POINTWISE, broadcast, reduction
+from .views import slice_layout
+from .._capi import tensor as native
 
 
 def _scalar(value):
@@ -71,23 +73,70 @@ class IntTensor:
         self._live().transfer(host, False)
         return host
 
+    def reshape(self, shape):
+        """Share contiguous int32 storage at a new positive shape."""
+        dims = dimensions(shape)
+        if math.prod(dims) != self.size:
+            raise ShapeError('reshape changes element count')
+        result = object.__new__(IntTensor)
+        result._shape, result._storage = dims, self._live()
+        return result
+
+    def __setitem__(self, key, value):
+        from .arrays import assign
+        assign(self, key, value)
+
+    def __getitem__(self, key):
+        return integer_index(self, key)
+
+    @property
+    def T(self):
+        return self[...].T
+
+    def sum(self, axis=None, *, keepdims=False, out=None):
+        """Resident modular int32 sum. A full reduction returns one GPU element."""
+        if axis is None:
+            shape = (1,)*self.ndim if keepdims else (1,)
+            dims = (self.size, 1)
+        else:
+            _, shape, dims = reduction(self.shape, axis, keepdims)
+        src = self._live()
+        if out is None:
+            out = IntTensor(shape)
+        if not isinstance(out, IntTensor) or out.shape != shape or out._live() is src:
+            raise ShapeError('expected disjoint int32 sum output')
+        native.single(26, src, None, out._live(), left=dims)
+        return out
+
     def _apply(self, op, other=None, out=None, first=False):
+        from .long import LongTensor
+        from .empty import EmptyTensor
+        from ..dtypes import _promote, result_type, float32
+        if op < 4 and (isinstance(other, EmptyTensor) or (_promote.get() and result_type(self, other) == float32)):
+            from .pointwise import _binary
+            return _binary(op, other, self, out) if first else _binary(op, self, other, out)
         if op not in (0, 1, 2, 4, 5, 6, 7):
             raise TypeError('unsupported int32 operation')
+        if isinstance(other, LongTensor) and op in (0, 1, 2) and out is None:
+            from operator import add, sub, mul
+            return other._apply((add, sub, mul)[op], self, not first)
         lhs = self._live()
         rhs = None
         scalar = 0
+        shape = self.shape
         if isinstance(other, IntTensor):
-            if other.shape != self.shape:
-                raise ShapeError('int32 operands require matching shapes')
+            shape = broadcast(self.shape, other.shape)
             rhs = other._live()
         elif op < 6:
             scalar = _scalar(other)
         if out is None:
-            out = IntTensor(self.shape)
-        if not isinstance(out, IntTensor) or out.shape != self.shape or out is self or out is other:
+            out = IntTensor(shape)
+        if not isinstance(out, IntTensor) or out.shape != shape or out is self or out is other:
             raise ShapeError('expected disjoint int32 destination of matching shape')
-        lhs.apply(op, rhs, out._live(), scalar, first)
+        if rhs is not None and other.shape != self.shape:
+            lhs.broadcast(op, self.shape, other.shape, rhs, out._live())
+        else:
+            lhs.apply(op, rhs, out._live(), scalar, first)
         return out
 
     def __add__(self, other):
@@ -105,6 +154,12 @@ class IntTensor:
         return self._apply(POINTWISE['mul'].opcode, other)
 
     __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        return self._apply(3, other)
+
+    def __rtruediv__(self, other):
+        return self._apply(3, other, first=True)
 
     def __neg__(self):
         return self._apply(POINTWISE['neg'].opcode)
@@ -124,4 +179,70 @@ class IntTensor:
 
     def close(self):
         """Release this reference to integer storage."""
+        self._storage = None
+
+
+def integer_index(self, key):
+    from .mask import BoolTensor
+    if isinstance(key, tuple) and any(isinstance(k, (IntTensor, list, np.ndarray)) for k in key):
+        from .arrays import mixed
+        return mixed(self, key)
+    if isinstance(key, (IntTensor, BoolTensor, list, np.ndarray)):
+        from .arrays import advanced
+        return advanced(self, key)
+    if self.ndim > 16:
+        raise ShapeError('view rank exceeds 16')
+    strides = tuple(math.prod(self.shape[i+1:]) for i in range(self.ndim))
+    return IntView(self._live(), *slice_layout(self.shape, strides, 0, key))
+
+
+class IntView:
+    """Read-only signed layout. Gather only when materialising or reducing."""
+    device = 'gpu'
+
+    def __init__(self, storage, shape, strides, offset):
+        self.dtype = int64 if isinstance(storage, LongStorage) else int32
+        self._storage = storage
+        self._shape, self._strides, self._offset = shape, strides, offset
+
+    @property
+    def shape(self):
+        return self._shape
+
+    @property
+    def strides(self):
+        return self._strides
+
+    def _live(self):
+        if self._storage is None:
+            raise ClosedTensorError('closed integer view')
+        return self._storage
+
+    def __getitem__(self, key):
+        return IntView(self._live(), *slice_layout(self.shape, self.strides, self._offset, key))
+
+    @property
+    def T(self):
+        return IntView(self._live(), self.shape[::-1], self.strides[::-1], self._offset)
+
+    def contiguous(self):
+        from .long import LongTensor
+        result = LongTensor(self.shape) if self.dtype == int64 else IntTensor(self.shape)
+        native.single(29, self._live(), None, result._live(), rank=len(self.shape),
+                      left=self.shape, right=self.strides, offset=self._offset)
+        return result
+
+    def numpy(self):
+        return self.contiguous().numpy()
+
+    def __array__(self, dtype=None, copy=None):
+        raise TypeError('download explicitly with .numpy()')
+
+    def sum(self, axis=None, *, keepdims=False, out=None):
+        from .long import LongTensor
+        if isinstance(out, (LongTensor, IntTensor)) and out._live() is self._live():
+            raise ShapeError('output aliases view')
+        return self.contiguous().sum(axis, keepdims=keepdims, out=out)
+
+    def close(self):
         self._storage = None

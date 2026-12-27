@@ -14,4 +14,8 @@ class MetalBuffer;
 void mps_matmul_into(MetalContext& ctx, MetalBuffer& a, MetalBuffer& b, MetalBuffer& out,
                      int64_t M, int64_t K, int64_t N);
 
+// Dense, equally batched [B,M,K] @ [B,K,N]. One command buffer and wait.
+void mps_bmm_into(MetalContext&, MetalBuffer&, MetalBuffer&, MetalBuffer&,
+                  int64_t batch, int64_t m, int64_t k, int64_t n);
+
 }  // namespace metalsci

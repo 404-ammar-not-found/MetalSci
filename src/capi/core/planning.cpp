@@ -4,10 +4,78 @@
 #include "../buffer_handle.h"
 #include "metalsci/core/workspace.h"
 #include "plan_adapter.h"
+#include "metalsci/graph/expression.h"
 #include <algorithm>
 #include <unordered_map>
 
 using namespace metalsci;
+
+void* metal_dynamic_plan(int rank,int product,int axis,int mean) {
+  try { return new graph::DynamicPlan(rank,product,axis,mean); }
+  catch (...) { return nullptr; }
+}
+int metal_dynamic_run(void* plan,void* a,void* b,void* out,const int64_t* dims,int64_t k) {
+  if (!plan || !a || !out) return 2;
+  try {
+    static_cast<graph::DynamicPlan*>(plan)->run(*static_cast<BufferHandle*>(a),
+        b ? *static_cast<BufferHandle*>(b) : nullptr,*static_cast<BufferHandle*>(out),dims,k);
+    return 0;
+  } catch (...) { return 1; }
+}
+void metal_dynamic_free(void* plan) { delete static_cast<graph::DynamicPlan*>(plan); }
+
+void* metal_expression_new(int arity, int count, const uint32_t* codes, const uint32_t* bits) {
+  try { return new graph::Expression(arity,count,codes,bits); }
+  catch (...) { return nullptr; }
+}
+int metal_expression_run(void* plan, int n, void* const* inputs, void* out) {
+  return metal_expression_broadcast(plan,n,inputs,out,0,nullptr);
+}
+int metal_expression_broadcast(void* plan,int n,void* const* inputs,void* out,int rank,const int64_t* shapes) {
+  return metal_expression_sum(plan,n,inputs,out,rank,shapes,nullptr,0,0);
+}
+int metal_expression_sum(void* plan,int n,void* const* inputs,void* out,int rank,const int64_t* shapes,
+                         void* sum,int64_t width,int64_t inner) {
+  if (!plan || !inputs || !out || n<1 || n>8) return 2;
+  try {
+    std::vector<MetalBuffer*> args;
+    for (int i=0; i<n; ++i) {
+      if (!inputs[i]) return 2;
+      args.push_back(static_cast<BufferHandle*>(inputs[i])->get());
+    }
+    static_cast<graph::Expression*>(plan)->run(args,**static_cast<BufferHandle*>(out),rank,shapes,
+        sum ? static_cast<BufferHandle*>(sum)->get() : nullptr,width,inner);
+    return 0;
+  } catch (...) { return 1; }
+}
+// Eight operand slots per stage; INT32_MIN terminates a short list.
+void* metal_stages_new(int arity,int count,void* const* programs,const int* operands) {
+  if (!programs || !operands || count<1) return nullptr;
+  try {
+    std::vector<graph::Stages::Step> steps;
+    for (int j=0; j<count; ++j, operands+=8) {
+      if (!programs[j]) return nullptr;
+      std::vector<int> ids;
+      for (int i=0; i<8 && operands[i]!=INT32_MIN; ++i) ids.push_back(operands[i]);
+      steps.push_back({*static_cast<graph::Expression*>(programs[j]),std::move(ids)});
+    }
+    return new graph::Stages(arity,std::move(steps));
+  } catch (...) { return nullptr; }
+}
+int metal_stages_run(void* plan,int n,void* const* inputs,void* out,int rank,const int64_t* layouts) {
+  if (!plan || !inputs || !out || n<1) return 2;
+  try {
+    std::vector<MetalBuffer*> args;
+    for (int i=0; i<n; ++i) {
+      if (!inputs[i]) return 2;
+      args.push_back(static_cast<BufferHandle*>(inputs[i])->get());
+    }
+    static_cast<graph::Stages*>(plan)->run(args,**static_cast<BufferHandle*>(out),rank,layouts);
+    return 0;
+  } catch (...) { return 1; }
+}
+void metal_stages_free(void* plan) { delete static_cast<graph::Stages*>(plan); }
+void metal_expression_free(void* plan) { delete static_cast<graph::Expression*>(plan); }
 
 uint64_t metal_workspace_stat(int hits) {
   try { return hits ? workspace().hits() : workspace().cached_bytes(); }

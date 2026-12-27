@@ -11,6 +11,7 @@ from metalsci import operators
 
 
 REFERENCE = {
+    'std': np.std, 'linalg.bmm': np.matmul, 'fir': np.convolve,
     'variance': np.var, 'trapezoid': lambda a, axis: ((a[:, :-1]+a[:, 1:])*.5).sum(axis),
     'argmin': np.argmin, 'argmax': np.argmax,
     'histogram': np.bincount, 'segment_sum': np.add.at, 'scatter_add': np.add.at,
@@ -58,9 +59,17 @@ def test_registered_resident_operator(name, backend, m, n, offset):
     kwargs = {'device': backend} if 'device' in signature(entry.function).parameters else {}
     if name == 'linalg.norm':
         expected = np.array([np.linalg.norm(a)])
+    elif name == 'linalg.bmm':
+        a = np.stack((a, a+1, -a))
+        b = a.transpose(0, 2, 1).copy()
+        expected = a @ b
     elif name == 'linalg.solve_triangular':
         a = np.eye(m, dtype='f') * 2 + np.tril(np.ones((m, m), 'f'), -1)/8
         expected = np.linalg.solve(a, b)
+    elif name == 'fir':
+        binary = True
+        b = np.array([.5, -.25, .125], dtype=np.float32)
+        expected = np.stack([np.convolve(row, b)[:n] for row in a])
     elif name == 'interp':
         b = b.ravel()
         binary = True
@@ -80,7 +89,7 @@ def test_registered_resident_operator(name, backend, m, n, offset):
         else:
             a, b = ids, a
             kwargs['size'] = 3
-    elif name in ('sum_axis', 'mean', 'squared_sum', 'variance', 'trapezoid', 'argmin', 'argmax'):
+    elif name in ('sum_axis', 'mean', 'squared_sum', 'variance', 'std', 'trapezoid', 'argmin', 'argmax'):
         kwargs['axis'] = 1
         expected = REFERENCE[name](a, axis=1)
     elif name == 'linalg.cholesky':

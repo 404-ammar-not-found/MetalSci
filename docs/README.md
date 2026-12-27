@@ -4,6 +4,8 @@
 
 [Standalone plans, asynchronous replay, mixed-radix FFT and sparse solves](features/engineering/SCALING.md)
 
+[Batched products, normalisation, masks and cached compilation](features/engineering/RESIDENT_PIPELINES.md)
+
 [Execution contracts, scheduling and release gates](features/engineering/EXECUTION.md)
 
 [Numerical range, memory accounting and FFT plans](features/engineering/RELIABILITY.md)

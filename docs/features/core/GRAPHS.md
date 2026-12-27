@@ -44,7 +44,9 @@ trapezoids or fractional-index interpolation in a graph.
   allocations and async jobs do not use the cache.
 - `x[::-1, 1::2]`, `x.permute(1, 0)` and `x.view().T` create read-only layouts
   without copying. Strides are in elements. Basic slices and integer indices
-  support negative values; no empty axes, advanced indexing or rank above 16.
+  support negative values; no empty axes or rank above 16. Dense tensors also
+  support [integer gathers and mask selection](COMPILATION.md#strides-and-manipulation)
+  as separate operations that allocate results.
   A fully indexed element keeps shape `(1,)`. `v.contiguous(out=...)` gathers
   on GPU for dense consumers; `v.numpy()` explicitly gathers and downloads.
   `Tensor.T` still produces an independent contiguous copy. Closing an owner

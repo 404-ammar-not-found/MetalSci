@@ -8,11 +8,11 @@ import numpy as np
 
 from ._validation import require_finite
 from ._core.reductions import mean
-from ._core.scientific import variance, covariance
+from ._core.scientific import variance, std, covariance
 from .optimize import FitResult, curve_fit
 from .optimize._models import MODELS, evaluate, layout, real
 
-__all__ = ['mean', 'variance', 'covariance', 'bootstrap', 'BootstrapResult', 'compare_models', 'ModelComparison']
+__all__ = ['mean', 'variance', 'std', 'covariance', 'bootstrap', 'BootstrapResult', 'compare_models', 'ModelComparison']
 
 
 @dataclass(frozen=True)

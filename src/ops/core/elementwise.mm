@@ -1,6 +1,7 @@
 #include "metalsci/ops/elementwise.h"
 
 #include "metalsci/metal/dtype.h"
+#include "metalsci/core/validation.h"
 #include "metalsci/metal/kernel_library.h"
 #include "metalsci/metal/metal_buffer.h"
 #include "metalsci/metal/metal_context.h"
@@ -23,6 +24,53 @@ KernelLibrary& arithmetic() {
   static const bool ready = (register_elementwise_kernels(lib), true);
   (void)ready;
   return lib;
+}
+
+void broadcast_into(KernelLibrary& lib, Dispatcher& disp, int op, MetalBuffer& a, MetalBuffer& b,
+                    MetalBuffer& out, int rank, const int64_t* left, const int64_t* right) {
+  const bool integer = a.dtype() == DType::I32;
+  if ((!integer && a.dtype()!=DType::F32) || a.dtype()!=b.dtype() || out.dtype()!=a.dtype() ||
+      &a==&out || &b==&out || op<0 || op>5 || (integer && op==3))
+    throw std::invalid_argument("invalid broadcast operation");
+  struct { uint32_t rank, op, size[16], x[16], y[16]; } p{};
+  p.rank = rank;
+  p.op = op;
+  int64_t dims[16];
+  if (!broadcast_extents(rank,left,rank,right,dims)) throw std::invalid_argument("invalid broadcast shape");
+  uint32_t na = 1, nb = 1, n = 1;
+  for (int i = rank - 1; i >= 0; --i) {
+    const auto x = left[i], y = right[i], d = dims[i];
+    p.size[i] = d;
+    p.x[i] = x == 1 ? 0 : na;
+    p.y[i] = y == 1 ? 0 : nb;
+    na *= x;
+    nb *= y;
+    n *= d;
+  }
+  if (na != a.num_elements() || nb != b.num_elements() ||
+      n != out.num_elements()) throw std::invalid_argument("broadcast capacity");
+  disp.dispatch_1d(lib.pipeline(integer ? "ew_i32_broadcast" : "ew_broadcast"), {&a, &b, &out},
+                   n, &p, sizeof(p));
+}
+
+void compare_into(Dispatcher& d, int op, MetalBuffer& a, MetalBuffer* b, float scalar, MetalBuffer& mask) {
+  auto n = checked_extent(mask.num_elements());
+  if (!n || mask.dtype()!=DType::Bool || op<0 || op>5) throw std::invalid_argument("invalid comparison");
+  require_f32(a,n);
+  if (b) require_f32(*b,n);
+  struct { uint32_t op, tensor; float scalar; } p{uint32_t(op),uint32_t(b!=nullptr),scalar};
+  d.dispatch_1d(arithmetic().pipeline("ew_compare"), {&a,b ? b : &a,&mask}, n, &p,sizeof(p));
+}
+
+void where_into(Dispatcher& d, MetalBuffer& mask, MetalBuffer* a, MetalBuffer* b,
+                float yes, float no, MetalBuffer& out) {
+  auto n = checked_extent(mask.num_elements());
+  if (!n || mask.dtype()!=DType::Bool || a==&out || b==&out) throw std::invalid_argument("invalid selection");
+  require_f32(out,n);
+  if (a) require_f32(*a,n);
+  if (b) require_f32(*b,n);
+  struct { uint32_t lhs, rhs; float yes, no; } p{uint32_t(a!=nullptr),uint32_t(b!=nullptr),yes,no};
+  d.dispatch_1d(arithmetic().pipeline("ew_where"), {&mask,a ? a : &out,b ? b : &out,&out}, n, &p,sizeof(p));
 }
 
 void integer_into(Dispatcher& disp, int op, MetalBuffer& a, MetalBuffer* b, MetalBuffer& out,

@@ -1,5 +1,8 @@
 #include "test_framework.h"
 #include "metalsci/graph/plan.h"
+#include "metalsci/graph/expression.h"
+#include "metalsci/core/workspace.h"
+#include "metalsci/ops/elementwise.h"
 #include "metalsci/core/contracts.h"
 #include "gpu_test_util.h"
 #include "metalsci/core/tensor.h"
@@ -9,6 +12,40 @@
 #include "metalsci/ops/tensor_ops.h"
 
 using namespace metalsci;
+
+TEST(NativeTypedStages) {
+  auto& ctx = testutil::ctx();
+  const uint32_t code[] = {0,1,9}, bits[] = {0,0,0};
+  graph::Expression add(2,3,code,bits);
+  graph::Stages plan(2,{{add,{-1,-2}},{add,{0,0}},{add,{0,1}}});
+  CHECK_THROWS(graph::Stages(2,{{add,{-1,0}}}));
+  int64_t data[] = {1LL<<40,2,3};
+  auto a = ctx.from_host(data,{3},DType::I64);
+  auto b = ctx.from_host(data+1,{1},DType::I64);
+  auto out = ctx.alloc({3},DType::I64);
+  int64_t dims[] = {3,3,1};
+  plan.run({a.get(),b.get()},*out,1,dims);
+  CHECK(static_cast<int64_t*>(out->contents())[0]==3*(data[0]+2));
+  auto hits=workspace().hits();
+  plan.run({a.get(),b.get()},*out,1,dims);
+  CHECK(workspace().hits()>=hits+2);
+  CHECK_THROWS(plan.run({a.get(),b.get()},*a,1,dims));
+  CHECK_THROWS(plan.run({a.get(),b.get()},*out,0,nullptr));
+  auto other=workspace().acquire(3,DType::I32);
+  CHECK(other->dtype()==DType::I32);
+  CHECK_THROWS(plan.run({a.get(),other.get()},*out,1,dims));
+}
+
+TEST(NativeParallelAssignment) {
+  auto& ctx = testutil::ctx();
+  std::vector<int32_t> indices(4096,0), data(4096,7);
+  indices.back()=4096;
+  auto ids=ctx.from_host(indices.data(),{4096},DType::I32);
+  auto dst=ctx.from_host(data.data(),{4096},DType::I32);
+  auto val=ctx.from_host(indices.data(),{4096},DType::I32);
+  CHECK_THROWS(assign_indices(*dst,*ids,*val));
+  CHECK(static_cast<int32_t*>(dst->contents())[0]==7);
+}
 
 TEST(NativeTensorSPD) {
   auto& ctx = MetalContext::instance();
@@ -35,6 +72,29 @@ TEST(NativeTensorArithmetic) {
   CHECK_THROWS(matmul(a,b));
   CHECK_THROWS(sum(a,2));
   CHECK_THROWS(ctx.alloc({INT64_MAX,2},DType::F32));
+}
+
+TEST(NativeBatchedMoments) {
+  auto& ctx = testutil::ctx();
+  float values[] = {1,2,3,4, 2,0,0,2};
+  Tensor a(ctx.from_host(values,{8},DType::F32), Shape({2,2,2}));
+  auto product = bmm(a,a);
+  const auto* p = static_cast<const float*>(product.buffer().contents());
+  CHECK(p[0]==7 && p[3]==22 && p[4]==4 && p[5]==0 && p[7]==4);
+  // Metal sqrt need not be correctly rounded. Compare the fused result
+  // bit for bit with the ordinary sqrt kernel on exact reference variances.
+  float variances[] = {2.25f,12.25f,4.f,4.f};
+  auto var = ctx.from_host(variances,{4},DType::F32);
+  auto expected = ctx.alloc({4},DType::F32);
+  graph::Plan({graph::Node{{var,nullptr,expected,ops::sqrt.code}}}).run();
+  for (bool parallel : {false,true}) {
+    auto sigma = stddev(product,-1,0,parallel);
+    const auto* s = static_cast<const float*>(sigma.buffer().contents());
+    CHECK(std::equal(s,s+4,static_cast<const float*>(expected->contents())));
+  }
+  CHECK_THROWS(bmm(a,a.reshape(Shape({1,2,4}))));
+  CHECK_THROWS(stddev(a,-1,2));
+  CHECK_THROWS(stddev(a,3));
 }
 
 TEST(NativeStandaloneGraph) {

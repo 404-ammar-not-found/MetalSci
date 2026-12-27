@@ -46,6 +46,14 @@ class CSR:
     def shape(self) -> tuple[int, int]:
         return self._shape
 
+    def ilu0(self) -> Tensor:
+        """Incomplete LU values in original CSR order, strict lower L and upper U, implicit unit L diagonal."""
+        if self.shape[0] != self.shape[1] or not self.nnz:
+            raise ShapeError('expected nonempty square CSR')
+        result = Tensor((self.nnz,))
+        self._matrix.ilu0(result._buffer())
+        return result
+
     def matmul(self, x: Tensor, *, out: Tensor | None = None, schedule: str = 'stored') -> Tensor:
         """Multiply by a dense vector or column-stacked matrix on the GPU."""
         if not isinstance(x, Tensor) or x.ndim not in (1, 2) or x.shape[0] != self.shape[1]:

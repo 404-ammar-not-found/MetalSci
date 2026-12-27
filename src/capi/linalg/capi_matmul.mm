@@ -90,6 +90,15 @@ int metal_mps_matmul_f32(const float* A, const float* B, float* C,
   }
 }
 
+int metal_bmm_f32(void* a, void* b, void* out, int64_t batch, int64_t m, int64_t k, int64_t n) {
+  if (!a || !b || !out) return 2;
+  try {
+    mps_bmm_into(MetalContext::instance(), **static_cast<BufferHandle*>(a),
+                 **static_cast<BufferHandle*>(b), **static_cast<BufferHandle*>(out), batch,m,k,n);
+    return 0;
+  } catch (...) { return 1; }
+}
+
 int metal_mps_matmul_resident(metal_buffer_t A, metal_buffer_t B, metal_buffer_t C,
                               int64_t M, int64_t K, int64_t N) {
   if (!A || !B || !C) return 2;

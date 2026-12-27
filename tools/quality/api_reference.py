@@ -26,7 +26,7 @@ def render() -> str:
                   '`Shape` is an integer or iterable of integer dimensions. `Scalar` is a real Python '
                   'or NumPy integer or floating value. `ArrayLike` follows NumPy typing.'])
     seen = set()
-    for module in (ms, ms.cluster, ms.operators, ms.testing, ms.dtypes, ms.interop, ms.interpolate, ms.fft, ms.sparse, ms.memory, ms.integrate, ms.special, ms.linalg, ms.optimize, ms.repro, ms.signal, ms.stats):
+    for module in (ms, ms.random, ms.scheduling, ms.cluster, ms.operators, ms.testing, ms.dtypes, ms.interop, ms.interpolate, ms.fft, ms.sparse, ms.memory, ms.integrate, ms.special, ms.linalg, ms.optimize, ms.repro, ms.signal, ms.stats):
         lines.extend(['', f'### {module.__name__}', ''])
         for name in module.__all__:
             obj = getattr(module, name)
@@ -37,7 +37,7 @@ def render() -> str:
             lines.append('')
             if doc := inspect.getdoc(obj):
                 lines.extend([doc.split('\n\n')[0], ''])
-            if obj in (ms.IntTensor, ms.Event, ms.fft.FFTPlan, ms.fft.ComplexTensor, ms.sparse.CSR, ms.Tensor, ms.PointwisePlan, ms.Graph, ms.StridedView, ms.MemoryPool, ms.linalg.MatmulPlan):
+            if obj in (ms.LongTensor, ms.EmptyTensor, ms.MatrixReductionPlan, ms.random.Generator, ms.scheduling.Schedule, ms.scheduling.ScheduleSet, ms.PackedTensor, ms.BoolTensor, ms.IntTensor, ms.Event, ms.fft.FFTPlan, ms.fft.ComplexTensor, ms.sparse.CSR, ms.Tensor, ms.PointwisePlan, ms.Graph, ms.StridedView, ms.MemoryPool, ms.linalg.MatmulPlan):
                 for method, fn in inspect.getmembers(obj, inspect.isfunction):
                     if not method.startswith('_'):
                         lines.append(f'- `{name}.{method}{inspect.signature(fn)}` — {inspect.getdoc(fn)}')

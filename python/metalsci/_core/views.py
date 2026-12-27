@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from operator import index
 
+import numpy as np
+
 from ..dtypes import float32, weak_scalar
 from . import specs
 
@@ -10,6 +12,48 @@ from .._capi import tensor as native
 from .._capi.planning import layout, binary
 from ..errors import ShapeError
 from .tensor import Tensor, prepare_output
+
+
+def slice_layout(dims, steps, offset, key):
+    """Basic indexing shared by float32 and int32 leases, in element units."""
+    keys = key if isinstance(key, tuple) else (key,)
+    missing = len(dims) - sum(k is not None and k is not Ellipsis for k in keys)
+    if missing < 0 or sum(k is Ellipsis for k in keys) > 1:
+        raise IndexError('too many indices or ellipses')
+    if not any(k is Ellipsis for k in keys):
+        keys += (Ellipsis,)
+    shape, strides = [], []
+    src = iter(zip(dims, steps))
+    for k in keys:
+        if k is None:
+            shape.append(1)
+            strides.append(0)
+            continue
+        if k is Ellipsis:
+            for _ in range(missing):
+                n, stride = next(src)
+                shape.append(n)
+                strides.append(stride)
+            continue
+        n, stride = next(src)
+        if isinstance(k, slice):
+            start, stop, step = k.indices(n)
+            count = len(range(start, stop, step))
+            if count == 0:
+                raise ShapeError('empty views are unsupported')
+            shape.append(count)
+            strides.append(stride * step if count > 1 else 0)
+            offset += start * stride
+        else:
+            if isinstance(k, (bool, np.bool_)):
+                raise TypeError('boolean indexing is not supported')
+            i = index(k)
+            if not -n <= i < n:
+                raise IndexError('index out of bounds')
+            offset += (i % n)*stride
+    if len(shape) > 16:
+        raise ShapeError('view rank exceeds 16')
+    return tuple(shape or [1]), tuple(strides or [0]), offset
 
 
 class StridedView:
@@ -59,26 +103,7 @@ class StridedView:
         return view
 
     def __getitem__(self, key) -> StridedView:
-        keys = key if isinstance(key, tuple) else (key,)
-        if len(keys) > len(self.shape):
-            raise IndexError('too many indices')
-        shape, strides, offset = [], [], self._offset
-        for k, n, stride in zip(keys + (slice(None),)*(len(self.shape)-len(keys)),
-                                self.shape, self.strides):
-            if isinstance(k, slice):
-                start, stop, step = k.indices(n)
-                count = len(range(start, stop, step))
-                if count == 0:
-                    raise ShapeError('empty views are unsupported')
-                shape.append(count)
-                strides.append(stride * step if count > 1 else 0)
-                offset += start * stride
-            else:
-                i = index(k)
-                if not -n <= i < n:
-                    raise IndexError('index out of bounds')
-                offset += (i % n)*stride
-        return self._derive(shape or [1], strides or [0], offset)
+        return self._derive(*slice_layout(self.shape, self.strides, self._offset, key))
 
     def permute(self, *axes: int) -> StridedView:
         """Return a zero-copy permutation of all axes."""

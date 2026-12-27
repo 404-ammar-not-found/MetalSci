@@ -34,6 +34,9 @@ classifiers = [
 ]
 dependencies = ["numpy>=1.24"]
 
+[project.scripts]
+metalsci = "metalsci.__main__:main"
+
 [project.optional-dependencies]
 fit = ["scipy>=1.10"]
 mlx = ["mlx>=0.32.5"]

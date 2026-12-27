@@ -40,6 +40,22 @@ def lower(root: _Value, symbols: list[_Value], inputs: tuple[Tensor, ...], *, op
             a, b, flags, inner = args
             graph._record(MATMUL.opcode, a, b, v.shape, out, flags=flags,
                           left=(v.shape[0], inner, v.shape[1]))
+        elif v.op == 'fir':
+            graph.fir(*args, out=out)
+        elif v.op == 'binary_map':
+            graph._record(28, args[0], args[1], v.shape, out, flags=v.args[2],
+                          left=v.args[3], scalar=v.args[4])
+        elif v.op == 'bmm':
+            graph.bmm(*args, out=out)
+        elif v.op in ('std', 'variance'):
+            getattr(graph, v.op)(args[0], v.args[1], ddof=v.args[2], keepdims=v.args[3], parallel=v.args[4], out=out)
+        elif v.op == 'biquad':
+            graph.biquad(*args, out=out)
+        elif v.op == 'simpson':
+            graph.simpson(args[0], v.args[1], dx=v.args[2], keepdims=v.args[3], out=out)
+        elif v.op == 'scalar_chain':
+            graph._record(24, args[0], None, v.shape, out, left=v.args[1], right=v.args[2],
+                          flags=len(v.args[1]))
         elif v.op == 'matmul':
             graph.matmul(*args, out=out)
         elif v.op in ('reduce', 'square_reduce'):

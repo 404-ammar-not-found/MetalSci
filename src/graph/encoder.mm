@@ -27,25 +27,7 @@ void broadcast(KernelLibrary& lib, Dispatcher& disp, int op, const Storage& a, c
                const Storage& out, int rank, const int64_t* left, const int64_t* right) {
   if (!left || !right || rank < 1 || rank > 16 || op < 0 || op > ops::fmin.code || out == a || out == b)
     throw std::invalid_argument("broadcast arguments");
-  struct { uint32_t rank, op, size[16], x[16], y[16]; } p{};
-  p.rank = rank;
-  p.op = op;
-  int64_t dims[16];
-  if (!broadcast_shape(rank,left,rank,right,dims)) throw std::invalid_argument("invalid broadcast shape");
-  uint32_t na = 1, nb = 1, n = 1;
-  for (int i = rank - 1; i >= 0; --i) {
-    const auto x = left[i], y = right[i], d = dims[i];
-    p.size[i] = d;
-    p.x[i] = x == 1 ? 0 : na;
-    p.y[i] = y == 1 ? 0 : nb;
-    na *= x;
-    nb *= y;
-    n *= d;
-  }
-  if (na != buffer(a).num_elements() || nb != buffer(b).num_elements() ||
-      n != buffer(out).num_elements()) throw std::invalid_argument("broadcast capacity");
-  disp.dispatch_1d(lib.pipeline("ew_broadcast"), {&buffer(a), &buffer(b), &buffer(out)},
-                   n, &p, sizeof(p));
+  broadcast_into(lib, disp, op, buffer(a), buffer(b), buffer(out), rank, left, right);
 }
 
 void axis(KernelLibrary& lib, Dispatcher& disp, const Storage& a, const Storage& out,
@@ -78,16 +60,51 @@ void gather(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
     __int128 span = __int128(v.left[i]-1) * v.right[i];
     if (span < 0) lo += span; else hi += span;
   }
-  auto& a = buffer(v.step.a);
-  auto& out = buffer(v.step.out);
+  const auto type = v.step.op != 29 ? DType::F32 :
+      (v.step.a && v.step.a->dtype()==DType::I64 ? DType::I64 : DType::I32);
+  if (!v.step.a || !v.step.out || v.step.a->dtype()!=type || v.step.out->dtype()!=type)
+    throw std::invalid_argument("gather dtype");
+  auto& a = *v.step.a;
+  auto& out = *v.step.out;
   if (lo < 0 || hi >= a.num_elements() || n != out.num_elements())
     throw std::invalid_argument("view bounds");
-  disp.dispatch_1d(lib.pipeline("ew_gather"), {&a, &out}, n, &p, sizeof(p));
+  disp.dispatch_1d(lib.pipeline(type==DType::I64 ? "ew_gather64" : "ew_gather"), {&a, &out}, n, &p, sizeof(p));
 }
 
 void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
   const auto& s = v.step;
   if (s.out == s.a || s.out == s.b) throw std::invalid_argument("graph alias");
+  if (s.op == 29) return gather(lib,disp,v);
+  if (s.op == 25 || s.op == 26) {
+    if (!s.a || !s.out || s.b || s.a->num_elements()<1 || s.a->num_elements()>UINT32_MAX)
+      throw std::invalid_argument("typed capacity");
+    auto& src = *s.a;
+    auto& dst = *s.out;
+    const auto n = src.num_elements();
+    if (s.op == 26) {
+      const auto w = v.left[0], inner = v.left[1];
+      if ((src.dtype()!=DType::I32 && src.dtype()!=DType::I64) || dst.dtype()!=src.dtype() || w<1 || inner<1 ||
+          n%w || (n/w)%inner || dst.num_elements()!=n/w) throw std::invalid_argument("integer axis");
+      uint32_t dims[] = {uint32_t(w),uint32_t(inner)};
+      disp.dispatch_1d(lib.pipeline(src.dtype()==DType::I32 ? "ew_intsum" : "ew_longsum"),{&src,&dst},n/w,dims,sizeof(dims));
+      return;
+    }
+    const char* kernel = nullptr;
+    if (src.dtype()==DType::F32) {
+      if (dst.dtype()==DType::F16) kernel="ew_pack_half";
+      if (dst.dtype()==DType::BF16) kernel="ew_pack_bf";
+    } else if (src.dtype()==DType::I32 && dst.dtype()==DType::I64) {
+      kernel="ew_extend";
+    } else if (dst.dtype()==DType::F32) {
+      if (src.dtype()==DType::I64) kernel="ew_longfloat";
+      if (src.dtype()==DType::F16) kernel="ew_unpack_half";
+      if (src.dtype()==DType::BF16) kernel="ew_unpack_bf";
+      if (src.dtype()==DType::I32) kernel="ew_unpack_int";
+    }
+    if (!kernel || n!=dst.num_elements()) throw std::invalid_argument("invalid conversion");
+    disp.dispatch_1d(lib.pipeline(kernel),{&src,&dst},n);
+    return;
+  }
   auto& a = buffer(s.a);
   auto& out = buffer(s.out);
   const auto size = a.num_elements();
@@ -100,11 +117,13 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
   } else if (s.op == ops::linalg_matmul.code) {
     const auto m = v.left[0], k = v.left[1], n = v.left[2];
     auto& b = buffer(s.b);
-    if (m <= 0 || k <= 0 || n <= 0 || m > UINT32_MAX/k || k > UINT32_MAX/n ||
-        m > UINT32_MAX/n || size != m*k || b.num_elements() != k*n || out.num_elements() != m*n)
+    const auto batch = (v.flags & 4) ? v.left[3] : 1;
+    if (batch < 1 || batch > UINT32_MAX || m <= 0 || k <= 0 || n <= 0 ||
+        m > UINT32_MAX/batch/k || k > UINT32_MAX/batch/n || m > UINT32_MAX/batch/n ||
+        size != batch*m*k || b.num_elements() != batch*k*n || out.num_elements() != batch*m*n)
       throw std::invalid_argument("matrix capacity");
     auto cmd = (__bridge id<MTLCommandBuffer>)disp.batch_command_buffer();
-    encode_mps_matmul(cmd, a, b, out, m, k, n, v.flags & 1, v.flags & 2);
+    encode_mps_matmul(cmd, a, b, out, m, k, n, v.flags & 1, v.flags & 2, batch);
   } else if (s.op == ops::sum_axis.code || s.op == ops::squared_sum.code) {
     axis(lib, disp, s.a, s.out, v.left[0], v.left[1], v.flags, s.op == ops::squared_sum.code);
   } else if (s.op == 13) {
@@ -139,9 +158,15 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
         ddof < 0 || ddof >= width || (s.op == ops::trapezoid.code && width < 2) ||
         (s.op >= ops::argmin.code && width > (1<<24)) || out.num_elements() != size/width)
       throw std::invalid_argument("axis program capacity");
-    struct { uint32_t width, inner, op, ddof; float scale; } p{
-        uint32_t(width), uint32_t(inner), uint32_t(s.op), uint32_t(ddof), s.scalar};
-    disp.dispatch_1d(lib.pipeline("ew_program"), {&a,&out}, size/width, &p, sizeof(p));
+    struct { uint32_t width, inner, op, ddof; float scale; uint32_t root; } p{
+        uint32_t(width), uint32_t(inner), uint32_t(s.op), uint32_t(ddof), s.scalar, uint32_t(s.op == ops::variance.code && (v.flags & 1))};
+    if (s.op == ops::variance.code && (v.flags & 2)) {
+      auto pipeline = lib.pipeline("ew_moments_simd");
+      disp.dispatch_threadgroups(pipeline, {&a,&out}, size/width,1,1,
+                                 Dispatcher::execution_width(pipeline),1,1, &p,sizeof(p));
+    } else {
+      disp.dispatch_1d(lib.pipeline("ew_program"), {&a,&out}, size/width, &p, sizeof(p));
+    }
   } else if (s.op == ops::histogram.code) {
     auto& values = s.b ? buffer(s.b) : a;
     auto width = values.num_elements()/size;
@@ -150,6 +175,51 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
       throw std::invalid_argument("group capacity");
     uint32_t p[] = {uint32_t(size), uint32_t(width), uint32_t(s.b != nullptr)};
     disp.dispatch_1d(lib.pipeline("ew_group"), {&a,&values,&out}, out.num_elements(), p, sizeof(p));
+  } else if (s.op == 32) {
+    if (size%2 || out.num_elements()!=size || buffer(s.b).num_elements()!=size || v.flags<0 || v.flags>4)
+      throw std::invalid_argument("complex operands");
+    uint32_t op=v.flags;
+    disp.dispatch_1d(lib.pipeline("ew_complex"),{&a,s.b.get(),&out},size/2,&op,sizeof(op));
+  } else if (s.op == 30) {
+    auto& taps=buffer(s.b);
+    if (v.left[0]<1 || size%v.left[0] || size!=out.num_elements() || taps.num_elements()!=5)
+      throw std::invalid_argument("biquad layout");
+    uint32_t width=v.left[0];
+    disp.dispatch_1d(lib.pipeline("ew_biquad"),{&a,&taps,&out},size/width,&width,sizeof(width));
+  } else if (s.op == 31) {
+    auto w=v.left[0], inner=v.left[1];
+    if (s.b || w<3 || !(w%2) || inner<1 || size%w || (size/w)%inner || size/w!=out.num_elements())
+      throw std::invalid_argument("Simpson layout");
+    struct { uint32_t width, inner; float dx; } p{uint32_t(w),uint32_t(inner),s.scalar};
+    disp.dispatch_1d(lib.pipeline("ew_simpson"),{&a,&out},size/w,&p,sizeof(p));
+  } else if (s.op == ops::fir.code) {
+    auto& taps = buffer(s.b);
+    if (v.left[0]<1 || size%v.left[0] || size!=out.num_elements() || taps.num_elements()<1)
+      throw std::invalid_argument("filter capacity");
+    uint32_t dims[] = {uint32_t(v.left[0]),uint32_t(taps.num_elements())};
+    disp.dispatch_1d(lib.pipeline("ew_fir"),{&a,&taps,&out},size,dims,sizeof(dims));
+  } else if (s.op == 28) {
+    auto& b = buffer(s.b);
+    const auto w=v.left[0], inner=v.left[1];
+    if (size!=b.num_elements() || w<1 || inner<1 || size%w || (size/w)%inner ||
+        size/w!=out.num_elements() || v.flags<0 || v.flags>3 || v.left[2]<0 || v.left[2]>4 ||
+        v.left[3]<0 || v.left[3]>3 || (!v.left[3] && w!=1))
+      throw std::invalid_argument("binary map capacity");
+    struct { uint32_t op, tail, mode, width, inner; float scalar; } p{
+        uint32_t(v.flags),uint32_t(v.left[2]),uint32_t(v.left[3]),uint32_t(w),uint32_t(inner),s.scalar};
+    disp.dispatch_1d(lib.pipeline("ew_map"),{&a,&b,&out},size/w,&p,sizeof(p));
+  } else if (s.op == 24) {
+    if (s.b || v.flags < 2 || v.flags > 16 || out.num_elements()!=size)
+      throw std::invalid_argument("invalid scalar chain");
+    struct { uint32_t count, op[16], bits[16]; } p{};
+    p.count = v.flags;
+    for (int i=0; i<v.flags; ++i) {
+      if (v.left[i]<0 || v.left[i]>3 || v.right[i]<0 || v.right[i]>UINT32_MAX)
+        throw std::invalid_argument("invalid scalar instruction");
+      p.op[i] = v.left[i];
+      p.bits[i] = v.right[i];
+    }
+    disp.dispatch_1d(lib.pipeline("ew_chain"), {&a,&out}, size, &p,sizeof(p));
   } else if (s.op == 21) {
     auto& b = buffer(s.b);
     if (b.num_elements() != size || out.num_elements() != 2*size)
