@@ -1,0 +1,11 @@
+{
+  "metalsci": "0.8.0",
+  "numpy": "2.5.5",
+  "device": "Apple M4 Pro",
+  "jax": "0.12.1",
+  "python": "3.12.3",
+  "macos": "26.6.2",
+  "sha256": "e1756681fa3f025f22a507fd1cb2ba4475109c327785c3cbe2357f573e2261c2",
+  "captured": "2026-12-27",
+  "exit_code": 0
+}

@@ -8,7 +8,7 @@
 df64 gives ~48 bits of significand on a GPU that has **no `double` type at all**. Its
 speed depends entirely on whether the data is already on the device:
 
-| | vs CPU `float64` |
+| Operand location | vs CPU `float64` |
 |---|---|
 | **Resident** (`df64_binop_resident`) | **1.65–1.88× FASTER** above ~4M elements |
 | Host operands (`df64_binop`) | ~0.04× — the copies dominate completely |

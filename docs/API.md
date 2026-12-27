@@ -39,861 +39,486 @@ Concrete implementations, not a hardware probe. `auto` is a routing policy. Host
 | `linalg.bmm` | float32 | mps | — | backend | 10 | equal-batch | disjoint | backend |
 | `linalg.matmul` | float32 | mps, metal | mps, metal, cpu | backend | 10 | matmul | disjoint | backend |
 
-## Callable exports
+## Public namespaces
+
+For searchable signatures, full docstrings, fields and source links see the [website reference](https://404-ammar-not-found.github.io/MetalSci/api.html).
 
 `Shape` is an integer or iterable of integer dimensions. `Scalar` is a real Python or NumPy integer or floating value. `ArrayLike` follows NumPy typing.
 
 ### metalsci
 
-#### `metalsci.PackedTensor(source: 'Tensor', dtype: 'PackedDType')`
-
-Resident 16-bit storage. Use astype to pack; operations widen on the GPU.
-
-- `PackedTensor.close(self)` — Release packed storage.
-- `PackedTensor.float(self) -> 'Tensor'` — Widen the stored values to resident float32.
-- `PackedTensor.numpy(self)` — Download widened float32 values, including for bfloat16.
-- `PackedTensor.sum(self, axis, *, keepdims=False, parallel=False, out=None)` — Accumulate widened values in float32, returning a resident Tensor.
-
-#### `metalsci.EmptyTensor(shape, dtype=dtype('float32'))`
-
-Explicit zero-element layout; ordinary factories retain positive extents by default.
-
-- `EmptyTensor.close(self)` — Invalidate this layout without affecting derived layouts.
-- `EmptyTensor.mean(self, axis, *, keepdims=False, parallel=False, out=None)` — Reduce a single axis; a zero-width mean yields NaN.
-- `EmptyTensor.numpy(self)` — Create an independent empty host array, widening packed storage.
-- `EmptyTensor.permute(self, *axes)` — Reorder dimensions without allocating storage.
-- `EmptyTensor.ravel(self)` — Return a one-dimensional empty layout.
-- `EmptyTensor.reshape(self, *shape)` — Return another empty layout; one unambiguous dimension may be inferred.
-- `EmptyTensor.std(self, axis, *, ddof=0, keepdims=False, parallel=False, out=None)` — Return the standard deviation layout or NaN for an empty sample.
-- `EmptyTensor.sum(self, axis=None, *, keepdims=False, parallel=False, out=None)` — Return the additive identity, widening packed inputs like other sums.
-- `EmptyTensor.variance(self, axis, *, ddof=0, keepdims=False, parallel=False, out=None)` — Return the variance layout or NaN for an empty sample.
-
-#### `metalsci.astype(x: 'Tensor | IntTensor | LongTensor | PackedTensor', dtype)`
-
-Cast to ms.float16, ms.bfloat16 or ms.float32 without a host transfer.
-
-#### `metalsci.promote(*inputs: 'Tensor | IntTensor | LongTensor | PackedTensor') -> 'tuple[Tensor, ...]'`
-
-Explicitly promote operands to float32. Integers beyond 2**24 can round.
-
-#### `metalsci.emeans(x: 'ArrayLike', k: 'int', *, epochs: 'int' = 10, batch_size: 'int | None' = None, peak_step: 'float | None' = None, threshold: 'float' = 0.1, seed: 'int | None' = 0, device: 'str' = 'cpu', gpu_shuffle: 'bool | str' = False) -> 'EMeansResult'`
-
-Cluster finite host rows by shuffled EMA updates and last-epoch means.
-
-#### `metalsci.matmul(a, b, device: 'str' = 'auto', *, out: 'Tensor | None' = None)`
-
-Multiply two resident Tensor matrices or use the eager JAX bridge.
-
-#### `metalsci.bmm(a: 'Tensor', b: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Multiply resident [B,M,K] and [B,K,N] float32 batches without broadcasting.
-
-#### `metalsci.std(x: 'Tensor', axis: 'int', *, ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Two-pass standard deviation with fused square root. Parallel mode changes summation order.
-
-#### `metalsci.fir(x, taps, *, out=None)`
-
-Causal resident FIR with zero initial state and one output per input sample.
-
-#### `metalsci.randn(*shape: 'int', seed: 'int | None' = None) -> 'Tensor'`
-
-Generate float32 normal samples with a local NumPy generator and upload once.
-
-#### `metalsci.compile(fn: Optional[Callable] = None, *, maxsize: int = 4, fusion: str = 'auto', dynamic: Union[bool, Literal['ranks']] = False)`
-
-Cache float32 plans by shape. Dynamic mode reuses one trace across sizes at fixed ranks.
-
-#### `metalsci.compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=False)`
-
-Fuse dense arithmetic, reusing the native schedule across shapes.
-
-#### `metalsci.MatrixReductionPlan(rank: int, *, product: bool = True, operation: str | None = None, axis: int = -1, keepdims: bool = False)`
-
-One native topology across shapes for dense float32 products and/or axis reductions.
-
-
-#### `metalsci.BoolTensor(shape: 'tuple[int, ...]', storage: 'MaskStorage | None')`
-
-One GPU byte per comparison result. Equality of Tensor objects remains identity.
-
-- `BoolTensor.close(self) -> 'None'` — Release this mask's storage reference.
-- `BoolTensor.numpy(self)` — Download an independent NumPy bool array.
-
-#### `metalsci.compare(a: 'Tensor', b: 'Tensor | Scalar', op: 'str') -> 'BoolTensor'`
-
-Compare float32 elements using <, <=, >, >=, == or != against a tensor or scalar.
-
-#### `metalsci.where(mask: 'BoolTensor', a: 'Tensor | Scalar', b: 'Tensor | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Select float32 elements from equal-shaped tensors or scalar branches on device.
-
-#### `metalsci.matmul_resident_mps_async(A: 'DeviceBuffer', B: 'DeviceBuffer', C: 'DeviceBuffer', M: 'int', K: 'int', N: 'int') -> 'MetalJob'`
-
-Submit C[M,N] = A[M,K] @ B[K,N] to MPS without waiting or copying.
-
-#### `metalsci.device_name() -> 'str'`
-
-#### `metalsci.devices(*, resident: 'bool' = False) -> 'tuple[str, ...]'`
-
-Host dispatch choices, or concrete resident matrix implementations.
-
-#### `metalsci.library_path() -> 'str'`
-
-Absolute path of the loaded libmetalsci.dylib (used by metalsci.ffi).
-
-#### `metalsci.DeviceBuffer(nelem: 'int')`
-
-RAII handle over a GPU-resident f32 buffer.
-
-#### `metalsci.Tensor(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32'))`
-
-A contiguous GPU float32 tensor. Use tensor(data) or empty(shape).
-
-- `Tensor.biquad(self, coefficients, *, out=None)` — Filter independent rows with a zero-state second-order filter.
-- `Tensor.close(self) -> 'None'` — Release this reference; safe to call repeatedly.
-- `Tensor.fir(self, taps: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Apply a causal FIR independently to each last-axis row.
-- `Tensor.mean(self, axis: 'int', *, parallel: 'bool' = False, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'` — Compute a compensated float32 mean along one axis on the GPU.
-- `Tensor.numpy(self) -> 'np.ndarray'` — Download an independent, shape-preserving NumPy copy.
-- `Tensor.permute(self, *axes: 'int')` — Reorder axes without copying. Call contiguous() for dense consumers.
-- `Tensor.ravel(self) -> 'Tensor'` — Return a flat view; closing either tensor leaves the other usable.
-- `Tensor.reshape(self, *shape) -> 'Tensor'` — Share contiguous storage under a new shape. Infer at most one -1.
-- `Tensor.simpson(self, axis=-1, *, dx=1.0, keepdims=False, out=None)` — Composite Simpson quadrature over a resident axis.
-- `Tensor.std(self, axis: 'int', *, ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'` — Standard deviation over one axis, with a fused square root.
-- `Tensor.sum(self, axis: 'int | None' = None, *, mode: 'str' = 'compensated', parallel: 'bool' = False, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'float | Tensor'` — Return a host scalar by default, or a resident compensated single-axis sum.
-- `Tensor.variance(self, axis: 'int', *, ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'` — Centred two-pass variance along an axis.
-- `Tensor.view(self)` — Create a read-only strided layout sharing this storage.
-
-#### `metalsci.MemoryPool(max_bytes: 'int')`
-
-Cache at most max_bytes of idle Tensor storage until context exit.
-
-
-#### `metalsci.StridedView(x: 'Tensor')`
-
-Basic slices and permutations share storage. Materialization is explicit.
-
-- `StridedView.close(self) -> 'None'` — Drop this view's reference without invalidating siblings.
-- `StridedView.contiguous(self, *, out: 'Tensor | None' = None) -> 'Tensor'` — Gather this layout into a distinct dense GPU buffer.
-- `StridedView.mean(self, axis: 'int', *, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'` — Compensated axis mean directly over this layout.
-- `StridedView.numpy(self)` — Explicitly gather and download only the selected elements.
-- `StridedView.permute(self, *axes: 'int') -> 'StridedView'` — Return a zero-copy permutation of all axes.
-- `StridedView.sum(self, axis: 'int', *, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'` — Compensated axis sum directly over this layout.
-
-#### `metalsci.Event(completion: 'Completion', output: 'Tensor')`
-
-A submitted graph. Wait before reading or reusing its output.
-
-- `Event.wait(self) -> 'Tensor'` — Wait for dependencies and GPU completion; propagate failures.
-
-#### `metalsci.Graph() -> 'None'`
-
-Record ordered writes to existing tensors. Replay synchronously or submit an Event.
-
-- `Graph.biquad(self, x: 'Tensor', coefficients: 'Tensor', *, out: 'Tensor') -> 'Tensor'` — Record zero-state filtering with five normalised coefficients.
-- `Graph.bmm(self, a: 'Tensor', b: 'Tensor', *, out: 'Tensor') -> 'Tensor'` — Record an equal-batch product on the same queue as other graph nodes.
-- `Graph.close(self) -> 'None'` — Release references without closing caller-owned tensors.
-- `Graph.execute(self, *inputs: 'Tensor') -> 'Tensor'` — Run synchronously. Optionally substitute all compiled inputs for this call.
-- `Graph.explain(self) -> 'dict[str, int]'` — Logical plan counts, not hardware counters or MPS internal dispatches.
-- `Graph.fir(self, x: 'Tensor', taps: 'Tensor', *, out: 'Tensor') -> 'Tensor'` — Record a causal FIR along the final axis, with zero initial state.
-- `Graph.interp(self, q: 'Tensor', values: 'Tensor', *, out: 'Tensor') -> 'Tensor'` — Record clamped linear interpolation at fractional sample indices.
-- `Graph.matmul(self, a: 'Tensor', b: 'Tensor', *, out: 'Tensor') -> 'Tensor'` — Record a two-dimensional MPS product.
-- `Graph.pointwise(self, name: 'str', a: 'Tensor', b: 'Tensor | Scalar | None' = None, *, out: 'Tensor') -> 'Tensor'` — Record unary, scalar-right or broadcast binary arithmetic.
-- `Graph.reduce(self, a: 'Tensor', axis: 'int', *, out: 'Tensor', mean: 'bool' = False, square: 'bool' = False, parallel: 'bool' = False, keepdims: 'bool' = False) -> 'Tensor'` — Record compensated sum or mean, optionally fusing a square or changing reduction order.
-- `Graph.simpson(self, x: 'Tensor', axis: 'int' = -1, *, dx: 'float' = 1.0, keepdims: 'bool' = False, out: 'Tensor') -> 'Tensor'` — Record compensated uniform-spacing Simpson quadrature.
-- `Graph.std(self, x: 'Tensor', axis: 'int', *, out: 'Tensor', ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False) -> 'Tensor'` — Record standard deviation with a fused square root.
-- `Graph.submit(self, *inputs: 'Tensor', after: 'Event | None' = None) -> 'Event'` — Enqueue without waiting. Use distinct graphs for concurrent submissions.
-- `Graph.trapezoid(self, x: 'Tensor', axis: 'int' = -1, *, out: 'Tensor', dx: 'float' = 1.0, keepdims: 'bool' = False) -> 'Tensor'` — Record uniform-grid quadrature.
-- `Graph.variance(self, x: 'Tensor', axis: 'int', *, out: 'Tensor', ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False) -> 'Tensor'` — Record two-pass variance without a full-size intermediate.
-
-#### `metalsci.compile_graph(fn: Callable, *inputs: metalsci._core.tensor.Tensor, optimize: bool = True, fusion: str = 'auto') -> metalsci._dispatch.graph.Graph`
-
-Trace arithmetic, matrix .T, matrix or batched @ and single-axis sum/mean/std.
-
-#### `metalsci.IntTensor(shape, *, device='gpu') -> None`
-
-GPU int32 arithmetic with modular overflow. Use tensor(..., dtype=int32).
-
-- `IntTensor.close(self)` — Release this reference to integer storage.
-- `IntTensor.numpy(self)` — Copy to a new host array without float conversion.
-- `IntTensor.reshape(self, shape)` — Share contiguous int32 storage at a new positive shape.
-- `IntTensor.sum(self, axis=None, *, keepdims=False, out=None)` — Resident modular int32 sum. A full reduction returns one GPU element.
-
-#### `metalsci.LongTensor(shape, *, device='gpu') -> None`
-
-Exact resident int64 storage. Integer division is not defined.
-
-- `LongTensor.close(self)` — Release this reference to resident storage.
-- `LongTensor.numpy(self)` — Download a copy as signed 64-bit integers.
-- `LongTensor.reshape(self, shape)` — Share storage under a positive shape of equal size.
-- `LongTensor.sum(self, axis=None, *, keepdims=False, out=None)` — Sum modulo 2⁶⁴ on Metal, optionally into disjoint storage.
-
-#### `metalsci.masked_select(x, mask, *, axis=0)`
-
-Compact consecutive axes starting at axis, leaving all other dimensions intact.
-
-#### `metalsci.result_type(*operands) -> 'np.dtype'`
-
-Infer the computation dtype under the current promotion policy.
-
-#### `metalsci.concatenate(xs: 'Sequence[Tensor | EmptyTensor]', axis: 'int' = 0) -> 'Tensor | EmptyTensor'`
-
-Join dense tensors along an existing axis without downloading data.
-
-#### `metalsci.stack(xs: 'Sequence[Tensor]', axis: 'int' = 0) -> 'Tensor'`
-
-Insert a new axis and stack equal-shaped dense inputs.
-
-#### `metalsci.split(x: 'Tensor', sections: 'int', axis: 'int' = 0) -> 'tuple[StridedView, ...]'`
-
-Split into equal nonempty zero-copy views.
-
-#### `metalsci.take(x: 'Tensor', indices: 'Sequence[int] | IntTensor', axis: 'int' = 0) -> 'Tensor'`
-
-Gather one axis using host indices or a resident int32 index tensor.
-
-#### `metalsci.pad(x, widths, *, value=0.0)`
-
-Constant padding, one (before, after) pair per dimension.
-
-#### `metalsci.interp_grid(q: 'Tensor', x: 'Tensor', values: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Linear interpolation with clamped endpoints. Requires finite strictly increasing x.
-
-#### `metalsci.squared_sum(x: 'Tensor', axis: 'int', *, average: 'bool' = False, parallel: 'bool' = False, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Fuse square and compensated reduction without allocating the squares.
-
-#### `metalsci.variance(x: 'Tensor', axis: 'int', *, ddof: 'int' = 0, keepdims: 'bool' = False, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Two-pass variance. Parallel mode changes summation order.
-
-#### `metalsci.covariance(x: 'Tensor', *, ddof: 'int' = 1, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Feature covariance for a matrix of observations (rows) and features (columns).
-
-#### `metalsci.trapezoid(y: 'Tensor', *, dx: 'float' = 1.0, axis: 'int' = -1, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Composite trapezoidal integral along a uniformly spaced axis of length >= 2.
-
-#### `metalsci.interp(q: 'Tensor', values: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Linear interpolation at fractional sample indices with clamped endpoints.
-
-#### `metalsci.mean(a: 'Tensor', axis: 'int', *, parallel: 'bool' = False, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Resident compensated sum divided by axis length, in float32.
-
-#### `metalsci.sum_axis(a: 'Tensor', axis: 'int', *, parallel: 'bool' = False, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Resident compensated sum. Reducing a vector returns a one-element tensor.
-
-#### `metalsci.argmin(x: 'Tensor', axis: 'int' = -1, *, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Resident float32 index of the first minimum, or first NaN, along axis.
-
-#### `metalsci.argmax(x: 'Tensor', axis: 'int' = -1, *, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Resident float32 index of the first maximum, or first NaN, along axis.
-
-#### `metalsci.scatter_add(ids: 'Tensor', values: 'Tensor', size: 'int', *, tiled: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Scatter rows into a zero-based sum, overwriting out. Ignore invalid labels.
-
-#### `metalsci.histogram(ids: 'Tensor', bins: 'int', *, weights: 'Tensor | None' = None, tiled: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Count integer labels in [0,bins), or sum vector weights. Ignore other labels.
-
-#### `metalsci.segment_sum(values: 'Tensor', ids: 'Tensor', segments: 'int', *, tiled: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Sum rows by unsorted integer ID; empty groups are zero. Ignore invalid labels.
-
-#### `metalsci.PointwisePlan(shape: 'Shape', *steps: 'str | tuple[str, Tensor | Scalar]')`
-
-Apply steps in order to a running value, with one blocking GPU submission.
-
-- `PointwisePlan.close(self) -> 'None'` — Release scratch storage and operand references without closing caller tensors.
-- `PointwisePlan.execute(self, x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Replay with current operands, reusing output and at most one scratch buffer.
-
-#### `metalsci.tensor(data: 'ArrayLike', *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor | IntTensor | LongTensor | PackedTensor'`
-
-Upload float32, int32 or int64, or pack through float32 with ms.float16 or ms.bfloat16.
-
-#### `metalsci.empty(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32'), allow_zero: 'bool' = False) -> 'Tensor | IntTensor | LongTensor | EmptyTensor | PackedTensor'`
-
-Allocate dense GPU storage. With allow_zero=True zero extents produce an EmptyTensor.
-
-#### `metalsci.full(shape: 'Shape', value: 'Scalar', *, device: 'str' = 'gpu', dtype=dtype('float32'), allow_zero: 'bool' = False) -> 'EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor'`
-
-Fill GPU storage. Int64 uses one host upload. Zero extents require allow_zero=True.
-
-#### `metalsci.zeros(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32'), allow_zero: 'bool' = False) -> 'EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor'`
-
-Allocate a zero-filled GPU tensor.
-
-#### `metalsci.ones(shape: 'Shape', *, device: 'str' = 'gpu', dtype=dtype('float32'), allow_zero: 'bool' = False) -> 'EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor'`
-
-Allocate a GPU tensor of ones.
-
-#### `metalsci.eye(n: 'SupportsIndex', m: 'SupportsIndex | None' = None, *, device: 'str' = 'gpu', dtype=dtype('float32')) -> 'Tensor'`
-
-Create a rectangular identity matrix on the GPU.
-
-#### `metalsci.transpose(a: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Materialize a 2-D transpose using the native NN transpose kernel.
-
-#### `metalsci.add(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Add broadcast-compatible tensors or a tensor and a scalar on the GPU.
-
-#### `metalsci.sub(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Subtract in operand order on the GPU.
-
-#### `metalsci.mul(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Multiply elementwise on the GPU.
-
-#### `metalsci.div(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Divide in operand order on the GPU.
-
-#### `metalsci.fmax(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Elementwise maximum, ignoring a single NaN like numpy.fmax.
-
-#### `metalsci.fmin(a: 'Tensor | StridedView | Scalar', b: 'Tensor | StridedView | Scalar', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Elementwise minimum, ignoring a single NaN like numpy.fmin.
-
-#### `metalsci.neg(a: 'Tensor | StridedView', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Negate a tensor on the GPU.
-
-#### `metalsci.abs(a: 'Tensor | StridedView', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Compute absolute values on the GPU.
-
-#### `metalsci.exp(a: 'Tensor | StridedView', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Compute natural exponentials on the GPU.
-
-#### `metalsci.sqrt(a: 'Tensor | StridedView', *, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Compute square roots on the GPU.
-
-#### `metalsci.Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device='auto', batch=None)`
-
-Resident MLP trainer (in_dim -> hidden -> out_dim, ReLU, softmax-xent, SGD).
-
-#### `metalsci.CpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1)`
-
-CPU arm, mirroring the resident-GPU `Mlp` surface.
-
-#### `metalsci.prefer_gpu(in_dim: 'int', hidden: 'int', out_dim: 'int', batch: 'int', chunk_steps: 'int' = 1) -> 'bool'`
-
-Whether the GPU arm is predicted to be faster for this shape.
-
-#### `metalsci.reduce_sum(x, compensated: 'bool' = True) -> 'float'`
-
-Sum a 1-D f32 array on the GPU.
-
-#### `metalsci.reduce_sum_resident(buf, n: 'int', compensated: 'bool' = True) -> 'float'`
-
-Sum an already-resident DeviceBuffer: no host copy, so timings measure the
-reduction itself rather than the transfer.
-
-#### `metalsci.cholesky(a, device: 'str' = 'auto', *, out: 'Tensor | None' = None)`
-
-Return a lower Cholesky factor, preserving the input. Tensor results stay resident.
-
-#### `metalsci.cholesky_resident(buf, n: 'int') -> 'int'`
-
-In-place Cholesky on a resident DeviceBuffer. Returns LAPACK `info`.
-
-#### `metalsci.solve(A, b, precision='f64', assume='spd', return_info=False, device='auto', *, max_iter=10, reproducible=False, groups=0, tg=256)`
-
-Solve A x = b for a real symmetric positive definite A and vector b.
-
-#### `metalsci.batched_solve(A, rhs, return_pivmin: 'bool' = False, spd: 'bool' = False, device: 'str' = 'auto', *, out: 'Tensor | None' = None)`
-
-Solve [batch,n,n] systems with [batch,n] RHS. Resident n=2..8; request pivots to flag failures.
-
-#### `metalsci.batched_solve_cpu(A, rhs)`
-
-Single-threaded scalar CPU reference for the same problem.
-
-#### `metalsci.batched_solve_resident(bufA, bufR, bufX, batch: 'int', n: 'int', bufP=None, spd: 'bool' = False)`
-
-Batched solve on already-resident DeviceBuffers: no host copies.
-
-#### `metalsci.df64_binop(a, b, op: 'str' = 'add', device: 'str' = 'auto')`
-
-Elementwise df64 arithmetic on float64 inputs; returns float64.
-
-#### `metalsci.df64_binop_resident(bufA, bufB, bufOut, n: 'int', op: 'str' = 'add')`
-
-Elementwise df64 arithmetic on already-resident DeviceBuffers holding
-interleaved (hi, lo) pairs. df64 moves 2x the bytes of f32 for the same element
-count, so the host copies dominate `df64_binop`; use this when data stays put.
-
-#### `metalsci.df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: 'bool' = True)`
-
-3-point stencil out[i] = c0*x[i-1] + c1*x[i] + c2*x[i+1], zero boundaries.
-
-#### `metalsci.to_df64(x)`
-
-float64 array -> df64 limbs, shape (..., 2) float32. The residual is
-rounded to f32; the pair does not retain the full binary64 range or precision.
-
-#### `metalsci.from_df64(v)`
-
-df64 limbs -> float64 array.
-
-
-### metalsci.random
-
-#### `metalsci.random.Generator(seed: int | None = None)`
-
-Independent seeded PCG64 stream; does not change NumPy global state.
-
-- `Generator.integers(self, shape, low, high)` — Upload int32 samples from [low, high).
-- `Generator.normal(self, shape, *, loc=0.0, scale=1.0, dtype=dtype('float32'))` — Upload independent Gaussian samples, optionally packed.
-- `Generator.uniform(self, shape, *, low=0.0, high=1.0, dtype=dtype('float32'))` — Sample uniformly before storage rounding, which can include high.
-
-
-### metalsci.scheduling
-
-#### `metalsci.scheduling.Schedule(environment: 'str', rows: 'int', width: 'int', parallel_ops: 'tuple[str, ...]') -> None`
-
-A measured, serial-by-default policy. Loading a profile never changes global routing.
-
-- `Schedule.apply(self, operation: 'str', x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Apply a calibrated last-axis statistic or whole-matrix Frobenius norm.
-- `Schedule.lu(self, a: 'Tensor', *, out: 'Tensor | None' = None)` — Apply an exact batch/order LU calibration, otherwise use panel width 16.
-- `Schedule.parallel(self, operation: 'str', shape: 'tuple[int, ...]') -> 'bool'` — Require exact shape and environment; unmatched requests stay serial.
-- `Schedule.save(self, path: 'str | Path') -> 'None'` — Write this profile to an explicit path.
-- `Schedule.segment_sum(self, values: 'Tensor', ids: 'Tensor', segments: 'int', *, out: 'Tensor | None' = None) -> 'Tensor'` — Use a measured tiled schedule only for 256 groups and the calibrated value shape.
-- `Schedule.triangular(self, a: 'Tensor', b: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Apply the lower triangular solve schedule for an exact (order, RHS count).
-
-#### `metalsci.scheduling.calibrate(rows: 'int', width: 'int', reps: 'int' = 31, *, extended: 'bool' = False, dense: 'bool' = False, triangular: 'bool' = False, grouped: 'bool' = False, lu: 'bool' = False) -> 'tuple[Schedule, dict]'`
-
-Compare warmed, completed schedules with independent float64 references.
-
-#### `metalsci.scheduling.ScheduleSet(directory: 'str | Path')`
-
-Read-only routing over a directory of profiles from multiple devices and shapes.
-
-- `ScheduleSet.apply(self, operation: 'str', x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Use an exact local match, otherwise the serial schedule.
-- `ScheduleSet.lu(self, a: 'Tensor', *, out: 'Tensor | None' = None)` — Use a calibrated LU panel only for the exact batch and order.
-- `ScheduleSet.segment_sum(self, values: 'Tensor', ids: 'Tensor', segments: 'int', *, out: 'Tensor | None' = None) -> 'Tensor'` — Route independent rows to measured grouping schedules.
-- `ScheduleSet.triangular(self, a: 'Tensor', b: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'` — Route a lower triangular solve using the matching local profile.
-
+- `metalsci.PackedTensor(source: Tensor, dtype: PackedDType)` — Resident 16-bit storage. Use astype to pack; operations widen on the GPU.
+- `metalsci.PackedTensor.float() -> Tensor` — Widen the stored values to resident float32.
+- `metalsci.PackedTensor.sum(axis, *, keepdims=False, parallel=False, out=None)` — Accumulate widened values in float32, returning a resident Tensor.
+- `metalsci.PackedTensor.numpy()` — Download widened float32 values, including for bfloat16.
+- `metalsci.PackedTensor.close()` — Release packed storage.
+- `metalsci.EmptyTensor(shape, dtype=float32)` — Explicit zero-element layout; ordinary factories retain positive extents by default.
+- `metalsci.EmptyTensor.numpy()` — Create an independent empty host array, widening packed storage.
+- `metalsci.EmptyTensor.reshape(*shape)` — Return another empty layout; one unambiguous dimension may be inferred.
+- `metalsci.EmptyTensor.ravel()` — Return a one-dimensional empty layout.
+- `metalsci.EmptyTensor.permute(*axes)` — Reorder dimensions without allocating storage.
+- `metalsci.EmptyTensor.mean(axis, *, keepdims=False, parallel=False, out=None)` — Reduce a single axis; a zero-width mean yields NaN.
+- `metalsci.EmptyTensor.std(axis, *, ddof=0, keepdims=False, parallel=False, out=None)` — Return the standard deviation layout or NaN for an empty sample.
+- `metalsci.EmptyTensor.variance(axis, *, ddof=0, keepdims=False, parallel=False, out=None)` — Return the variance layout or NaN for an empty sample.
+- `metalsci.EmptyTensor.sum(axis=None, *, keepdims=False, parallel=False, out=None)` — Return the additive identity, widening packed inputs like other sums.
+- `metalsci.EmptyTensor.close()` — Invalidate this layout without affecting derived layouts.
+- `metalsci.astype(x: Tensor | IntTensor | LongTensor | PackedTensor, dtype)` — Cast to ms.float16, ms.bfloat16 or ms.float32 without a host transfer.
+- `metalsci.promote(*inputs: Tensor | IntTensor | LongTensor | PackedTensor) -> tuple[Tensor, ...]` — Explicitly promote operands to float32. Integers beyond 2**24 can round.
+- `metalsci.emeans(x: ArrayLike, k: int, *, epochs: int=10, batch_size: int | None=None, peak_step: float | None=None, threshold: float=0.1, seed: int | None=0, device: str='cpu', gpu_shuffle: bool | str=False) -> EMeansResult` — Cluster finite host rows by shuffled EMA updates and last-epoch means.
+- `metalsci.matmul(a, b, device: str='auto', *, out: Tensor | None=None)` — Multiply two resident Tensor matrices or use the eager JAX bridge.
+- `metalsci.bmm(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Multiply resident [B,M,K] and [B,K,N] float32 batches without broadcasting.
+- `metalsci.std(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass standard deviation with fused square root. Parallel mode changes summation order.
+- `metalsci.fir(x, taps, *, out=None)` — Causal resident FIR with zero initial state and one output per input sample.
+- `metalsci.randn(*shape: int, seed: int | None=None) -> Tensor` — Generate float32 normal samples with a local NumPy generator and upload once.
+- `metalsci.compile(fn: Callable | None=None, *, maxsize: int=4, fusion: str='auto', dynamic: bool | Literal['ranks']=False)` — Cache float32 plans by shape. Dynamic mode reuses one trace across sizes at fixed ranks.
+- `metalsci.compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=False)` — Fuse dense arithmetic, reusing the native schedule across shapes.
+- `metalsci.MatrixReductionPlan(rank: int, *, product: bool=True, operation: str | None=None, axis: int=-1, keepdims: bool=False)` — One native topology across shapes for dense float32 products and/or axis reductions.
+- `metalsci.MatrixReductionPlan.__call__(a: Tensor, b: Tensor | None=None) -> Tensor`
+- `metalsci.BoolTensor(shape: tuple[int, ...], storage: MaskStorage | None)` — One GPU byte per comparison result. Equality of Tensor objects remains identity.
+- `metalsci.BoolTensor.numpy()` — Download an independent NumPy bool array.
+- `metalsci.BoolTensor.close() -> None` — Release this mask's storage reference.
+- `metalsci.compare(a: Tensor, b: Tensor | Scalar, op: str) -> BoolTensor` — Compare float32 elements using <, <=, >, >=, == or != against a tensor or scalar.
+- `metalsci.where(mask: BoolTensor, a: Tensor | Scalar, b: Tensor | Scalar, *, out: Tensor | None=None) -> Tensor` — Select float32 elements from equal-shaped tensors or scalar branches on device.
+- `metalsci.matmul_resident_mps_async(A: DeviceBuffer, B: DeviceBuffer, C: DeviceBuffer, M: int, K: int, N: int) -> MetalJob` — Submit C[M,N] = A[M,K] @ B[K,N] to MPS without waiting or copying.
+- `metalsci.device_name() -> str`
+- `metalsci.devices(*, resident: bool=False) -> tuple[str, ...]` — Host dispatch choices, or concrete resident matrix implementations.
+- `metalsci.library_path() -> str` — Absolute path of the loaded libmetalsci.dylib (used by metalsci.ffi).
+- `metalsci.DeviceBuffer(nelem: int)` — RAII handle over a GPU-resident f32 buffer.
+- `metalsci.DeviceBuffer.from_numpy(a) -> 'DeviceBuffer'` — Allocate a resident buffer and upload `a` (flattened f32).
+- `metalsci.DeviceBuffer.upload(a)` — Replace the entire buffer with a host array of the same size.
+- `metalsci.DeviceBuffer.download(shape=None)` — Copy the resident buffer to a new host array, optionally reshaped.
+- `metalsci.DeviceBuffer.free()` — Release the GPU buffer now (idempotent; also runs on __del__).
+- `metalsci.Tensor(shape: Shape, *, device: str='gpu', dtype=float32)` — A contiguous GPU float32 tensor. Use tensor(data) or empty(shape).
+- `metalsci.Tensor.reshape(*shape) -> Tensor` — Share contiguous storage under a new shape. Infer at most one -1.
+- `metalsci.Tensor.view()` — Create a read-only strided layout sharing this storage.
+- `metalsci.Tensor.permute(*axes: int)` — Reorder axes without copying. Call contiguous() for dense consumers.
+- `metalsci.Tensor.ravel() -> Tensor` — Return a flat view; closing either tensor leaves the other usable.
+- `metalsci.Tensor.close() -> None` — Release this reference; safe to call repeatedly.
+- `metalsci.Tensor.numpy() -> np.ndarray` — Download an independent, shape-preserving NumPy copy.
+- `metalsci.Tensor.simpson(axis=-1, *, dx=1.0, keepdims=False, out=None)` — Composite Simpson quadrature over a resident axis.
+- `metalsci.Tensor.biquad(coefficients, *, out=None)` — Filter independent rows with a zero-state second-order filter.
+- `metalsci.Tensor.fir(taps: Tensor, *, out: Tensor | None=None) -> Tensor` — Apply a causal FIR independently to each last-axis row.
+- `metalsci.Tensor.variance(axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Centred two-pass variance along an axis.
+- `metalsci.Tensor.std(axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Standard deviation over one axis, with a fused square root.
+- `metalsci.Tensor.mean(axis: int, *, parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Compute a compensated float32 mean along one axis on the GPU.
+- `metalsci.Tensor.sum(axis: int | None=None, *, mode: str='compensated', parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> float | Tensor` — Return a host scalar by default, or a resident compensated single-axis sum.
+- `metalsci.MemoryPool(max_bytes: int)` — Cache at most max_bytes of idle Tensor storage until context exit.
+- `metalsci.StridedView(x: Tensor)` — Basic slices and permutations share storage. Materialization is explicit.
+- `metalsci.StridedView.permute(*axes: int) -> StridedView` — Return a zero-copy permutation of all axes.
+- `metalsci.StridedView.sum(axis: int, *, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Compensated axis sum directly over this layout.
+- `metalsci.StridedView.mean(axis: int, *, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Compensated axis mean directly over this layout.
+- `metalsci.StridedView.contiguous(*, out: Tensor | None=None) -> Tensor` — Gather this layout into a distinct dense GPU buffer.
+- `metalsci.StridedView.numpy()` — Explicitly gather and download only the selected elements.
+- `metalsci.StridedView.close() -> None` — Drop this view's reference without invalidating siblings.
+- `metalsci.Event(completion: Completion, output: Tensor)` — A submitted graph. Wait before reading or reusing its output.
+- `metalsci.Event.wait() -> Tensor` — Wait for dependencies and GPU completion; propagate failures.
+- `metalsci.Graph()` — Record ordered writes to existing tensors. Replay synchronously or submit an Event.
+- `metalsci.Graph.explain() -> dict[str, int]` — Logical plan counts, not hardware counters or MPS internal dispatches.
+- `metalsci.Graph.matmul(a: Tensor, b: Tensor, *, out: Tensor) -> Tensor` — Record a two-dimensional MPS product.
+- `metalsci.Graph.simpson(x: Tensor, axis: int=-1, *, dx: float=1.0, keepdims: bool=False, out: Tensor) -> Tensor` — Record compensated uniform-spacing Simpson quadrature.
+- `metalsci.Graph.biquad(x: Tensor, coefficients: Tensor, *, out: Tensor) -> Tensor` — Record zero-state filtering with five normalised coefficients.
+- `metalsci.Graph.fir(x: Tensor, taps: Tensor, *, out: Tensor) -> Tensor` — Record a causal FIR along the final axis, with zero initial state.
+- `metalsci.Graph.bmm(a: Tensor, b: Tensor, *, out: Tensor) -> Tensor` — Record an equal-batch product on the same queue as other graph nodes.
+- `metalsci.Graph.pointwise(name: str, a: Tensor, b: Tensor | Scalar | None=None, *, out: Tensor) -> Tensor` — Record unary, scalar-right or broadcast binary arithmetic.
+- `metalsci.Graph.reduce(a: Tensor, axis: int, *, out: Tensor, mean: bool=False, square: bool=False, parallel: bool=False, keepdims: bool=False) -> Tensor` — Record compensated sum or mean, optionally fusing a square or changing reduction order.
+- `metalsci.Graph.variance(x: Tensor, axis: int, *, out: Tensor, ddof: int=0, keepdims: bool=False, parallel: bool=False) -> Tensor` — Record two-pass variance without a full-size intermediate.
+- `metalsci.Graph.std(x: Tensor, axis: int, *, out: Tensor, ddof: int=0, keepdims: bool=False, parallel: bool=False) -> Tensor` — Record standard deviation with a fused square root.
+- `metalsci.Graph.trapezoid(x: Tensor, axis: int=-1, *, out: Tensor, dx: float=1.0, keepdims: bool=False) -> Tensor` — Record uniform-grid quadrature.
+- `metalsci.Graph.interp(q: Tensor, values: Tensor, *, out: Tensor) -> Tensor` — Record clamped linear interpolation at fractional sample indices.
+- `metalsci.Graph.execute(*inputs: Tensor) -> Tensor` — Run synchronously. Optionally substitute all compiled inputs for this call.
+- `metalsci.Graph.submit(*inputs: Tensor, after: Event | None=None) -> Event` — Enqueue without waiting. Use distinct graphs for concurrent submissions.
+- `metalsci.Graph.close() -> None` — Release references without closing caller-owned tensors.
+- `metalsci.compile_graph(fn: Callable, *inputs: Tensor, optimize: bool=True, fusion: str='auto') -> Graph` — Trace arithmetic, matrix .T, matrix or batched @ and single-axis sum/mean/std.
+- `metalsci.IntTensor(shape, *, device='gpu')` — GPU int32 arithmetic with modular overflow. Use tensor(..., dtype=int32).
+- `metalsci.IntTensor.upload(data, *, device)`
+- `metalsci.IntTensor.filled(shape, value, *, device)`
+- `metalsci.IntTensor.numpy()` — Copy to a new host array without float conversion.
+- `metalsci.IntTensor.reshape(shape)` — Share contiguous int32 storage at a new positive shape.
+- `metalsci.IntTensor.sum(axis=None, *, keepdims=False, out=None)` — Resident modular int32 sum. A full reduction returns one GPU element.
+- `metalsci.IntTensor.close()` — Release this reference to integer storage.
+- `metalsci.LongTensor(shape, *, device='gpu')` — Exact resident int64 storage. Integer division is not defined.
+- `metalsci.LongTensor.upload(data, *, device='gpu')`
+- `metalsci.LongTensor.extend(x: IntTensor)`
+- `metalsci.LongTensor.numpy()` — Download a copy as signed 64-bit integers.
+- `metalsci.LongTensor.reshape(shape)` — Share storage under a positive shape of equal size.
+- `metalsci.LongTensor.sum(axis=None, *, keepdims=False, out=None)` — Sum modulo 2⁶⁴ on Metal, optionally into disjoint storage.
+- `metalsci.LongTensor.close()` — Release this reference to resident storage.
+- `metalsci.masked_select(x, mask, *, axis=0)` — Compact consecutive axes starting at axis, leaving all other dimensions intact.
+- `metalsci.result_type(*operands) -> np.dtype` — Infer the computation dtype under the current promotion policy.
+- `metalsci.concatenate(xs: Sequence[Tensor | EmptyTensor], axis: int=0) -> Tensor | EmptyTensor` — Join dense tensors along an existing axis without downloading data.
+- `metalsci.stack(xs: Sequence[Tensor], axis: int=0) -> Tensor` — Insert a new axis and stack equal-shaped dense inputs.
+- `metalsci.split(x: Tensor, sections: int, axis: int=0) -> tuple[StridedView, ...]` — Split into equal nonempty zero-copy views.
+- `metalsci.take(x: Tensor, indices: Sequence[int] | IntTensor, axis: int=0) -> Tensor` — Gather one axis using host indices or a resident int32 index tensor.
+- `metalsci.pad(x, widths, *, value=0.0)` — Constant padding, one (before, after) pair per dimension.
+- `metalsci.interp_grid(q: Tensor, x: Tensor, values: Tensor, *, out: Tensor | None=None) -> Tensor` — Linear interpolation with clamped endpoints. Requires finite strictly increasing x.
+- `metalsci.squared_sum(x: Tensor, axis: int, *, average: bool=False, parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Fuse square and compensated reduction without allocating the squares.
+- `metalsci.variance(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass variance. Parallel mode changes summation order.
+- `metalsci.covariance(x: Tensor, *, ddof: int=1, out: Tensor | None=None) -> Tensor` — Feature covariance for a matrix of observations (rows) and features (columns).
+- `metalsci.trapezoid(y: Tensor, *, dx: float=1.0, axis: int=-1, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Composite trapezoidal integral along a uniformly spaced axis of length >= 2.
+- `metalsci.interp(q: Tensor, values: Tensor, *, out: Tensor | None=None) -> Tensor` — Linear interpolation at fractional sample indices with clamped endpoints.
+- `metalsci.mean(a: Tensor, axis: int, *, parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Resident compensated sum divided by axis length, in float32.
+- `metalsci.sum_axis(a: Tensor, axis: int, *, parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Resident compensated sum. Reducing a vector returns a one-element tensor.
+- `metalsci.argmin(x: Tensor, axis: int=-1, *, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Resident float32 index of the first minimum, or first NaN, along axis.
+- `metalsci.argmax(x: Tensor, axis: int=-1, *, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Resident float32 index of the first maximum, or first NaN, along axis.
+- `metalsci.scatter_add(ids: Tensor, values: Tensor, size: int, *, tiled: bool=False, out: Tensor | None=None) -> Tensor` — Scatter rows into a zero-based sum, overwriting out. Ignore invalid labels.
+- `metalsci.histogram(ids: Tensor, bins: int, *, weights: Tensor | None=None, tiled: bool=False, out: Tensor | None=None) -> Tensor` — Count integer labels in [0,bins), or sum vector weights. Ignore other labels.
+- `metalsci.segment_sum(values: Tensor, ids: Tensor, segments: int, *, tiled: bool=False, out: Tensor | None=None) -> Tensor` — Sum rows by unsorted integer ID; empty groups are zero. Ignore invalid labels.
+- `metalsci.PointwisePlan(shape: Shape, *steps: str | tuple[str, Tensor | Scalar])` — Apply steps in order to a running value, with one blocking GPU submission.
+- `metalsci.PointwisePlan.execute(x: Tensor, *, out: Tensor | None=None) -> Tensor` — Replay with current operands, reusing output and at most one scratch buffer.
+- `metalsci.PointwisePlan.close() -> None` — Release scratch storage and operand references without closing caller tensors.
+- `metalsci.tensor(data: ArrayLike, *, device: str='gpu', dtype=float32) -> Tensor | IntTensor | LongTensor | PackedTensor` — Upload float32, int32 or int64, or pack through float32 with ms.float16 or ms.bfloat16.
+- `metalsci.empty(shape: Shape, *, device: str='gpu', dtype=float32, allow_zero: bool=False) -> Tensor | IntTensor | LongTensor | EmptyTensor | PackedTensor` — Allocate dense GPU storage. With allow_zero=True zero extents produce an EmptyTensor.
+- `metalsci.full(shape: Shape, value: Scalar, *, device: str='gpu', dtype=float32, allow_zero: bool=False) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor` — Fill GPU storage. Int64 uses one host upload. Zero extents require allow_zero=True.
+- `metalsci.zeros(shape: Shape, *, device: str='gpu', dtype=float32, allow_zero: bool=False) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor` — Allocate a zero-filled GPU tensor.
+- `metalsci.ones(shape: Shape, *, device: str='gpu', dtype=float32, allow_zero: bool=False) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor` — Allocate a GPU tensor of ones.
+- `metalsci.eye(n: SupportsIndex, m: SupportsIndex | None=None, *, device: str='gpu', dtype=float32) -> Tensor` — Create a rectangular identity matrix on the GPU.
+- `metalsci.transpose(a: Tensor, *, out: Tensor | None=None) -> Tensor` — Materialize a 2-D transpose using the native NN transpose kernel.
+- `metalsci.add(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Add broadcast-compatible tensors or a tensor and a scalar on the GPU.
+- `metalsci.sub(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Subtract in operand order on the GPU.
+- `metalsci.mul(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Multiply elementwise on the GPU.
+- `metalsci.div(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Divide in operand order on the GPU.
+- `metalsci.fmax(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Elementwise maximum, ignoring a single NaN like numpy.fmax.
+- `metalsci.fmin(a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None=None) -> Tensor` — Elementwise minimum, ignoring a single NaN like numpy.fmin.
+- `metalsci.neg(a: Tensor | StridedView, *, out: Tensor | None=None) -> Tensor` — Negate a tensor on the GPU.
+- `metalsci.abs(a: Tensor | StridedView, *, out: Tensor | None=None) -> Tensor` — Compute absolute values on the GPU.
+- `metalsci.exp(a: Tensor | StridedView, *, out: Tensor | None=None) -> Tensor` — Compute natural exponentials on the GPU.
+- `metalsci.sqrt(a: Tensor | StridedView, *, out: Tensor | None=None) -> Tensor` — Compute square roots on the GPU.
+- `metalsci.Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device='auto', batch=None)` — Resident MLP trainer (in_dim -> hidden -> out_dim, ReLU, softmax-xent, SGD).
+- `metalsci.CpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1)` — CPU arm, mirroring the resident-GPU `Mlp` surface.
+- `metalsci.CpuMlp.set_params(W1, b1, W2, b2)`
+- `metalsci.CpuMlp.get_params()`
+- `metalsci.CpuMlp.upload_batch(X, y=None)`
+- `metalsci.CpuMlp.upload_chunk(X, y)`
+- `metalsci.CpuMlp.forward(batch=None)`
+- `metalsci.CpuMlp.train_step(lr: float, batch=None) -> float`
+- `metalsci.CpuMlp.train_steps(n_steps: int, batch: int, lr: float) -> float`
+- `metalsci.CpuMlp.last_loss() -> float`
+- `metalsci.prefer_gpu(in_dim: int, hidden: int, out_dim: int, batch: int, chunk_steps: int=1) -> bool` — Whether the GPU arm is predicted to be faster for this shape.
+- `metalsci.reduce_sum(x, compensated: bool=True) -> float` — Sum a 1-D f32 array on the GPU.
+- `metalsci.reduce_sum_resident(buf, n: int, compensated: bool=True) -> float` — Sum an already-resident DeviceBuffer: no host copy, so timings measure the reduction itself rather than the transfer.
+- `metalsci.cholesky(a, device: str='auto', *, out: Tensor | None=None)` — Return a lower Cholesky factor, preserving the input. Tensor results stay resident.
+- `metalsci.cholesky_resident(buf, n: int) -> int` — In-place Cholesky on a resident DeviceBuffer. Returns LAPACK `info`.
+- `metalsci.solve(A, b, precision='f64', assume='spd', return_info=False, device='auto', *, max_iter=10, reproducible=False, groups=0, tg=256)` — Solve A x = b for a real symmetric positive definite A and vector b.
+- `metalsci.batched_solve(A, rhs, return_pivmin: bool=False, spd: bool=False, device: str='auto', *, out: Tensor | None=None)` — Solve [batch,n,n] systems with [batch,n] RHS. Resident n=2..8; request pivots to flag failures.
+- `metalsci.batched_solve_cpu(A, rhs)` — Single-threaded scalar CPU reference for the same problem.
+- `metalsci.batched_solve_resident(bufA, bufR, bufX, batch: int, n: int, bufP=None, spd: bool=False)` — Batched solve on already-resident DeviceBuffers: no host copies.
+- `metalsci.df64_binop(a, b, op: str='add', device: str='auto')` — Elementwise df64 arithmetic on float64 inputs; returns float64.
+- `metalsci.df64_binop_resident(bufA, bufB, bufOut, n: int, op: str='add')` — Elementwise df64 arithmetic on already-resident DeviceBuffers holding interleaved (hi, lo) pairs. df64 moves 2x the bytes of f32 for the same element count, so the host copies dominate `df64_binop`; use this when data stays put.
+- `metalsci.df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: bool=True)` — 3-point stencil out[i] = c0*x[i-1] + c1*x[i] + c2*x[i+1], zero boundaries.
+- `metalsci.to_df64(x)` — float64 array -> df64 limbs, shape (..., 2) float32. The residual is rounded to f32; the pair does not retain the full binary64 range or precision.
+- `metalsci.from_df64(v)` — df64 limbs -> float64 array.
+
+### metalsci.bsolve
+
+- `metalsci.bsolve.solve(A, b, *, spd: bool=False)` — Solve A x = b for every system in the batch on the GPU. Differentiable.
+- `metalsci.bsolve.solve_with_pivmin(A, b, *, spd: bool=False)` — Like `solve`, but also returns the per-system singularity flag `pivmin`.
+- `metalsci.bsolve.available() -> bool` — True if JAX is importable and the native FFI handler can be registered.
 
 ### metalsci.cluster
 
-#### `metalsci.cluster.EMeansResult(centers: 'np.ndarray', labels: 'np.ndarray', inertia: 'float', batch_size: 'int', peak_step: 'float', revivals: 'int') -> None`
+- `metalsci.cluster.emeans(x: ArrayLike, k: int, *, epochs: int=10, batch_size: int | None=None, peak_step: float | None=None, threshold: float=0.1, seed: int | None=0, device: str='cpu', gpu_shuffle: bool | str=False) -> EMeansResult` — Cluster finite host rows by shuffled EMA updates and last-epoch means.
+- `metalsci.cluster.EMeansResult(centers: np.ndarray, labels: np.ndarray, inertia: float, batch_size: int, peak_step: float, revivals: int)` — Host centroids, nearest labels, total squared distance and training settings.
 
-Host centroids, nearest labels, total squared distance and training settings.
+### metalsci.data
 
-
-### metalsci.operators
-
-#### `metalsci.operators.Operator(name: 'str', function: 'Callable[..., object]', resident: 'tuple[str, ...]', host: 'tuple[str, ...]' = (), dtype: 'str' = 'float32', supports_out: 'bool' = True) -> None`
-
-Public operation and supported float32 paths, not a hardware availability check.
-
-#### `metalsci.operators.registered() -> 'tuple[str, ...]'`
-
-Return canonical names of operations with published backend contracts.
-
-#### `metalsci.operators.lookup(name: 'str') -> 'Operator'`
-
-Return immutable metadata for a registered name; unknown names raise KeyError.
-
-
-### metalsci.testing
-
-#### `metalsci.testing.assert_close(actual, expected, *, rtol: 'float', atol: 'float', equal_nan: 'bool' = False) -> 'None'`
-
-Download Tensor operands and compare without broadcasting or implicit tolerances.
-
-#### `metalsci.testing.assert_same_bits(actual, expected) -> 'None'`
-
-Compare dtype, shape and C-order bytes, including NaN payloads and signed zeros.
-
-#### `metalsci.testing.relative_error(actual, expected) -> 'float'`
-
-Max absolute error / max reference magnitude for finite real data, in float64.
-
-#### `metalsci.testing.assert_ulp(actual, expected, *, maxulp: 'int' = 1) -> 'None'`
-
-Compare finite float32 arrays in representable steps, treating signed zeros as equal.
-
-#### `metalsci.testing.backward_error(a, x, b) -> 'float'`
-
-Download and evaluate normwise infinity backward error for Ax=b in host float64.
-
+- `metalsci.data.load_mnist()` — Returns (X_train[60000,784] f32, y_train[60000] i32, X_test[10000,784] f32, y_test[10000] i32).
 
 ### metalsci.dtypes
 
-#### `metalsci.dtypes.promotion(*, enabled: 'bool' = True)`
+- `metalsci.dtypes.promotion(*, enabled: bool=True)` — Locally allow mixed real/integer arithmetic to widen to float32, with possible rounding.
+- `metalsci.dtypes.Precision(storage: str = float32.name, compute: str = float32.name, accumulation: str = 'none')` — Storage, arithmetic and accumulation policy for a resident execution path.
+- `metalsci.dtypes.result_type(*operands) -> np.dtype` — Infer the computation dtype under the current promotion policy.
+- `metalsci.dtypes.require_storage(dtype) -> np.dtype` — Validate a resident storage request without falling back or silently narrowing.
 
-Locally allow mixed real/integer arithmetic to widen to float32, with possible rounding.
+### metalsci.errors
 
-#### `metalsci.dtypes.Precision(storage: 'str' = 'float32', compute: 'str' = 'float32', accumulation: 'str' = 'none') -> None`
+- `metalsci.errors.MetalSciError` — Base for errors raised by the tensor and planning APIs.
+- `metalsci.errors.ShapeError` — Dimensions are invalid or incompatible with an operator contract.
+- `metalsci.errors.BackendError` — The requested execution backend cannot satisfy the operation.
+- `metalsci.errors.ClosedTensorError` — An operation needs storage that has already been released.
+- `metalsci.errors.ExecutionError` — The selected native implementation failed; no other backend was tried.
 
-Storage, arithmetic and accumulation policy for a resident execution path.
+### metalsci.ffi
 
-#### `metalsci.dtypes.require_storage(dtype) -> 'np.dtype'`
-
-Validate a resident storage request without falling back or silently narrowing.
-
-
-### metalsci.interop
-
-#### `metalsci.interop.from_numpy(x: 'np.ndarray') -> 'Tensor'`
-
-Upload a NumPy array, converting real data to float32.
-
-#### `metalsci.interop.to_numpy(x: 'Tensor | StridedView | IntTensor | BoolTensor | IntView | LongTensor | PackedTensor | EmptyTensor') -> 'np.ndarray'`
-
-Download an independent NumPy copy, including for a strided layout.
-
-#### `metalsci.interop.from_jax(x) -> 'Tensor'`
-
-Copy a concrete JAX array via host memory. Tracers are rejected.
-
-#### `metalsci.interop.to_jax(x: 'Tensor | StridedView', *, device=None)`
-
-Download and copy to a JAX device; not a differentiable operation.
-
-#### `metalsci.interop.from_mlx(x) -> 'Tensor'`
-
-Evaluate a real MLX array, copy through NumPy and upload as float32.
-
-#### `metalsci.interop.to_mlx(x: 'Tensor | StridedView')`
-
-Download a copy and construct a new MLX array.
-
-#### `metalsci.interop.scipy_call(function, *args, **kwargs)`
-
-Download direct resident arguments for a SciPy callable. Return its host result unchanged.
-
-
-### metalsci.interpolate
-
+- `metalsci.ffi.matmul(a, b)` — Jittable C = A @ B (rank-2 f32) via an XLA FFI call into Metal/MPS.
 
 ### metalsci.fft
 
-#### `metalsci.fft.fft(x: 'Tensor') -> 'Tensor'`
-
-Unnormalized forward 1-D FFT. Returns [n,2] real/imaginary pairs.
-
-#### `metalsci.fft.ifft(x: 'Tensor') -> 'Tensor'`
-
-Inverse 1-D FFT with 1/n normalization. Returns [n,2] pairs.
-
-#### `metalsci.fft.convolve(a: 'Tensor', b: 'Tensor') -> 'Tensor'`
-
-Full linear convolution of real vectors by direct float32 FMA accumulation.
-
-#### `metalsci.fft.ComplexTensor(pairs: 'Tensor')`
-
-Logical complex64 array backed by contiguous float32 real/imaginary pairs.
-
-- `ComplexTensor.conj(self)` — Return the complex conjugate on Metal.
-- `ComplexTensor.from_numpy(data) -> 'ComplexTensor'` — Upload complex values as explicit real and imaginary components.
-- `ComplexTensor.numpy(self) -> 'np.ndarray'` — Download a complex64 copy.
-- `ComplexTensor.product(a, b, *, out=None)` — Matrix or equal-batch product via real MPS products and resident pair assembly.
-- `ComplexTensor.sum(self, axis=-1, *, keepdims=False)` — Reduce real and imaginary parts independently with compensation.
-
-#### `metalsci.fft.FFTPlan(shape, axes=None, *, inverse: 'bool' = False)`
-
-Reusable mixed-radix plan. Unselected axes are independent batch dimensions.
-
-- `FFTPlan.execute(self, x: 'Tensor | ComplexTensor', *, out: 'ComplexTensor | None' = None) -> 'ComplexTensor'` — Execute selected axes. Ordinary Tensor inputs are always real, even for width two.
-
-#### `metalsci.fft.fftn(x: 'Tensor | ComplexTensor', axes=None) -> 'ComplexTensor'`
-
-Unnormalized mixed-radix transform. Large prime factors use Bluestein convolution.
-
-#### `metalsci.fft.ifftn(x: 'Tensor | ComplexTensor', axes=None) -> 'ComplexTensor'`
-
-Inverse transform, normalized by the product of transformed axis lengths.
-
-
-### metalsci.sparse
-
-#### `metalsci.sparse.CSR(data, indices, indptr, shape)`
-
-Upload CSR arrays once. Duplicate and unsorted columns retain storage order.
-
-- `CSR.ilu0(self) -> 'Tensor'` — Incomplete LU values in original CSR order, strict lower L and upper U, implicit unit L diagonal.
-- `CSR.matmul(self, x: 'Tensor', *, out: 'Tensor | None' = None, schedule: 'str' = 'stored') -> 'Tensor'` — Multiply by a dense vector or column-stacked matrix on the GPU.
-
-#### `metalsci.sparse.coo(data, rows, cols, shape) -> 'CSR'`
-
-Stable host COO-to-CSR conversion followed by one upload. No duplicate merging.
-
-#### `metalsci.sparse.cg(a: 'CSR', b: 'Tensor', *, rtol: 'float' = 1e-05, maxiter: 'int' = 1000, jacobi: 'bool' = True, return_info: 'bool' = False) -> 'Tensor | CGResult'`
-
-Zero-start float32 CG for SPD matrices. Stop on recursive relative residual or raise.
-
-#### `metalsci.sparse.CGResult(solution: 'Tensor', converged: 'bool', iterations: 'int', residual_norm: 'float', status: 'str') -> None`
-
-Recursive residual in original units; not an independent accuracy certificate.
-
-
-### metalsci.memory
-
-#### `metalsci.memory.stats() -> dict[str, int]`
-
-Owned buffer bytes include idle caches; workspace counters are a subset.
-
-#### `metalsci.memory.reset_peak_stats() -> None`
-
-Reset the high water mark to currently owned storage.
-
-#### `metalsci.memory.empty_cache() -> None`
-
-Release idle shared scientific workspace only. Never invalidate a live lease.
-
+- `metalsci.fft.fft(x: Tensor) -> Tensor` — Unnormalized forward 1-D FFT. Returns [n,2] real/imaginary pairs.
+- `metalsci.fft.ifft(x: Tensor) -> Tensor` — Inverse 1-D FFT with 1/n normalization. Returns [n,2] pairs.
+- `metalsci.fft.convolve(a: Tensor, b: Tensor) -> Tensor` — Full linear convolution of real vectors by direct float32 FMA accumulation.
+- `metalsci.fft.ComplexTensor(pairs: Tensor)` — Logical complex64 array backed by contiguous float32 real/imaginary pairs.
+- `metalsci.fft.ComplexTensor.from_numpy(data) -> ComplexTensor` — Upload complex values as explicit real and imaginary components.
+- `metalsci.fft.ComplexTensor.product(a, b, *, out=None)` — Matrix or equal-batch product via real MPS products and resident pair assembly.
+- `metalsci.fft.ComplexTensor.conj()` — Return the complex conjugate on Metal.
+- `metalsci.fft.ComplexTensor.sum(axis=-1, *, keepdims=False)` — Reduce real and imaginary parts independently with compensation.
+- `metalsci.fft.ComplexTensor.numpy() -> np.ndarray` — Download a complex64 copy.
+- `metalsci.fft.FFTPlan(shape, axes=None, *, inverse: bool=False)` — Reusable mixed-radix plan. Unselected axes are independent batch dimensions.
+- `metalsci.fft.FFTPlan.execute(x: Tensor | ComplexTensor, *, out: ComplexTensor | None=None) -> ComplexTensor` — Execute selected axes. Ordinary Tensor inputs are always real, even for width two.
+- `metalsci.fft.fftn(x: Tensor | ComplexTensor, axes=None) -> ComplexTensor` — Unnormalized mixed-radix transform. Large prime factors use Bluestein convolution.
+- `metalsci.fft.ifftn(x: Tensor | ComplexTensor, axes=None) -> ComplexTensor` — Inverse transform, normalized by the product of transformed axis lengths.
 
 ### metalsci.integrate
 
-#### `metalsci.integrate.simpson(y: 'Tensor', axis: 'int' = -1, *, dx: 'float' = 1.0, keepdims: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
+- `metalsci.integrate.simpson(y: Tensor, axis: int=-1, *, dx: float=1.0, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Composite Simpson integration on an odd number of evenly spaced samples.
+- `metalsci.integrate.trapezoid(y: Tensor, *, dx: float=1.0, axis: int=-1, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Composite trapezoidal integral along a uniformly spaced axis of length >= 2.
+- `metalsci.integrate.trapezoid_grid(y: Tensor, x: Tensor, *, out: Tensor | None=None) -> Tensor` — Signed composite trapezoidal integral of vector samples in supplied grid order.
+- `metalsci.integrate.rk4(rhs: Callable[[float, Tensor], Tensor], initial: Tensor, t0: float, t1: float, *, steps: int) -> Tensor` — Classical fixed-step RK4, returning only the final state. RHS must not mutate its inputs.
+- `metalsci.integrate.rk4_autonomous(rhs: Callable, initial: Tensor, t0: float, t1: float, *, steps: int) -> Tensor` — Trace a pure time-independent rhs(y) and run fixed RK4 steps in native batches.
+- `metalsci.integrate.rk23(rhs: Callable[[float, Tensor], Tensor], initial: Tensor, t0: float, t1: float, *, rtol: float=0.0001, atol: float=1e-06, max_steps: int=10000) -> Tensor` — Adaptive Bogacki–Shampine final state. One scalar error download per attempted step.
 
-Composite Simpson integration on an odd number of evenly spaced samples.
+### metalsci.interop
 
-#### `metalsci.integrate.trapezoid_grid(y: 'Tensor', x: 'Tensor', *, out: 'Tensor | None' = None) -> 'Tensor'`
+- `metalsci.interop.from_numpy(x: np.ndarray) -> Tensor` — Upload a NumPy array, converting real data to float32.
+- `metalsci.interop.to_numpy(x: Tensor | StridedView | IntTensor | BoolTensor | IntView | LongTensor | PackedTensor | EmptyTensor) -> np.ndarray` — Download an independent NumPy copy, including for a strided layout.
+- `metalsci.interop.from_jax(x) -> Tensor` — Copy a concrete JAX array via host memory. Tracers are rejected.
+- `metalsci.interop.to_jax(x: Tensor | StridedView, *, device=None)` — Download and copy to a JAX device; not a differentiable operation.
+- `metalsci.interop.from_mlx(x) -> Tensor` — Evaluate a real MLX array, copy through NumPy and upload as float32.
+- `metalsci.interop.to_mlx(x: Tensor | StridedView)` — Download a copy and construct a new MLX array.
+- `metalsci.interop.scipy_call(function, *args, **kwargs)` — Download direct resident arguments for a SciPy callable. Return its host result unchanged.
 
-Signed composite trapezoidal integral of vector samples in supplied grid order.
+### metalsci.interpolate
 
-#### `metalsci.integrate.rk4(rhs: 'Callable[[float, Tensor], Tensor]', initial: 'Tensor', t0: 'float', t1: 'float', *, steps: 'int') -> 'Tensor'`
+- `metalsci.interpolate.interp(q: Tensor, values: Tensor, *, out: Tensor | None=None) -> Tensor` — Linear interpolation at fractional sample indices with clamped endpoints.
+- `metalsci.interpolate.interp_grid(q: Tensor, x: Tensor, values: Tensor, *, out: Tensor | None=None) -> Tensor` — Linear interpolation with clamped endpoints. Requires finite strictly increasing x.
 
-Classical fixed-step RK4, returning only the final state. RHS must not mutate its inputs.
+### metalsci.jax
 
-#### `metalsci.integrate.rk4_autonomous(rhs: 'Callable', initial: 'Tensor', t0: 'float', t1: 'float', *, steps: 'int') -> 'Tensor'`
-
-Trace a pure time-independent rhs(y) and run fixed RK4 steps in native batches.
-
-#### `metalsci.integrate.rk23(rhs: 'Callable[[float, Tensor], Tensor]', initial: 'Tensor', t0: 'float', t1: 'float', *, rtol: 'float' = 0.0001, atol: 'float' = 1e-06, max_steps: 'int' = 10000) -> 'Tensor'`
-
-Adaptive Bogacki–Shampine final state. One scalar error download per attempted step.
-
-
-### metalsci.special
-
-#### `metalsci.special.expit(x: metalsci._core.tensor.Tensor) -> metalsci._core.tensor.Tensor`
-
-Stable logistic sigmoid on the GPU.
-
-#### `metalsci.special.erf(x: metalsci._core.tensor.Tensor) -> metalsci._core.tensor.Tensor`
-
-Approximate error function (A&S 7.1.26), optimized for absolute not relative error.
-
+- `metalsci.jax.fit_params(model, x, y, initial, *, max_iter=40)` — Fitted parameters [..., n], differentiable (reverse mode) w.r.t. x and y.
 
 ### metalsci.linalg
 
-#### `metalsci.linalg.qr(a, *, mode='reduced')`
+- `metalsci.linalg.matmul(a, b, device: str='auto', *, out: Tensor | None=None)` — Multiply two resident Tensor matrices or use the eager JAX bridge.
+- `metalsci.linalg.bmm(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Multiply resident [B,M,K] and [B,K,N] float32 batches without broadcasting.
+- `metalsci.linalg.qr(a, *, mode='reduced')` — Host LAPACK QR for matrices or stacks. Returns reduced or complete Q and R.
+- `metalsci.linalg.batched_qr(x: Tensor) -> tuple[Tensor, Tensor]` — Resident Givens QR of square float32 matrices of order 2–8. Return Q, R.
+- `metalsci.linalg.batched_eigh(x: Tensor) -> tuple[Tensor, Tensor]` — Resident symmetric Jacobi eigenpairs, lower triangle, order 2–8, ascending values.
+- `metalsci.linalg.reduced_qr(x: Tensor) -> tuple[Tensor, Tensor]` — Resident reduced Householder QR of tall or square matrices, at most 32 rows and 16 columns.
+- `metalsci.linalg.thin_svd(x: Tensor) -> tuple[Tensor, Tensor, Tensor]` — Thin resident SVD of tall or wide matrices, short axis <=16, long axis <=32.
+- `metalsci.linalg.batched_svd(x: Tensor) -> tuple[Tensor, Tensor, Tensor]` — Resident thin one-sided Jacobi SVD (U, s, Vh), up to 32 rows and 16 columns, rows >= columns.
+- `metalsci.linalg.batched_lstsq(x: Tensor, b: Tensor, *, rcond: float | None=None) -> Tensor` — Resident truncated-SVD least squares for vector or matrix RHS, including wide systems.
+- `metalsci.linalg.batched_eig(x: Tensor)` — Resident complex64 eigenvalues and right eigenvectors of real 2x2 matrices.
+- `metalsci.linalg.general_eig(x: Tensor)` — Complex shifted QR for real dense matrices of order 1–16; return eigenvalues and right eigenvectors.
+- `metalsci.linalg.svd(a, *, full_matrices=False, compute_uv=True)` — Host LAPACK SVD, with reduced factors by default.
+- `metalsci.linalg.eigh(a, *, lower=True)` — Host Hermitian eigenpairs in ascending order; use the selected triangle.
+- `metalsci.linalg.eig(a)` — General host eigenvalues and right eigenvectors, including complex pairs.
+- `metalsci.linalg.lstsq(a, b, *, rcond=None)` — Host minimum-norm least squares: solution, residual sums, rank and singular values.
+- `metalsci.linalg.batched_lu(x: Tensor, *, panel=16, out=None)` — Blocked partial-pivot LU. Return packed L/U and row order p such that A[p,:] = L @ U.
+- `metalsci.linalg.batched_inv(x: Tensor, *, panel=16, out=None) -> Tensor` — Invert resident square matrices by pivoted LU and independent column solves.
+- `metalsci.linalg.MatmulPlan(shape: tuple[int, int, int], device: str = 'auto')` — Fixed (M, K, N) resident float32 product. Holds no input or output buffers.
+- `metalsci.linalg.MatmulPlan.execute(a: Tensor | StridedView, b: Tensor | StridedView, *, out: Tensor | None=None) -> Tensor` — Compute a @ b without host copies. Reuse out or allocate a fresh result.
+- `metalsci.linalg.matmul_plan(shape: tuple[int, int, int], *, device: str='auto') -> MatmulPlan` — Resolve a blocking GPU product once; shape is (M, K, N), not a batch.
+- `metalsci.linalg.explain_matmul(a: Tensor | StridedView, b: Tensor | StridedView, *, device: str='auto') -> dict` — Describe resident dispatch from metadata without executing a kernel.
+- `metalsci.linalg.matmul_cpu(a, b) -> np.ndarray` — Multiply two host matrices with Accelerate, returning a NumPy f32 matrix.
+- `metalsci.linalg.devices(*, resident: bool=False) -> tuple[str, ...]` — Host dispatch choices, or concrete resident matrix implementations.
+- `metalsci.linalg.matmul_resident(A, B, C, M, K, N)` — C = A @ B on GPU-resident DeviceBuffers (our tiled MSL kernel). No copies.
+- `metalsci.linalg.matmul_resident_mps(A, B, C, M, K, N)` — C = A @ B on GPU-resident DeviceBuffers via MPS (Apple's tuned kernel).
+- `metalsci.linalg.matmul_resident_mps_async(A: DeviceBuffer, B: DeviceBuffer, C: DeviceBuffer, M: int, K: int, N: int) -> MetalJob` — Submit C[M,N] = A[M,K] @ B[K,N] to MPS without waiting or copying.
+- `metalsci.linalg.solve(A, b, precision='f64', assume='spd', return_info=False, device='auto', *, max_iter=10, reproducible=False, groups=0, tg=256)` — Solve A x = b for a real symmetric positive definite A and vector b.
+- `metalsci.linalg.norm(x: Tensor, *, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Scaled Euclidean (flattened Frobenius) norm in a one-element Tensor.
+- `metalsci.linalg.solve_triangular(a: Tensor, b: Tensor, *, upper: bool=False, transpose: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Solve a nonsingular triangular system, vector or column-stacked right hand sides.
+- `metalsci.linalg.residual(a: Tensor, x: Tensor, b: Tensor, *, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Return b-Ax for a square matrix and vectors, rounding after multi-limb accumulation.
+- `metalsci.linalg.solve_spd(a: Tensor, b: Tensor, *, steps: int=2, parallel: bool=False) -> Tensor` — Resident float32 SPD solve with fixed corrections, not a float64 convergence guarantee.
+- `metalsci.linalg.cholesky(a, device: str='auto', *, out: Tensor | None=None)` — Return a lower Cholesky factor, preserving the input. Tensor results stay resident.
+- `metalsci.linalg.cholesky_resident(buf, n: int) -> int` — In-place Cholesky on a resident DeviceBuffer. Returns LAPACK `info`.
+- `metalsci.linalg.batched_solve(A, rhs, return_pivmin: bool=False, spd: bool=False, device: str='auto', *, out: Tensor | None=None)` — Solve [batch,n,n] systems with [batch,n] RHS. Resident n=2..8; request pivots to flag failures.
+- `metalsci.linalg.batched_solve_cpu(A, rhs)` — Single-threaded scalar CPU reference for the same problem.
+- `metalsci.linalg.batched_solve_resident(bufA, bufR, bufX, batch: int, n: int, bufP=None, spd: bool=False)` — Batched solve on already-resident DeviceBuffers: no host copies.
 
-Host LAPACK QR for matrices or stacks. Returns reduced or complete Q and R.
+### metalsci.memory
 
-#### `metalsci.linalg.batched_qr(x: 'Tensor') -> 'tuple[Tensor, Tensor]'`
+- `metalsci.memory.stats() -> dict[str, int]` — Owned buffer bytes include idle caches; workspace counters are a subset.
+- `metalsci.memory.reset_peak_stats() -> None` — Reset the high water mark to currently owned storage.
+- `metalsci.memory.empty_cache() -> None` — Release idle shared scientific workspace only. Never invalidate a live lease.
 
-Resident Givens QR of square float32 matrices of order 2–8. Return Q, R.
+### metalsci.mlp
 
-#### `metalsci.linalg.batched_eigh(x: 'Tensor') -> 'tuple[Tensor, Tensor]'`
+- `metalsci.mlp.Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device='auto', batch=None)` — Resident MLP trainer (in_dim -> hidden -> out_dim, ReLU, softmax-xent, SGD).
+- `metalsci.mlp.CpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1)` — CPU arm, mirroring the resident-GPU `Mlp` surface.
+- `metalsci.mlp.CpuMlp.set_params(W1, b1, W2, b2)`
+- `metalsci.mlp.CpuMlp.get_params()`
+- `metalsci.mlp.CpuMlp.upload_batch(X, y=None)`
+- `metalsci.mlp.CpuMlp.upload_chunk(X, y)`
+- `metalsci.mlp.CpuMlp.forward(batch=None)`
+- `metalsci.mlp.CpuMlp.train_step(lr: float, batch=None) -> float`
+- `metalsci.mlp.CpuMlp.train_steps(n_steps: int, batch: int, lr: float) -> float`
+- `metalsci.mlp.CpuMlp.last_loss() -> float`
+- `metalsci.mlp.prefer_gpu(in_dim: int, hidden: int, out_dim: int, batch: int, chunk_steps: int=1) -> bool` — Whether the GPU arm is predicted to be faster for this shape.
+- `metalsci.mlp.make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device='auto', batch=None)` — Build the GPU or CPU MLP trainer.
+- `metalsci.mlp.step_work(in_dim: int, hidden: int, out_dim: int, batch: int) -> float` — Multiply-accumulates in one train step, up to a constant factor.
+- `metalsci.mlp.crossover_work(chunk_steps: int=1) -> float` — `work` above which the GPU is predicted to win, for a given chunk size.
 
-Resident symmetric Jacobi eigenpairs, lower triangle, order 2–8, ascending values.
+### metalsci.mlx
 
-#### `metalsci.linalg.reduced_qr(x: 'Tensor') -> 'tuple[Tensor, Tensor]'`
+- `metalsci.mlx.curve_fit(model, x, y, initial, *, max_iter=40)` — Same contract as metalsci.optimize.curve_fit, returning lazy MLX arrays.
+- `metalsci.mlx.fit_params(model, x, y, initial, *, max_iter=40)` — Fitted parameters [..., n] as lazy MLX arrays, differentiable w.r.t. x and y.
+- `metalsci.mlx.bootstrap(model, x, y, initial, *, seed, method='parametric', sigma=None, n_resamples=1000, confidence=0.95, min_success=0.8, chunk_size=1024, max_iter=40)` — Bootstrap Gaussian or exponential MLX fits with explicit initial and seed.
+- `metalsci.mlx.BootstrapResult(fit: FitResult, lower: mx.array, upper: mx.array, samples: mx.array, status: mx.array)` — MLX percentile bounds and refits. Status -1 means unusable source row.
+- `metalsci.mlx.fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant', initial=None, max_iter=60)` — Fit 1–3 peaks on increasing x[samples] to y[..., samples] on the GPU.
 
-Resident reduced Householder QR of tall or square matrices, at most 32 rows and 16 columns.
+### metalsci.operators
 
-#### `metalsci.linalg.thin_svd(x: 'Tensor') -> 'tuple[Tensor, Tensor, Tensor]'`
-
-Thin resident SVD of tall or wide matrices, short axis <=16, long axis <=32.
-
-#### `metalsci.linalg.batched_svd(x: 'Tensor') -> 'tuple[Tensor, Tensor, Tensor]'`
-
-Resident thin one-sided Jacobi SVD (U, s, Vh), up to 32 rows and 16 columns, rows >= columns.
-
-#### `metalsci.linalg.batched_lstsq(x: 'Tensor', b: 'Tensor', *, rcond: 'float | None' = None) -> 'Tensor'`
-
-Resident truncated-SVD least squares for vector or matrix RHS, including wide systems.
-
-#### `metalsci.linalg.batched_eig(x: 'Tensor')`
-
-Resident complex64 eigenvalues and right eigenvectors of real 2x2 matrices.
-
-#### `metalsci.linalg.general_eig(x: 'Tensor')`
-
-Complex shifted QR for real dense matrices of order 1–16; return eigenvalues and right eigenvectors.
-
-#### `metalsci.linalg.svd(a, *, full_matrices=False, compute_uv=True)`
-
-Host LAPACK SVD, with reduced factors by default.
-
-#### `metalsci.linalg.eigh(a, *, lower=True)`
-
-Host Hermitian eigenpairs in ascending order; use the selected triangle.
-
-#### `metalsci.linalg.eig(a)`
-
-General host eigenvalues and right eigenvectors, including complex pairs.
-
-#### `metalsci.linalg.lstsq(a, b, *, rcond=None)`
-
-Host minimum-norm least squares: solution, residual sums, rank and singular values.
-
-#### `metalsci.linalg.batched_lu(x: 'Tensor', *, panel=16, out=None)`
-
-Blocked partial-pivot LU. Return packed L/U and row order p such that A[p,:] = L @ U.
-
-#### `metalsci.linalg.batched_inv(x: 'Tensor', *, panel=16, out=None) -> 'Tensor'`
-
-Invert resident square matrices by pivoted LU and independent column solves.
-
-#### `metalsci.linalg.MatmulPlan(shape: 'tuple[int, int, int]', device: 'str' = 'auto') -> None`
-
-Fixed (M, K, N) resident float32 product. Holds no input or output buffers.
-
-- `MatmulPlan.execute(self, a: 'Tensor | StridedView', b: 'Tensor | StridedView', *, out: 'Tensor | None' = None) -> 'Tensor'` — Compute a @ b without host copies. Reuse out or allocate a fresh result.
-
-#### `metalsci.linalg.matmul_plan(shape: 'tuple[int, int, int]', *, device: 'str' = 'auto') -> 'MatmulPlan'`
-
-Resolve a blocking GPU product once; shape is (M, K, N), not a batch.
-
-#### `metalsci.linalg.explain_matmul(a: 'Tensor | StridedView', b: 'Tensor | StridedView', *, device: 'str' = 'auto') -> 'dict'`
-
-Describe resident dispatch from metadata without executing a kernel.
-
-#### `metalsci.linalg.matmul_cpu(a, b) -> 'np.ndarray'`
-
-Multiply two host matrices with Accelerate, returning a NumPy f32 matrix.
-
-#### `metalsci.linalg.matmul_resident(A, B, C, M, K, N)`
-
-C = A @ B on GPU-resident DeviceBuffers (our tiled MSL kernel). No copies.
-
-#### `metalsci.linalg.matmul_resident_mps(A, B, C, M, K, N)`
-
-C = A @ B on GPU-resident DeviceBuffers via MPS (Apple's tuned kernel).
-
-#### `metalsci.linalg.norm(x: 'Tensor', *, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Scaled Euclidean (flattened Frobenius) norm in a one-element Tensor.
-
-#### `metalsci.linalg.solve_triangular(a: 'Tensor', b: 'Tensor', *, upper: 'bool' = False, transpose: 'bool' = False, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Solve a nonsingular triangular system, vector or column-stacked right hand sides.
-
-#### `metalsci.linalg.residual(a: 'Tensor', x: 'Tensor', b: 'Tensor', *, parallel: 'bool' = False, out: 'Tensor | None' = None) -> 'Tensor'`
-
-Return b-Ax for a square matrix and vectors, rounding after multi-limb accumulation.
-
-#### `metalsci.linalg.solve_spd(a: 'Tensor', b: 'Tensor', *, steps: 'int' = 2, parallel: 'bool' = False) -> 'Tensor'`
-
-Resident float32 SPD solve with fixed corrections, not a float64 convergence guarantee.
-
+- `metalsci.operators.Operator(name: str, function: Callable[..., object], resident: tuple[str, ...], host: tuple[str, ...] = (), dtype: str = Precision().storage, supports_out: bool = True)` — Public operation and supported float32 paths, not a hardware availability check.
+- `metalsci.operators.registered() -> tuple[str, ...]` — Return canonical names of operations with published backend contracts.
+- `metalsci.operators.lookup(name: str) -> Operator` — Return immutable metadata for a registered name; unknown names raise KeyError.
 
 ### metalsci.optimize
 
-#### `metalsci.optimize.curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None, weights=None, loss='linear', f_scale=1.0, bounds=None, covariance=False, absolute_sigma=False) -> 'FitResult'`
+- `metalsci.optimize.curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None, weights=None, loss='linear', f_scale=1.0, bounds=None, covariance=False, absolute_sigma=False) -> FitResult` — Fit independent traces. See docs/features/optimize/CURVE_FITTING.md for model conventions.
+- `metalsci.optimize.FitResult(params: Any, rss: Any, status: Any, iterations: Any, backend: str = 'metal', covariance: Any = None, objective: Any = None)` — Per-curve arrays in the input backend. Only use rows with converged=True.
+- `metalsci.optimize.fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant', initial=None, max_iter=60, backend='auto')` — Fit 1–3 overlapping peaks per y[..., samples] on increasing x[samples].
+- `metalsci.optimize.PeakFitResult(centers: np.ndarray, amplitudes: np.ndarray, widths: np.ndarray, background: np.ndarray, residuals: np.ndarray, rss: np.ndarray, status: np.ndarray, iterations: np.ndarray, backend: str = 'metal')` — Peak arrays sorted by center. Only interpret rows with status == 0.
 
-Fit independent traces. See docs/features/optimize/CURVE_FITTING.md for model conventions.
+### metalsci.optimize.calibration
 
-#### `metalsci.optimize.FitResult(params: 'Any', rss: 'Any', status: 'Any', iterations: 'Any', backend: 'str' = 'metal', covariance: 'Any' = None, objective: 'Any' = None) -> None`
+- `metalsci.optimize.calibration.use_fit_profile(path)` — Use a validated local JSON snapshot for plain host curve_fit(backend='auto').
 
-Per-curve arrays in the input backend. Only use rows with converged=True.
+### metalsci.oracles
 
-#### `metalsci.optimize.fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant', initial=None, max_iter=60, backend='auto')`
+- `metalsci.oracles.exact_sum(x) -> Fraction` — Exact rational sum of an array of f16/f32/f64 (or small-int) values.
+- `metalsci.oracles.correctly_rounded_f32(x) -> np.float32` — The binary32 value nearest the exact sum of `x` (ties-to-even), as np.float32.
+- `metalsci.oracles.spd_with_cond(n: int, cond: float, seed: int)` — SPD float64 matrix Q diag(s) Q^T, s log-spaced from 1 to 1/cond.
+- `metalsci.oracles.general_with_cond(n: int, cond: float, seed: int)` — Dense (non-symmetric) float64 matrix U diag(s) V^T, s log-spaced 1 -> 1/cond.
+- `metalsci.oracles.adversarial_sum(n: int, seed: int, kind: str='finite') -> np.ndarray` — f32 array of length n whose sum defeats naive f32 summation.
+- `metalsci.oracles.fwd_err(x, x_true) -> float` — Relative forward error max|x - x_true| / max|x_true| (elementwise inf-norm), in f64.
+- `metalsci.oracles.bwd_err(A, x, b) -> float` — Normwise backward error ||b - A x||_inf / (||A||_inf ||x||_inf + ||b||_inf), f64.
 
-Fit 1–3 overlapping peaks per y[..., samples] on increasing x[samples].
+### metalsci.random
 
-#### `metalsci.optimize.PeakFitResult(centers: numpy.ndarray, amplitudes: numpy.ndarray, widths: numpy.ndarray, background: numpy.ndarray, residuals: numpy.ndarray, rss: numpy.ndarray, status: numpy.ndarray, iterations: numpy.ndarray, backend: str = 'metal') -> None`
+- `metalsci.random.Generator(seed: int | None=None)` — Independent seeded PCG64 stream; does not change NumPy global state.
+- `metalsci.random.Generator.normal(shape, *, loc=0.0, scale=1.0, dtype=float32)` — Upload independent Gaussian samples, optionally packed.
+- `metalsci.random.Generator.uniform(shape, *, low=0.0, high=1.0, dtype=float32)` — Sample uniformly before storage rounding, which can include high.
+- `metalsci.random.Generator.integers(shape, low, high)` — Upload int32 samples from [low, high).
 
-Peak arrays sorted by center. Only interpret rows with status == 0.
+### metalsci.reference
 
+- `metalsci.reference.init_params(seed: int, in_dim: int, hidden: int, out_dim: int) -> dict` — He-normal init for ReLU, zero biases. Deterministic for a given seed. Returns {'W1','b1','W2','b2'} float32 row-major: W1[in_dim,hidden] b1[hidden] W2[hidden,out_dim] b2[out_dim]. The GPU path must upload these exact bytes (do not re-init on device).
+- `metalsci.reference.forward(p, x)`
+- `metalsci.reference.softmax_xent(logits, y)`
+- `metalsci.reference.backward(p, x, y, z1, h1, logits, probs)`
+- `metalsci.reference.loss_and_grads(p, x, y)` — Returns (mean_xent_loss f32, grads dict with same keys/shapes as p).
+- `metalsci.reference.forward_loss(p, x, y)` — Returns (mean_xent_loss f32, logits[B,out] f32).
+- `metalsci.reference.sgd_step(p, g, lr)`
+
+### metalsci.refine
+
+- `metalsci.refine.RefineInfo(iters: int, converged: bool, final_bwd_err: float, device: str, factor_ms: float | None = None)`
+- `metalsci.refine.solve(A, b, precision='f64', assume='spd', return_info=False, device='auto', *, max_iter=10, reproducible=False, groups=0, tg=256)` — Solve A x = b for a real symmetric positive definite A and vector b.
+- `metalsci.refine.batched_solve(A, b, *, iters: int=DEFAULT_ITERS, limbs: int=3, return_info: bool=False)` — Solve ``A[i] x[i] = b[i]`` for every leading index ``i``, to f64 accuracy.
 
 ### metalsci.repro
 
-#### `metalsci.repro.sum(x, *, device: 'str' = 'gpu', groups: 'int' = 0, tg: 'int' = 0) -> 'np.float32'`
+- `metalsci.repro.sum(x, *, device: str='gpu', groups: int=0, tg: int=0) -> np.float32` — Correctly rounded exact sum of all elements of a float32 array.
+- `metalsci.repro.dot(x, y, *, device: str='gpu', groups: int=0, tg: int=0) -> np.float32` — Correctly rounded exact dot product of two equal-length float32 vectors.
+- `metalsci.repro.gemv(A, x, *, device: str='gpu', groups: int=0, tg: int=0) -> np.ndarray` — y = A @ x (A [M,N] float32), each y[i] a correctly rounded exact dot.
+- `metalsci.repro.sum_axis0(a, *, groups: int=0, tg: int=0) -> np.ndarray` — Column sums of a 2-D float32 array, each correctly rounded (GPU).
+- `metalsci.repro.residual(A, x, b, *, device: str='gpu', groups: int=0, tg: int=0) -> np.ndarray` — r = b - A x for square float64 A, reproducible and df64-accurate.
+- `metalsci.repro.sum_resident(buf, n: int, *, groups: int=0, tg: int=0) -> np.float32` — repro sum of an already-resident metalsci.DeviceBuffer (no host copy).
+- `metalsci.repro.dot_resident(xbuf, ybuf, n: int, *, groups: int=0, tg: int=0) -> np.float32` — repro dot of two resident DeviceBuffers.
 
-Correctly rounded exact sum of all elements of a float32 array.
+### metalsci.repro_ref
 
-#### `metalsci.repro.dot(x, y, *, device: 'str' = 'gpu', groups: 'int' = 0, tg: 'int' = 0) -> 'np.float32'`
+- `metalsci.repro_ref.Acc(value: int = 0, flags: int = 0)`
+- `metalsci.repro_ref.accumulate(x) -> Acc` — Exact accumulator of the f32 values in x.
+- `metalsci.repro_ref.accumulate_products(x, y) -> Acc` — Exact accumulator of the elementwise products x[i]*y[i] (f32 inputs).
+- `metalsci.repro_ref.merge(a: Acc, b: Acc) -> Acc`
+- `metalsci.repro_ref.to_f32(acc: Acc) -> np.float32`
+- `metalsci.repro_ref.to_df64(acc: Acc)`
+- `metalsci.repro_ref.repro_sum(x) -> np.float32`
+- `metalsci.repro_ref.repro_dot(x, y) -> np.float32`
+- `metalsci.repro_ref.binned_sum(x, K: int=3, W: int=13) -> float` — Simplified ReproBLAS-style binned sum.
 
-Correctly rounded exact dot product of two equal-length float32 vectors.
+### metalsci.routing
 
-#### `metalsci.repro.gemv(A, x, *, device: 'str' = 'gpu', groups: 'int' = 0, tg: 'int' = 0) -> 'np.ndarray'`
+- `metalsci.routing.resolve(device: str, prefer_gpu_fn) -> str` — Turn a user-supplied device string into "gpu" or "cpu".
+- `metalsci.routing.prefer_gpu_batched_solve(batch: int, n: int, resident: bool=False) -> bool`
+- `metalsci.routing.prefer_gpu_df64(n: int, resident: bool=False) -> bool`
+- `metalsci.routing.prefer_gpu_cholesky(n: int) -> bool`
+- `metalsci.routing.prefer_gpu_refine(n: int) -> bool` — Host SPD solve: default to LAPACK unless a crossover is measured.
 
-y = A @ x (A [M,N] float32), each y[i] a correctly rounded exact dot.
+### metalsci.scheduling
 
-#### `metalsci.repro.sum_axis0(a, *, groups: 'int' = 0, tg: 'int' = 0) -> 'np.ndarray'`
-
-Column sums of a 2-D float32 array, each correctly rounded (GPU).
-
-#### `metalsci.repro.residual(A, x, b, *, device: 'str' = 'gpu', groups: 'int' = 0, tg: 'int' = 0) -> 'np.ndarray'`
-
-r = b - A x for square float64 A, reproducible and df64-accurate.
-
-#### `metalsci.repro.sum_resident(buf, n: 'int', *, groups: 'int' = 0, tg: 'int' = 0) -> 'np.float32'`
-
-repro sum of an already-resident metalsci.DeviceBuffer (no host copy).
-
-#### `metalsci.repro.dot_resident(xbuf, ybuf, n: 'int', *, groups: 'int' = 0, tg: 'int' = 0) -> 'np.float32'`
-
-repro dot of two resident DeviceBuffers.
-
+- `metalsci.scheduling.Schedule(environment: str, rows: int, width: int, parallel_ops: tuple[str, ...])` — A measured, serial-by-default policy. Loading a profile never changes global routing.
+- `metalsci.scheduling.Schedule.save(path: str | Path) -> None` — Write this profile to an explicit path.
+- `metalsci.scheduling.Schedule.load(path: str | Path) -> Schedule` — Reject stale builds, devices or invalid schedule metadata.
+- `metalsci.scheduling.Schedule.triangular(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Apply the lower triangular solve schedule for an exact (order, RHS count).
+- `metalsci.scheduling.Schedule.segment_sum(values: Tensor, ids: Tensor, segments: int, *, out: Tensor | None=None) -> Tensor` — Use a measured tiled schedule only for 256 groups and the calibrated value shape.
+- `metalsci.scheduling.Schedule.lu(a: Tensor, *, out: Tensor | None=None)` — Apply an exact batch/order LU calibration, otherwise use panel width 16.
+- `metalsci.scheduling.Schedule.parallel(operation: str, shape: tuple[int, ...]) -> bool` — Require exact shape and environment; unmatched requests stay serial.
+- `metalsci.scheduling.Schedule.apply(operation: str, x: Tensor, *, out: Tensor | None=None) -> Tensor` — Apply a calibrated last-axis statistic or whole-matrix Frobenius norm.
+- `metalsci.scheduling.calibrate(rows: int, width: int, reps: int=31, *, extended: bool=False, dense: bool=False, triangular: bool=False, grouped: bool=False, lu: bool=False) -> tuple[Schedule, dict]` — Compare warmed, completed schedules with independent float64 references.
+- `metalsci.scheduling.ScheduleSet(directory: str | Path)` — Read-only routing over a directory of profiles from multiple devices and shapes.
+- `metalsci.scheduling.ScheduleSet.apply(operation: str, x: Tensor, *, out: Tensor | None=None) -> Tensor` — Use an exact local match, otherwise the serial schedule.
+- `metalsci.scheduling.ScheduleSet.lu(a: Tensor, *, out: Tensor | None=None)` — Use a calibrated LU panel only for the exact batch and order.
+- `metalsci.scheduling.ScheduleSet.segment_sum(values: Tensor, ids: Tensor, segments: int, *, out: Tensor | None=None) -> Tensor` — Route independent rows to measured grouping schedules.
+- `metalsci.scheduling.ScheduleSet.triangular(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Route a lower triangular solve using the matching local profile.
 
 ### metalsci.signal
 
-#### `metalsci.signal.biquad(x, coefficients, *, out=None)`
+- `metalsci.signal.fir(x, taps, *, out=None)` — Causal resident FIR with zero initial state and one output per input sample.
+- `metalsci.signal.biquad(x, coefficients, *, out=None)` — Zero-state, last-axis IIR. Supply resident [b0,b1,b2,a1,a2] with a0=1.
+- `metalsci.signal.savgol_filter(y, window_length, polyorder, *, device='auto')` — Smooth uniformly sampled spectra with SciPy's mode='interp' edges.
+- `metalsci.signal.baseline_correct(x, y, degree=2, *, device='auto')` — Subtract the all-sample least-squares polynomial on shared x[samples].
+- `metalsci.signal.find_peaks(y, *, height, device='auto')` — Boolean mask: strict interior local maxima at or above scalar height.
+- `metalsci.signal.BaselinePlan(x, degree=2, *, device='auto')` — Reusable baseline_correct projection for a fixed x and degree.
+- `metalsci.signal.BaselinePlan.__call__(y)`
+- `metalsci.signal.SpectralPlan(x, window_length, polyorder, degree=2, *, device='auto')` — Plan for smoothing, baseline subtraction and strict peak detection.
+- `metalsci.signal.SpectralPlan.__call__(y, *, height)`
+- `metalsci.signal.spectral_preprocess(x, y, window_length, polyorder, degree=2, *, height, device='auto')` — Return (corrected spectra, peak mask); use SpectralPlan for repeated grids.
 
-Zero-state, last-axis IIR. Supply resident [b0,b1,b2,a1,a2] with a0=1.
+### metalsci.sparse
 
-#### `metalsci.signal.savgol_filter(y, window_length, polyorder, *, device='auto')`
+- `metalsci.sparse.CSR(data, indices, indptr, shape)` — Upload CSR arrays once. Duplicate and unsorted columns retain storage order.
+- `metalsci.sparse.CSR.ilu0() -> Tensor` — Incomplete LU values in original CSR order, strict lower L and upper U, implicit unit L diagonal.
+- `metalsci.sparse.CSR.matmul(x: Tensor, *, out: Tensor | None=None, schedule: str='stored') -> Tensor` — Multiply by a dense vector or column-stacked matrix on the GPU.
+- `metalsci.sparse.coo(data, rows, cols, shape) -> CSR` — Stable host COO-to-CSR conversion followed by one upload. No duplicate merging.
+- `metalsci.sparse.cg(a: CSR, b: Tensor, *, rtol: float=1e-05, maxiter: int=1000, jacobi: bool=True, return_info: bool=False) -> Tensor | CGResult` — Zero-start float32 CG for SPD matrices. Stop on recursive relative residual or raise.
+- `metalsci.sparse.CGResult(solution: Tensor, converged: bool, iterations: int, residual_norm: float, status: str)` — Recursive residual in original units; not an independent accuracy certificate.
 
-Smooth uniformly sampled spectra with SciPy's mode='interp' edges.
+### metalsci.special
 
-#### `metalsci.signal.baseline_correct(x, y, degree=2, *, device='auto')`
-
-Subtract the all-sample least-squares polynomial on shared x[samples].
-
-#### `metalsci.signal.find_peaks(y, *, height, device='auto')`
-
-Boolean mask: strict interior local maxima at or above scalar height.
-
-#### `metalsci.signal.BaselinePlan(x, degree=2, *, device='auto')`
-
-Reusable baseline_correct projection for a fixed x and degree.
-
-#### `metalsci.signal.SpectralPlan(x, window_length, polyorder, degree=2, *, device='auto')`
-
-Plan for smoothing, baseline subtraction and strict peak detection.
-
-#### `metalsci.signal.spectral_preprocess(x, y, window_length, polyorder, degree=2, *, height, device='auto')`
-
-Return (corrected spectra, peak mask); use SpectralPlan for repeated grids.
-
+- `metalsci.special.expit(x: Tensor) -> Tensor` — Stable logistic sigmoid on the GPU.
+- `metalsci.special.erf(x: Tensor) -> Tensor` — Approximate error function (A&S 7.1.26), optimized for absolute not relative error.
 
 ### metalsci.stats
 
-#### `metalsci.stats.bootstrap(model, x, y, initial=None, *, method='parametric', sigma=None, n_resamples=1000, confidence=0.95, min_success=0.8, seed=None, chunk_size=1024, max_iter=40, backend='metal')`
+- `metalsci.stats.mean(a: Tensor, axis: int, *, parallel: bool=False, keepdims: bool=False, out: Tensor | None=None) -> Tensor` — Resident compensated sum divided by axis length, in float32.
+- `metalsci.stats.variance(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass variance. Parallel mode changes summation order.
+- `metalsci.stats.std(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass standard deviation with fused square root. Parallel mode changes summation order.
+- `metalsci.stats.covariance(x: Tensor, *, ddof: int=1, out: Tensor | None=None) -> Tensor` — Feature covariance for a matrix of observations (rows) and features (columns).
+- `metalsci.stats.bootstrap(model, x, y, initial=None, *, method='parametric', sigma=None, n_resamples=1000, confidence=0.95, min_success=0.8, seed=None, chunk_size=1024, max_iter=40, backend='metal')` — Fit and compute equal-tailed percentile intervals for each parameter.
+- `metalsci.stats.BootstrapResult(fit: FitResult, lower: np.ndarray, upper: np.ndarray, samples: np.ndarray, status: np.ndarray)` — Original fit, percentile bounds [..., p] and refits in input batch order.
+- `metalsci.stats.compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, backend='metal')` — Fit distinct candidate names on identical observations with iid Gaussian errors.
+- `metalsci.stats.ModelComparison(models: tuple[str, ...], fits: tuple[FitResult, ...], aic: np.ndarray, bic: np.ndarray)` — Scores [..., model] in models order. Lower is better; invalid scores are NaN.
 
-Fit and compute equal-tailed percentile intervals for each parameter.
+### metalsci.testing
 
-#### `metalsci.stats.BootstrapResult(fit: 'FitResult', lower: 'np.ndarray', upper: 'np.ndarray', samples: 'np.ndarray', status: 'np.ndarray') -> None`
+- `metalsci.testing.assert_close(actual, expected, *, rtol: float, atol: float, equal_nan: bool=False) -> None` — Download Tensor operands and compare without broadcasting or implicit tolerances.
+- `metalsci.testing.assert_same_bits(actual, expected) -> None` — Compare dtype, shape and C-order bytes, including NaN payloads and signed zeros.
+- `metalsci.testing.relative_error(actual, expected) -> float` — Max absolute error / max reference magnitude for finite real data, in float64.
+- `metalsci.testing.assert_ulp(actual, expected, *, maxulp: int=1) -> None` — Compare finite float32 arrays in representable steps, treating signed zeros as equal.
+- `metalsci.testing.backward_error(a, x, b) -> float` — Download and evaluate normwise infinity backward error for Ax=b in host float64.
 
-Original fit, percentile bounds [..., p] and refits in input batch order.
+### Returned objects
 
-#### `metalsci.stats.compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, backend='metal')`
-
-Fit distinct candidate names on identical observations with iid Gaussian errors.
-
-#### `metalsci.stats.ModelComparison(models: 'tuple[str, ...]', fits: 'tuple[FitResult, ...]', aic: 'np.ndarray', bic: 'np.ndarray') -> None`
-
-Scores [..., model] in models order. Lower is better; invalid scores are NaN.
+- `CompiledFunction.__call__(*inputs: Tensor, out: Tensor | None=None) -> Tensor`
+- `CompiledFunction.cache_info() -> dict[str, int]` — Report trace misses, replay hits and cached shape count.
+- `CompiledFunction.cache_clear() -> None` — Release cached plans, including their example storage and scratch.
+- `IntView.contiguous()`
+- `IntView.numpy()`
+- `IntView.sum(axis=None, *, keepdims=False, out=None)`
+- `IntView.close()`
+- `MetalJob.done() -> bool` — Poll without waiting. Raises RuntimeError on GPU failure.
+- `MetalJob.wait() -> None` — Wait for completion, raising RuntimeError on GPU failure. Repeatable.
+- `MetalJob.close() -> None` — Discard the job without waiting or cancelling (also automatic on GC).
+- `Mlp.set_params(W1, b1, W2, b2)`
+- `Mlp.get_params()`
+- `Mlp.upload_batch(X, y=None)`
+- `Mlp.forward(batch=None)`
+- `Mlp.train_step(lr: float, batch=None) -> float`
+- `Mlp.upload_chunk(X, y)` — Upload n_steps consecutive minibatches laid end to end. X is [n_steps*batch, in_dim] f32, y is [n_steps*batch] int32.
+- `Mlp.train_steps(n_steps: int, batch: int, lr: float) -> float`
+- `Mlp.last_loss()`
+- `PointwiseFunction.__call__(*args, out=None)` — Evaluate the typed expression on resident arguments. Supply a matching disjoint out to reuse storage.
+- `PointwiseFunction.cache_clear()` — Discard cached typed programs and reset statistics.
+- `PointwiseFunction.cache_info()` — Return cache hits, misses, maximum size and current size by arity and dtype.

@@ -5,6 +5,7 @@
   "jax": "0.12.1",
   "python": "3.12.3",
   "macos": "26.6.2",
-  "captured": "2026-12-17",
+  "sha256": "d4e756c27c33736026f967cade02b6992a5cdc1ca0b563a32cdf2c3e05b8ef94",
+  "captured": "2026-12-27",
   "exit_code": 0
 }

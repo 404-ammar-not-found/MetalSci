@@ -1,0 +1,45 @@
+<!--meta {"title":"Choosing a scientific algorithm", "description":"Select dense or sparse solvers, spectral transforms, quadrature, statistics, fitting, learning and clustering algorithms."} -->
+<p class="lede">Choose an algorithm by input structure and the error you need to control. An explicitly resident operation takes MetalSci tensors, not an instruction to move a NumPy calculation to the GPU automatically.</p>
+<h2 id="matrices">Dense matrices</h2>
+<p><a href="reference/metalsci.linalg.html">ms.linalg</a> has two distinct interfaces. Host <code>qr</code>, <code>svd</code>, <code>eig</code>, <code>eigh</code> and <code>lstsq</code> use NumPy/LAPACK and require explicit host arrays. The following GPU methods accept dense float32 matrices with an optional leading batch dimension.</p>
+<table><thead><tr><th>Problem</th><th>Resident method</th><th>Boundary</th></tr></thead><tbody>
+<tr><td>General square system</td><td><code>batched_lu</code>, <code>batched_inv</code></td><td>Order 1–512. Partial pivoting; a zero pivot fails the batch.</td></tr>
+<tr><td>Orthogonal basis</td><td><code>reduced_qr</code></td><td>Tall or square, up to 32 rows and 16 columns.</td></tr>
+<tr><td>Small square QR</td><td><code>batched_qr</code></td><td>Order 2–8. Returns Q and R.</td></tr>
+<tr><td>Tall or square SVD</td><td><code>batched_svd</code></td><td>Up to 32 rows and 16 columns; returns U, singular values and Vh.</td></tr>
+<tr><td>Singular values or minimum-norm fit</td><td><code>thin_svd</code>, <code>batched_lstsq</code></td><td>Short axis ≤16, long axis ≤32. Vector or matrix RHS for least squares.</td></tr>
+<tr><td>Symmetric eigenpairs</td><td><code>batched_eigh</code></td><td>Order 2–8, lower triangle, ascending eigenvalues.</td></tr>
+<tr><td>Real two-by-two eigenproblems</td><td><code>batched_eig</code></td><td>Complex conjugate pairs are allowed.</td></tr>
+<tr><td>General eigenpairs</td><td><code>general_eig</code></td><td>Real input, order 1–16. Unsorted complex right eigenvectors.</td></tr>
+</tbody></table>
+<p>For a positive definite system use a <a href="docs/features/linalg/LINALG.html#choose-a-solve-by-numerical-contract">structured solve</a> rather than forming the inverse. Check residuals and conditioning. For truncated SVD, the default least-squares cutoff is <code>max(M,N) * 2**-23</code> times the largest singular value. Nearly equal roots can make individual eigenvectors unreliable.</p>
+<pre><code class="language-python">import metalsci as ms
+
+a = ms.randn(32, 8, 12, seed=4)
+b = ms.randn(32, 8, 2, seed=5)
+x = ms.linalg.batched_lstsq(a, b)
+print(x.shape)  # (32, 12, 2)
+print(ms.linalg.norm((a @ x) - b).numpy())</code></pre>
+<p><a href="examples/factor_check.html">Run a pivoted factorisation and check both identities</a>.</p>
+<h2>Sparse systems</h2>
+<p>For <a href="reference/metalsci.sparse.html">CSR</a>, supply values, zero-based column indices, row offsets and the shape. Use <code>coo</code> for coordinate input. <code>A @ x</code> respects stored row order. For uneven row lengths try <code>A.matmul(x, schedule="length")</code> and measure it; one-column products can be slower.</p>
+<p><code>cg</code> assumes a finite symmetric positive definite operator. Request <code>return_info=True</code> for convergence status and independently check <code>b - A @ x</code>. The default Jacobi preconditioner is not ILU. <code>A.ilu0()</code> returns packed values in CSR order with no fill or pivoting; each row needs strictly increasing columns and an explicit diagonal. <a href="examples/sparse_system.html">Solve a tridiagonal system →</a></p>
+<h2 id="signals">Fourier transforms and filters</h2>
+<p>Use <a href="reference/metalsci.fft.html">fft and ifft</a> for power-of-two vectors stored as real inputs or real/imaginary pairs. Use <code>fftn</code> and <code>ifftn</code> for selected axes and general lengths. Forward transforms are unnormalised; the inverse divides by the product of transformed lengths. Reuse <code>FFTPlan</code> when axes and shape repeat. Large prime factors use extra padded workspace.</p>
+<p><code>ms.fft.convolve</code> returns full real linear convolution. <a href="reference/metalsci.signal.html">fir</a> instead preserves the signal length and starts each row at zero. <code>biquad</code> accepts five normalised coefficients in order <code>b0,b1,b2,a1,a2</code>. Filter stability is the caller’s responsibility. <a href="examples/spectrum.html">Locate a tone after filtering →</a></p>
+<h2>Integration and interpolation</h2>
+<p>Use <a href="reference/metalsci.integrate.html">trapezoid_grid</a> for an explicit grid, <code>trapezoid</code> for constant spacing, or <code>simpson</code> for an odd number of equally spaced samples (at least three). For non-stiff initial value problems, use fixed-step <code>rk4</code>, traceable autonomous <code>rk4_autonomous</code> or adaptive <code>rk23</code>. The adaptive controller reads one scalar error per attempt and returns the final state, not a trajectory. <a href="examples/decay.html">Check exponential decay →</a></p>
+<p><a href="reference/metalsci.interpolate.html">interp</a> uses fractional zero-based sample indices and <code>interp_grid</code> takes an explicit grid. Both clamp outside the sampled range. For elementwise sigmoid or error functions see <a href="reference/metalsci.special.html">special</a>.</p>
+<h2>Statistics and fitting</h2>
+<p>For row statistics use <a href="reference/metalsci.stats.html">mean, std and variance</a>. Specify the axis and <code>ddof</code> for moments. Centred float32 squares can overflow. For group totals use <code>segment_sum</code>; stable tiling preserves contribution order. For independent nonlinear fits, check <a href="reference/metalsci.optimize.html">curve_fit</a> convergence before using parameter errors. <code>stats.bootstrap</code> estimates uncertainty by refitting; <code>stats.compare_models</code> compares candidate models. <a href="measurements.html">Inspect actual residuals</a> before trusting a fit.</p>
+<h2>Clustering and training</h2>
+<pre><code class="language-python">import metalsci as ms
+import numpy as np
+
+points = np.array([[0, 0], [0, 1], [8, 9], [9, 9]], dtype=np.float32)
+fit = ms.emeans(points, 2, seed=7)
+residual = points - fit.centers[fit.labels]
+np.testing.assert_allclose(np.sum(residual**2), fit.inertia)
+print(fit.centers)</code></pre>
+<p><a href="reference/metalsci.cluster.html">emeans</a> takes host observations. CPU is the default. The <code>resident</code> mode updates centres on the GPU but still prepares inputs and computes final inertia on the host. Compare held-out errors at equal budgets: changing the shuffle stream changes the trajectory. <a href="docs/features/cluster/EMEANS.html">Algorithm and experiments</a>.</p>
+<p>For a two-layer classifier, <a href="reference/metalsci.mlp.html">Mlp</a> chooses CPU or GPU. Chunked training amortises submission cost across batches. <a href="docs/features/nn/CHUNKED_TRAINING.html">Training contract</a> · <a href="{{gh:examples/scientific/train_mnist.py}}">MNIST example</a>.</p>

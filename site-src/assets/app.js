@@ -35,6 +35,8 @@
     menuBtn.setAttribute("aria-expanded", String(open));
     menuBtn.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
     scrim.hidden = !open;
+    document.querySelector("main").inert = open;
+    document.querySelector(".toc-col").inert = open;
     if (open) {
       var cur = sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector("a");
       if (cur) cur.focus();
@@ -50,13 +52,13 @@
   }
 
   /* ---------- tables scroll horizontally on small screens ---------- */
-  document.querySelectorAll(".prose table").forEach(function (t) {
+  document.querySelectorAll(".prose table").forEach(function (t, i) {
     if (t.parentElement.classList.contains("table-wrap")) return;
     var w = document.createElement("div");
     w.className = "table-wrap";
     w.tabIndex = 0;
     w.setAttribute("role", "region");
-    w.setAttribute("aria-label", t.getAttribute("aria-label") || "Table");
+    w.setAttribute("aria-label", t.getAttribute("aria-label") || "Table " + (i + 1));
     t.parentNode.insertBefore(w, t);
     w.appendChild(t);
   });
@@ -100,7 +102,10 @@
   });
 
   /* ---------- table of contents scrollspy ---------- */
-  var tocLinks = Array.prototype.slice.call(document.querySelectorAll(".toc a"));
+  document.querySelectorAll('.mobile-toc a').forEach(function (a) {
+    a.addEventListener('click', function () { a.closest('details').open = false; });
+  });
+  var tocLinks = Array.prototype.slice.call(document.querySelectorAll(".toc-col .toc a"));
   if (tocLinks.length && "IntersectionObserver" in window) {
     var byId = {};
     tocLinks.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
@@ -139,13 +144,23 @@
     document.head.appendChild(s);
   }
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  function terms(q) { return q.toLowerCase().split(/[\s,]+/).filter(function (t) { return t.length > 0; }); }
+  function terms(q) { return q.toLowerCase().replace(/\bms\./g, "metalsci.").replace(/\(\)/g, "").split(/[\s,]+/).filter(function (t) { return t.length > 0; }); }
   function markAll(text, ts) {
-    var out = esc(text);
-    ts.forEach(function (t) {
-      var re = new RegExp("(" + esc(t).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi");
-      out = out.replace(re, "<mark>$1</mark>");
-    });
+    // Escape each fragment once, never mark up generated HTML or entities.
+    var lower = text.toLowerCase(), pos = 0, out = "";
+    while (pos < text.length) {
+      var start = text.length, length = 0;
+      ts.forEach(function (term) {
+        var at = lower.indexOf(term, pos);
+        if (at >= 0 && (at < start || (at === start && term.length > length))) {
+          start = at; length = term.length;
+        }
+      });
+      out += esc(text.slice(pos, start));
+      if (!length) break;
+      out += "<mark>" + esc(text.slice(start, start + length)) + "</mark>";
+      pos = start + length;
+    }
     return out;
   }
   function snippet(text, ts) {
@@ -156,6 +171,7 @@
     return (start ? "…" : "") + text.slice(start, start + 170) + (start + 170 < text.length ? "…" : "");
   }
   function search(q) {
+    var qualified = q.replace(/^ms\./, "metalsci.").replace(/\(\)$/, "");
     var ts = terms(q);
     if (!ts.length) return [];
     var scored = [];
@@ -163,17 +179,21 @@
       var t = e.t.toLowerCase(), h = e.h.toLowerCase(), x = e.x.toLowerCase(), score = 0;
       for (var i = 0; i < ts.length; i++) {
         var term = ts[i], s = 0;
+        if (h === term) s += 100;
+        else if (h.endsWith("." + term)) s += 50;
+        if (t === term && !h) s += 80;
         if (t.indexOf(term) >= 0) s += 6;
         if (h.indexOf(term) >= 0) s += 8;
         if (x.indexOf(term) >= 0) s += 1 + Math.min(3, x.split(term).length - 2);
         if (!s) return; // every term must match somewhere
         score += s;
       }
+      if (e.h === qualified) score += 120;
       if (!e.h) score += 1;
       scored.push({ e: e, s: score });
     });
     scored.sort(function (a, b) { return b.s - a.s; });
-    return scored.slice(0, 12).map(function (r) { return r.e; });
+    return scored.map(function (r) { return r.e; });
   }
   function render() {
     var q = input.value.trim();
@@ -185,6 +205,7 @@
       return '<li role="option" id="sr-' + i + '" aria-selected="' + (i === sel) + '"><a href="' + root + e.u + '" tabindex="-1">' +
         '<span class="r-title">' + title + '</span><span class="r-snip">' + markAll(snippet(e.x, ts), ts) + "</span></a></li>";
     }).join("");
+    list.scrollTop = 0;
     input.setAttribute("aria-expanded", String(results.length > 0));
     if (sel >= 0) input.setAttribute("aria-activedescendant", "sr-0"); else input.removeAttribute("aria-activedescendant");
     status.textContent = !q ? "Type to search. ↑ ↓ to move, Enter to open." :
@@ -201,7 +222,7 @@
   }
   function openSearch() {
     if (!dlg || dlg.open) return;
-    lastFocus = document.activeElement;
+    lastFocus = document.body.classList.contains("nav-open") ? menuBtn : document.activeElement;
     if (document.body.classList.contains("nav-open")) setNav(false);
     dlg.showModal();
     input.focus();

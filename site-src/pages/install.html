@@ -5,16 +5,25 @@ self-contained wheel and install that wheel on other Macs.</p>
 
 <h2 id="requirements">Requirements</h2>
 <ul>
-  <li>macOS on Apple Silicon (arm64). The precompiled wheel targets macOS 14 or later.</li>
+  <li>macOS 14 or later on Apple Silicon (arm64).</li>
   <li>Xcode Command Line Tools. Full Xcode is not needed: Metal Shading Language is compiled at runtime.</li>
-  <li>Homebrew, <a href="https://docs.astral.sh/uv/"><code>uv</code></a>, CMake and Ninja for a source build.</li>
-  <li>Python 3.10–3.12. jaxlib publishes macOS arm64 wheels only for those versions.</li>
+  <li>For editable development, the commands below use Homebrew, <a href="https://docs.astral.sh/uv/"><code>uv</code></a>, CMake and Ninja.</li>
+  <li>Python 3.10–3.12. NumPy is required. JAX and MLX are optional.</li>
 </ul>
 <div class="callout warn"><strong>Virtual machines have no Metal GPU.</strong> Hosted macOS CI runners
 are virtualised, so <code>MTLCreateSystemDefaultDevice()</code> returns null and the GPU tests skip.
 Run MetalSci on physical Apple Silicon.</div>
 
-<h2 id="from-source">Build from source</h2>
+<h2 id="from-source">Install from source</h2>
+<p>For the NumPy-based interface, install the Xcode Command Line Tools with <code>xcode-select --install</code> if needed. In a new terminal:</p>
+<pre><code class="language-bash">git clone https://github.com/404-ammar-not-found/MetalSci.git
+cd MetalSci
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+python -m metalsci info</code></pre>
+<p>Check that the reported device is your Apple GPU. Try the <a href="quickstart.html#first-tensor">first tensor</a>. Use the development option instead for JAX FFI, tests and native development.</p>
+<h2>Editable build with JAX FFI</h2>
 <pre><code class="language-bash">git clone https://github.com/404-ammar-not-found/MetalSci.git
 cd MetalSci
 brew install cmake ninja
@@ -46,14 +55,15 @@ python -m pip install /tmp/wheels/metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl<
 <tbody>
 <tr><td><code>fit</code></td><td>SciPy</td><td>Custom models, SciPy losses, float64 reference fits and Voigt bootstrap evaluation</td></tr>
 <tr><td><code>mlx</code></td><td>MLX</td><td><a href="{{link:resident.html}}">Resident preprocessing, peak fitting and bootstrap intervals</a></td></tr>
-<tr><td><code>jax</code></td><td><code>jax[cpu]</code></td><td><code>metalsci.bsolve</code>, <code>metalsci.ffi</code>, <code>matmul</code>, reference checks</td></tr>
-<tr><td><code>bench</code></td><td>SciPy, Matplotlib</td><td>Scripts in <code>benchmarks/</code></td></tr>
-<tr><td><code>dev</code></td><td>pytest, plus the above</td><td>The test suite</td></tr>
+<tr><td><code>jax</code></td><td><code>jax[cpu]</code></td><td><code>metalsci.bsolve</code>, <code>metalsci.ffi</code>, host <code>matmul</code>, reference checks</td></tr>
+<tr><td><code>bench</code></td><td>JAX, SciPy, Matplotlib</td><td>Scripts in <code>benchmarks/</code></td></tr>
+<tr><td><code>dev</code></td><td>pytest, Hypothesis and benchmark dependencies (MLX is separate)</td><td>The test suite</td></tr>
 </tbody>
 </table>
 <pre><code class="language-bash">uv pip install --python .venv -e ".[fit,mlx]"</code></pre>
 
 <h2 id="verify">Verify the install</h2>
+<p>Run the first command for either installation. The remaining commands require the development checkout and build.</p>
 <pre><code class="language-bash">.venv/bin/python -c "import metalsci; print(metalsci.__version__, metalsci.device_name())"
 ctest --test-dir build --output-on-failure    # native tests: the authoritative GPU gate
 .venv/bin/python -m pytest tests/python -ra

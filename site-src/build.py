@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the MetalSci documentation site. Standard library only.
+"""Build the MetalSci documentation site. Requires markdown-it-py (see requirements.txt).
 
     python3 site-src/build.py                       # -> /tmp/metalsci-site
     python3 site-src/build.py --out _site           # (used by the Pages workflow)
@@ -17,6 +17,9 @@ or if an example has no captured output.
 from __future__ import annotations
 
 import argparse
+import ast
+import guides
+import reference
 import hashlib
 import html
 import io
@@ -35,17 +38,23 @@ REPO = "https://github.com/" + os.environ.get("METALSCI_REPO", "404-ammar-not-fo
 BRANCH = "main"
 SITE_NAME = "MetalSci"
 
-# Sidebar: (section, [(output path, label)]). Example pages are appended below.
+# Sidebar: (section, [(output path, label)]).
 NAV = [
-    ("Get started", [("index.html", "Overview"),
-                     ("install.html", "Installation"),
-                     ("quickstart.html", "Quickstart"),
-                     ("resident.html", "GPU-resident workflows")]),
-    ("Examples", [("examples/index.html", "All examples"),
-                  ("measurements.html", "Real measurements")]),
-    ("Reference", [("api.html", "Python API"),
-                   ("numerics.html", "Numerics & verification"),
-                   ("docs.html", "Documentation on GitHub")]),
+    ('Get started', [('index.html', 'Overview'), ('install.html', 'Installation'),
+                     ('quickstart.html', 'Quickstart'), ('examples/index.html', 'Runnable examples')]),
+    ('User guide', [('guide.html', 'Tensors & data movement'), ('docs/features/core/TENSORS.html', 'Tensor contracts'),
+                    ('docs/features/core/COMPILATION.html', 'Compilation & layouts'),
+                    ('docs/features/core/GRAPHS.html', 'Graphs & asynchronous work'),
+                    ('docs/features/engineering/RESIDENT_PIPELINES.html', 'Pipelines & calibration')]),
+    ('Scientific computing', [('science.html', 'Choosing an algorithm'),
+                              ('docs/features/linalg/LINALG.html', 'Linear algebra'),
+                              ('docs/features/signal/SIGNAL.html', 'Signal processing'),
+                              ('docs/features/optimize/CURVE_FITTING.html', 'Optimisation'),
+                              ('docs/features/cluster/EMEANS.html', 'Clustering'), ('resident.html', 'Spectral workflows')]),
+    ('Evidence', [('benchmarks.html', 'Performance & accuracy'), ('numerics.html', 'Numerical guarantees'),
+                  ('measurements.html', 'Measured spectra')]),
+    ('Reference', [('api.html', 'Python API'), ('docs.html', 'All guides'),
+                   ('docs/ARCHITECTURE.html', 'Runtime & integrations'), ('CONTRIBUTING.html', 'Contributing')]),
 ]
 
 
@@ -175,7 +184,7 @@ def add_heading_ids(content: str):
         seen.add(hid)
         if not idm:
             attrs += f' id="{hid}"'
-        toc.append((tag, hid, TAG_RE.sub("", inner).strip()))
+        toc.append((tag, hid, html.unescape(TAG_RE.sub("", inner)).strip()))
         anchor = f'<a class="anchor" href="#{hid}" aria-label="Link to this section">#</a>'
         return f"<{tag}{attrs}>{inner}{anchor}</{tag}>"
 
@@ -193,12 +202,12 @@ def plain(htm: str) -> str:
 
 def sections_for_search(content: str, url: str, title: str) -> list[dict]:
     parts = re.split(r'(<h[23][^>]*id="[^"]+"[^>]*>.*?</h[23]>)', content, flags=re.S)
-    out = [{"t": title, "h": "", "u": url, "x": plain(parts[0])[:1200]}]
+    out = [{"t": title, "h": "", "u": url, "x": plain(parts[0])}]
     for i in range(1, len(parts), 2):
         hid = re.search(r'id="([^"]+)"', parts[i]).group(1)
         heading = plain(parts[i])
         out.append({"t": title, "h": heading, "u": f"{url}#{hid}",
-                    "x": plain(parts[i + 1] if i + 1 < len(parts) else "")[:1200]})
+                    "x": plain(parts[i + 1] if i + 1 < len(parts) else "")})
     return [s for s in out if s["x"] or s["h"]]
 
 
@@ -232,13 +241,20 @@ def load_examples() -> list[dict]:
         if not out_txt.exists() or not out_meta.exists():
             raise SystemExit(f"error: no captured output for {ex['id']}; run capture.py on a Mac")
         ex["code"] = (SRC / "examples" / f"{ex['id']}.py").read_text()
+        ast.parse(ex["code"], filename=ex["id"])
         ex["output"] = out_txt.read_text()
         ex["env"] = json.loads(out_meta.read_text())
+        digest = hashlib.sha256((ex['code'] + '\0' + ex['output']).encode()).hexdigest()
+        if ex['env'].get('sha256') != digest or ex['env'].get('exit_code') != 0 or not ex['output'].strip():
+            raise ValueError(f"Invalid or stale capture: {ex['id']}; rerun capture.py")
         ex["path"] = f"examples/{ex['id']}.html"
+    ids = {ex['id'] for ex in exs}
+    if len(ids) != len(exs) or ids != {p.stem for p in (SRC / 'examples').glob('*.py')}:
+        raise ValueError('Downloadable scripts must have unique example entries')
     return exs
 
 
-def example_page(ex: dict) -> tuple[dict, str]:
+def example_page(ex: dict, manifest: dict) -> tuple[dict, str]:
     env = ex["env"]
     fname = f"{ex['id']}.py"
     env_bits = [f"{env.get('device', 'Apple GPU')}", f"macOS {env.get('macos', '?')}",
@@ -247,12 +263,14 @@ def example_page(ex: dict) -> tuple[dict, str]:
     if "jax" in env and "jax" in ex["requires"].lower():
         env_bits.append(f"JAX {env['jax']}")
     doc = ex["doc"]
+    api = ' · '.join(f'<a href="../{manifest[symbol]["url"]}"><code>{symbol}</code></a>'
+                     for symbol in ex['symbols'])
     content = f"""
 <p class="lede">{html.escape(ex['summary'])}</p>
 <dl class="facts">
-  <div><dt>API</dt><dd><code>{html.escape(ex['api'])}</code></dd></div>
+  <div><dt>API</dt><dd>{api}</dd></div>
   <div><dt>Requires</dt><dd>{html.escape(ex['requires'])} (<a href="{{{{link:install.html}}}}">install</a>)</dd></div>
-  <div><dt>Background</dt><dd><a href="{gh(doc)}">{html.escape(doc.split('/')[-1])} on GitHub</a></dd></div>
+  <div><dt>Background</dt><dd><a href="{gh(doc)}">{html.escape(doc.split('/')[-1])}</a></dd></div>
 </dl>
 <div class="actions">
   <a class="btn primary" href="{fname}" download>Download {fname}</a>
@@ -291,7 +309,7 @@ def examples_index(exs: list[dict]) -> tuple[dict, str]:
   <p class="card-links"><a href="{ex['id']}.py" download>Download .py</a></p>
 </article>""")
     content = f"""
-<p class="lede">Six self-contained scripts, each a small scientific experiment with a
+<p class="lede">{len(exs)} self-contained scripts, each a small scientific experiment with a
 known answer. Every script is downloadable, uses fixed seeds and asserts its own
 result. The <em>expected output</em> on each page is the real stdout of that script,
 captured on an Apple M4 Pro. Nothing on this site is simulated or executed in the browser.</p>
@@ -300,6 +318,7 @@ captured on an Apple M4 Pro. Nothing on this site is simulated or executed in th
 <code>.venv/bin/python</code>. The gradient example also needs the <code>jax</code> extra and an
 FFI-enabled build. Script-only changes are re-captured with
 <code>.venv/bin/python site-src/capture.py</code>.</div>
+<h2 id="experiments">Choose an experiment</h2>
 <div class="cards">{''.join(cards)}</div>
 <h2 id="more-examples">More examples in the repository</h2>
 <ul>
@@ -352,20 +371,28 @@ def prevnext_html(page_path: str, order: list[tuple[str, str]]) -> str:
 
 
 def render(layout: str, page_path: str, meta: dict, content: str, nav, order, source: str) -> tuple[str, list]:
-    content = expand(content, page_path)
-    content = highlight_blocks(content)
+    if source.startswith('site-src/'):
+        content = expand(content, page_path)
+        content = highlight_blocks(content)
     content, toc = add_heading_ids(content)
+    if not re.match(r'\s*<h1[\s>]', content):
+        content = f'<h1>{html.escape(meta["title"])}</h1>' + content
+    heading = re.match(r'\s*<h1[^>]*>.*?</h1>', content, re.S)
+    header, content = heading.group(), content[heading.end():]
     root = rel(page_path, "index.html")[:-len("index.html")] or "./"
     title = meta["title"]
+    outline = toc_html(toc)
     full_title = title if page_path == "index.html" else f"{title} | {SITE_NAME}"
-    own_h1 = re.match(r"\s*<h1[\s>]", content) is not None
-    header = "" if own_h1 else f'<h1>{html.escape(title)}</h1>'
     repl = {
+        "version": reference.version(),
         "title": html.escape(full_title),
         "description": html.escape(meta.get("description", "")),
         "root": root,
         "nav": nav_html(page_path, nav),
-        "toc": toc_html(toc),
+        "toc": outline,
+        "mobile_toc": ('<details class="mobile-toc"><summary>On this page</summary>' +
+                       outline.replace('id="toc-title"', 'id="mobile-title"').replace('aria-labelledby="toc-title"', 'aria-labelledby="mobile-title"') +
+                       '</details>') if outline else '',
         "header": header,
         "content": content,
         "prevnext": prevnext_html(page_path, order),
@@ -402,7 +429,10 @@ def check_links(out_dir: Path) -> list[str]:
     # 404.html is served at arbitrary depths and deliberately uses absolute URLs.
     pages = sorted(p for p in out_dir.rglob("*.html") if p.name != "404.html")
     for p in pages:
-        ids[p.resolve()] = set(ID_RE.findall(p.read_text()))
+        anchors = ID_RE.findall(p.read_text())
+        if len(set(anchors)) != len(anchors):
+            errors.append(f'{p}: duplicate anchor')
+        ids[p.resolve()] = set(anchors)
     gh_prefixes = (f"{REPO}/blob/{BRANCH}/", f"{REPO}/tree/{BRANCH}/")
     for p in pages:
         for href in HREF_RE.findall(p.read_text()):
@@ -432,9 +462,11 @@ def check_links(out_dir: Path) -> list[str]:
 
 # ---------------------------------------------------------------- main
 def build(out_dir: Path) -> None:
-    if out_dir.resolve() == SRC or SRC in out_dir.resolve().parents:
+    if out_dir.resolve() in (SRC, *SRC.parents) or SRC in out_dir.resolve().parents:
         raise SystemExit("error: refusing to write output inside site-src/")
     if out_dir.exists():
+        if any(out_dir.iterdir()) and not (out_dir / 'search-index.js').is_file():
+            raise SystemExit('error: refusing to replace a non-site directory')
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     layout = (SRC / "templates" / "layout.html").read_text()
@@ -443,34 +475,52 @@ def build(out_dir: Path) -> None:
     exs = load_examples()
 
     nav = [(s, list(items)) for s, items in NAV]
-    for s, items in nav:
-        if s == "Examples":
-            items.extend((ex["path"], ex["title"]) for ex in exs)
+    refs, directory, manifest = reference.pages(gh('').rstrip('/'), render_code, exs)
+    documents = list(guides.guides(rel, gh, render_code))
+    pages = refs + documents
     order = [it for _, items in nav for it in items]
-
-    pages: list[tuple[str, dict, str, str]] = []
+    sections = {}
+    for path, meta, _, source in documents:
+        category = source.split('/')[2] if source.startswith('docs/features/') else 'Overview'
+        sections.setdefault(category, []).append(f'<li><a href="{path}">{html.escape(meta["title"])}</a></li>')
+    library = ''.join(f'<h2>{label.capitalize()}</h2><ul>{"".join(items)}</ul>' for label, items in sections.items())
     for f in sorted((SRC / "pages").glob("*.html")):
         raw = f.read_text()
         m = META_RE.match(raw)
         if not m:
             raise SystemExit(f"error: {f.name} has no <!--meta {{...}} --> header")
-        pages.append((f.name, json.loads(m.group(1)), raw[m.end():], f"site-src/pages/{f.name}"))
+        body = raw[m.end():].replace('{{namespaces}}', directory).replace('{{library}}', library)
+        pages.append((f.name, json.loads(m.group(1)), body, f"site-src/pages/{f.name}"))
     meta, content = examples_index(exs)
     pages.append(("examples/index.html", meta, content, "site-src/examples/examples.json"))
     for ex in exs:
-        meta, content = example_page(ex)
+        meta, content = example_page(ex, manifest)
         pages.append((ex["path"], meta, content, f"site-src/examples/{ex['id']}.py"))
 
+    if len(pages) != len({p[0] for p in pages}):
+        raise ValueError('Duplicate page path')
     search = []
     for path, meta, content, source in pages:
         htm, _ = render(layout, path, meta, content, nav, order, source)
+        # Guide links stay on the site, including those from curated entry points.
+        for target, _, _, origin in documents:
+            if origin != source:
+                htm = htm.replace('href="' + gh(origin) + '"', 'href="' + rel(path, target) + '"')
+                htm = htm.replace('href="' + gh(origin) + '#', 'href="' + rel(path, target) + '#')
         dest = out_dir / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(htm)
-        main = re.search(r'<main[^>]*>(.*)</main>', htm, re.S).group(1)
-        main = re.sub(r'<nav class="(toc|prevnext)".*?</nav>', " ", main, flags=re.S)
+        main = re.search(r'<article class="prose">(.*)</article>', htm, re.S).group(1)
+        main = re.sub(r'<details class="mobile-toc">.*?</details>', ' ', main, flags=re.S)
         search += sections_for_search(main, path, meta["title"])
 
+    indexed = {e['u'] for e in search}
+    for name, item in manifest.items():
+        if item['url'] not in indexed:
+            raise ValueError(f'Unsearchable API: {name}')
+    (out_dir / 'api-index.json').write_text(json.dumps(manifest, indent=2))
+    print(f'{len(manifest)} API entries, {len(documents)} guides, {len(exs)} captured scripts')
+    shutil.copytree(REPO_ROOT / 'docs/images', out_dir / 'docs/images')
     # Static assets, downloadable scripts, and repository images.
     shutil.copytree(SRC / "assets", out_dir / "assets")
     for ex in exs:

@@ -1,0 +1,54 @@
+<!--meta {"title":"Performance and numerical accuracy", "description":"Completed M4 Pro measurements with host transfers, resident execution, reference errors, variability and reproduction commands."} -->
+<p class="lede">A GPU kernel time does not answer how long a host application waits. These measurements separate the two. Unless otherwise noted, timings below are medians ± median absolute deviation over 31 completed samples on one Apple M4 Pro.</p>
+<h2>Returning results to the host</h2>
+<p>Float32 inputs, milliseconds. Resident excludes transfers. Host-to-host includes uploads and output downloads. Setup and compilation are excluded. Ratios divide CPU host time by GPU host-to-host time.</p>
+<table><thead><tr><th>Workload</th><th>CPU reference</th><th>GPU resident</th><th>GPU host-to-host</th><th>CPU / GPU host-to-host</th></tr></thead><tbody>
+<tr><td>16,384 symmetric 6 × 6 eigenproblems, both outputs</td><td>NumPy 36.843 ± 0.307</td><td>1.686 ± 0.041</td><td>1.743 ± 0.156</td><td>21.14×</td></tr>
+<tr><td>4,096 thin 12 × 5 SVDs, all outputs</td><td>NumPy 19.026 ± 0.190</td><td>2.532 ± 0.078</td><td>2.566 ± 0.147</td><td>7.42×</td></tr>
+<tr><td>1,024 signals × 1,024 samples, 31-tap FIR</td><td>SciPy 6.843 ± 0.087</td><td>1.371 ± 0.043</td><td>1.782 ± 0.092</td><td>3.84×</td></tr>
+<tr><td>Row template dot, 1,024 × 1,024</td><td>NumPy 0.128 ± 0.003</td><td>0.405 ± 0.028</td><td>0.962 ± 0.026</td><td>0.13×</td></tr>
+</tbody></table>
+<p><strong>When the CPU wins:</strong> the template dot takes 116 µs with warmed JAX CPU JIT and 204 µs on resident MLX GPU. Forcing MetalSci map-reduce fusion takes 945 µs despite saving 4 MiB of scratch. Fewer intermediate arrays do not guarantee lower latency.</p>
+<h2>What error did the speed cost?</h2>
+<p>Measured against float64 checks, the maximum SVD reconstruction error was 3.02 × 10⁻⁶ on Metal versus 3.94 × 10⁻⁷ for NumPy. Maximum eigenpair residuals were 1.65 × 10⁻⁶ versus 3.22 × 10⁻⁷. NumPy was more accurate in both tests. For the template dot the maximum absolute error was 4.07 × 10⁻⁶ on MetalSci versus 1.34 × 10⁻⁵ for JAX CPU. These are observations, not uniform error bounds.</p>
+<p><a href="docs/features/linalg/LINALG.html">Factorisation checks</a> · <a href="docs/features/engineering/RESIDENT_PIPELINES.html">Application timings</a> · <a href="numerics.html">Reproducibility versus accuracy</a></p>
+<h2>Comparing execution strategies inside MetalSci</h2>
+<p>Resident inputs; timings in microseconds. The shared-product calculation doubles a product, adds that product 42 times and subtracts it once. The compiled result matches eager output bit for bit. This deliberately measures the cost of many small submissions.</p>
+<table><thead><tr><th>Input</th><th>Eager</th><th>Native DAG</th><th>Eager / compiled</th></tr></thead><tbody>
+<tr><td>32 × 256</td><td>5381 ± 168</td><td>187 ± 13</td><td>28.73×</td></tr>
+<tr><td>256 × 256</td><td>5812 ± 83</td><td>297 ± 4</td><td>19.58×</td></tr>
+<tr><td>1024 × 256</td><td>6704 ± 147</td><td>739 ± 18</td><td>9.08×</td></tr></tbody></table>
+<p>For 16,384 × 16 values in 256 groups, stable tiled reduction took 375 ± 51 µs versus serial 2536 ± 444 µs, with identical bits. For 16 matrices of order 64, LU panels of width 8 took 1362 ± 14 µs versus 1901 ± 11 µs for width 16. Label skew, shape and hardware affect these choices. <a href="guide.html#calibrate-on-your-machine">Measure local schedules</a>.</p>
+<h2>What does replay save?</h2>
+<p>For <a href="examples/projection.html">batched projection and row normalisation</a> with 32 products of (128 × 128) by (128 × 256), graph construction cost 424 µs and the plan reserved 8,421,376 scratch bytes. The following warmed times exclude setup.</p>
+<table><thead><tr><th>Data boundary</th><th>Method</th><th>µs</th></tr></thead><tbody>
+<tr><td>Resident</td><td>Eager operations</td><td>1823 ± 130</td></tr>
+<tr><td>Resident</td><td>Cached function, independent output</td><td>883 ± 84</td></tr>
+<tr><td>Resident</td><td>Serial graph, reused output</td><td>551 ± 49</td></tr>
+<tr><td>Resident</td><td>Graph with SIMD standard deviation</td><td>495 ± 61</td></tr>
+<tr><td>Host to host</td><td>Serial graph with transfers</td><td>1130 ± 107</td></tr>
+<tr><td>Host to host</td><td>NumPy float32</td><td>1218 ± 32</td></tr>
+</tbody></table>
+<p>Serial replay was 3.31× faster than eager MetalSci. The host timings overlap in their variation, so they do not establish an advantage over NumPy. SIMD changes the reduction order. See <a href="docs/features/engineering/RESIDENT_PIPELINES.html">measurement details</a> and <a href="docs/features/engineering/SCALING.html">comparisons across frameworks</a>.</p>
+<h2>Matrix multiplication across frameworks</h2>
+<p>Independent comparison, 11 samples. Square float32 products in microseconds, with GPU operands already resident. Small matrices favour CPU BLAS. At order 2048 the MPS results are close enough that the measurements do not separate PyTorch and MetalSci reliably.</p>
+<table><thead><tr><th>Implementation</th><th>512 × 512</th><th>2048 × 2048</th></tr></thead><tbody>
+<tr><td>NumPy</td><td>112 ± 6</td><td>5341 ± 128</td></tr>
+<tr><td>Accelerate</td><td>120 ± 6</td><td>5281 ± 97</td></tr>
+<tr><td>JAX CPU</td><td>206 ± 11</td><td>5929 ± 61</td></tr>
+<tr><td>PyTorch MPS</td><td>238 ± 26</td><td>4198 ± 149</td></tr>
+<tr><td>MLX GPU</td><td>246 ± 26</td><td>3931 ± 152</td></tr>
+<tr><td>MetalSci MPS</td><td>311 ± 36</td><td>4166 ± 84</td></tr>
+</tbody></table>
+<p><a href="docs/features/engineering/SCALING.html">Full results, setup and clustering quality comparisons</a>. The comparison scripts require the frameworks being timed.</p>
+<h2>Reproduce the measurements</h2>
+<p>Use the <a href="install.html">development checkout</a> with NumPy, SciPy, JAX and MLX for the comparison arms. Run one benchmark at a time on an idle machine. Check the printed device and error values before comparing ratios.</p>
+<pre><code class="language-bash">python -m metalsci info
+python benchmarks/linalg/bench_small_factors.py --batch 16384 --n 6 --reps 31
+python benchmarks/linalg/bench_small_factors.py --batch 4096 --svd-rows 12 --n 5 --reps 31
+python benchmarks/core/bench_applications.py --reps 31
+python benchmarks/core/bench_execution.py --replay --reps 31
+python benchmarks/core/bench_pipelines.py --reps 31
+python benchmarks/core/bench_compare.py --size 512 --reps 11
+python benchmarks/core/bench_compare.py --size 2048 --reps 11</code></pre>
+<p>For grouped reductions run <code>ms.scheduling.calibrate(16384, 16, 31, grouped=True)</code>. To compare repeated runs, group only matching environments in the <a href="docs/features/engineering/EXECUTION.html#fleet-histories-and-verification">fleet history</a>. No cross-generation speed claims are implied.</p>

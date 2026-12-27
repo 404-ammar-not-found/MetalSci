@@ -1,37 +1,28 @@
 <!--meta {"title": "Python API", "section": "Reference",
-"description": "Reference for the MetalSci Python API: repro, solve, refine.batched_solve, bsolve, optimize.curve_fit, reduce_sum, matmul and routing."} -->
-<p class="lede">The public surface of <code>import metalsci</code>. Signatures are taken from
-<a href="{{tree:python/metalsci}}"><code>python/metalsci/</code></a>, and the docstrings there are
-authoritative. Arrays are NumPy unless stated. The native library is loaded on first use.</p>
-
-<div class="callout"><strong>Diagnostics are part of the result.</strong> Every solver and fitter can report
-failure through <code>converged</code>, <code>status</code>, <code>pivmin</code> or <code>LinAlgError</code>.
-Check them before using the numbers. Explicit <code>curve_fit</code> backends never fall back.
-<code>METALSCI_DEVICE</code> overrides every <code>device=</code> argument, including explicit ones.</div>
-
+"description": "Searchable MetalSci Python namespaces, tensor methods, numerical operations, optional integrations and execution plans."} -->
+<p class="lede">Browse functions, types, methods and constants by namespace. In examples, <code>ms</code> means <code>import metalsci as ms</code>. Import optional integrations such as <code>metalsci.mlx</code> separately.</p>
+<h2 id="namespaces">Namespace directory</h2>
+{{namespaces}}
+<p><a href="api-index.json" download>Download the symbol inventory (JSON)</a> · <a href="docs/API.html#registered-operations">Registered operations</a></p>
+<h2 id="recipes">Selected numerical recipes</h2>
+<p>Inspect solver and fitter diagnostics before using results. Explicit curve-fit backends do not silently fall back.</p>
 <h2 id="repro">Reproducible sums and dot products</h2>
-<pre><code class="language-python">metalsci.repro.sum(x, *, device="gpu", groups=0, tg=0) -&gt; np.float32
-metalsci.repro.dot(x, y, *, device="gpu", groups=0, tg=0) -&gt; np.float32
-metalsci.repro.gemv(A, x, *, device="gpu", groups=0, tg=0) -&gt; np.ndarray
-metalsci.repro.sum_axis0(a, *, groups=0, tg=0) -&gt; np.ndarray
-metalsci.repro.residual(A, x, b, *, device="gpu", groups=0, tg=0) -&gt; np.ndarray   # f64 b - A x</code></pre>
-<p>Each result is the <strong>correctly rounded exact</strong> value: one round-to-nearest-even of an exact
+<p><a href="reference/metalsci.repro.html#metalsci-repro-sum"><code>metalsci.repro.sum</code></a> · <a href="reference/metalsci.repro.html#metalsci-repro-dot"><code>metalsci.repro.dot</code></a> · <a href="reference/metalsci.repro.html#metalsci-repro-gemv"><code>metalsci.repro.gemv</code></a> · <a href="reference/metalsci.repro.html#metalsci-repro-sum_axis0"><code>metalsci.repro.sum_axis0</code></a> · <a href="reference/metalsci.repro.html#metalsci-repro-residual"><code>metalsci.repro.residual</code></a></p>
+<p>For sums and dot products the result is the <strong>correctly rounded exact</strong> value: one round-to-nearest-even of an exact
 integer superaccumulator. The bits therefore do not depend on thread count, threadgroup size, input
 order or batch split, and the GPU matches the CPU reference (<code>device="cpu"</code>) bit for bit.
 <code>groups</code> and <code>tg</code> set the launch shape (0 means default), so tests can show that they
-do not matter. <code>residual</code> computes <code>b − Ax</code> in float64 to within about 2⁻⁴⁸ relative.
+do not matter. <code>residual</code> returns float64 values for <code>b − Ax</code> rounded to a float32 pair. The roughly 48-bit accuracy applies to the represented inputs, not arbitrary binary64 data.
 <code>sum_resident</code> and <code>dot_resident</code> accept a <code>DeviceBuffer</code> without a host copy.</p>
 <p>At 2²⁴ resident inputs it measured 0.834 ms against 0.478 ms for the plain tree sum.
 <a href="{{gh:docs/features/numerics/REPRODUCIBLE_REDUCTIONS.md}}">Design and measurements</a> ·
 <a href="{{link:examples/reproducible_sum.html}}">Example</a></p>
 
 <h2 id="solve">Dense positive definite systems</h2>
-<pre><code class="language-python">metalsci.solve(A, b, precision="f64", assume="spd", return_info=False, device="auto", *,
-               max_iter=10, reproducible=False, groups=0, tg=256)
-# -&gt; x (float64)  or  (x, RefineInfo) when return_info=True</code></pre>
+<p><a href="reference/metalsci.html#metalsci-solve"><code>metalsci.solve</code></a></p>
 <p>Solves <code>Ax = b</code> for a real, symmetric positive definite <code>A</code> and a vector <code>b</code>.
 <code>device="gpu"</code> uses an f32 Cholesky factor on Metal, Accelerate triangular solves on shared memory,
-and float64 residual correction. <code>reproducible=True</code> selects the exact Metal residual.
+and float64 residual correction. <code>reproducible=True</code> selects reproducible residual accumulation on paired-float inputs.
 <code>precision="f32"</code> skips correction. The CPU arm uses LAPACK. Ordinary <code>auto</code> routing
 prefers the CPU on an M4 Pro.</p>
 <p><code>RefineInfo</code> has <code>iters</code>, <code>converged</code>, <code>final_bwd_err</code>,
@@ -42,12 +33,10 @@ for an ill-conditioned matrix.
 <a href="{{link:examples/refined_solve.html}}">Example</a></p>
 
 <h2 id="refine-batched-solve">Iterative refinement for small systems</h2>
-<pre><code class="language-python">x = metalsci.refine.batched_solve(A, b, *, iters=5, limbs=3, return_info=False)
-x, info = metalsci.refine.batched_solve(A, b, return_info=True)
-# A [..., n, n], b [..., n], 2 &lt;= n &lt;= 8, any real dtype; returns float64 x shaped like b</code></pre>
+<p><a href="reference/metalsci.refine.html#metalsci-refine-batched_solve"><code>metalsci.refine.batched_solve</code></a></p>
 <p>Each GPU thread runs an f32 LU with partial pivoting for one system, then up to <code>iters</code>
 refinement steps. The residual uses three f32 limbs (about 72 bits) and exact <code>two_prod</code> products.
-Systems are scaled by exact powers of two, so any finite float64 magnitude works.
+Power-of-two scaling reduces overflow risk but cannot preserve arbitrary dynamic range.
 <code>info</code> is a dict of arrays:</p>
 <ul>
   <li><code>pivmin</code>: min|U<sub>kk</sub>| / max|U<sub>kk</sub>|, or exactly 0 for a singular, NaN or Inf system. It flags singularity, not conditioning.</li>
@@ -58,20 +47,14 @@ Systems are scaled by exact powers of two, so any finite float64 magnitude works
 <a href="{{link:examples/batched_refined_solve.html}}">Example</a></p>
 
 <h2 id="batched-solve">Batched float32 solves</h2>
-<pre><code class="language-python">x = metalsci.batched_solve(A, rhs, return_pivmin=False, spd=False, device="auto")
-# A [batch, n, n], rhs [batch, n], n in [2, 8]; float32</code></pre>
+<p><a href="reference/metalsci.html#metalsci-batched_solve"><code>metalsci.batched_solve</code></a></p>
 <p>One GPU thread per system runs LU with partial pivoting, or Cholesky when <code>spd=True</code>.
 With host operands, the GPU wins from about 5,000 systems (n = 6), and <code>auto</code> routes on that
 crossover. <code>batched_solve_resident</code> works on <code>DeviceBuffer</code>s.
 <a href="{{gh:docs/features/linalg/BATCHED_SOLVE.md}}">BATCHED_SOLVE.md</a></p>
 
 <h2 id="bsolve">Differentiable solves in JAX</h2>
-<pre><code class="language-python">from metalsci import bsolve
-x = bsolve.solve(A, b)                       # A [..., n, n], b [..., n], n in 1..8
-X = bsolve.solve(A, B)                       # B [..., n, k]: k right-hand sides
-x = bsolve.solve(S, b, spd=True)             # Cholesky; reads only the lower triangle
-x, pivmin = bsolve.solve_with_pivmin(A, b)   # pivmin == 0.0 flags singular/NaN systems
-bsolve.available()                           # True when the FFI handlers are built</code></pre>
+<p><a href="reference/metalsci.bsolve.html#metalsci-bsolve-solve"><code>metalsci.bsolve.solve</code></a> · <a href="reference/metalsci.bsolve.html#metalsci-bsolve-solve_with_pivmin"><code>metalsci.bsolve.solve_with_pivmin</code></a> · <a href="reference/metalsci.bsolve.html#metalsci-bsolve-available"><code>metalsci.bsolve.available</code></a></p>
 <p>This is an XLA FFI custom call. It works with <code>jax.jit</code>, <code>vmap</code> and reverse mode, and it
 returns float32. The backward pass is a second batched GPU solve: for cotangent <code>g</code>, solve
 <code>Aᵀv = g</code>, then <code>Ā = −vxᵀ</code> and <code>b̄ = v</code>. The surrounding JAX program runs on the
@@ -82,10 +65,7 @@ CPU backend, and operands are copied per call. Requires the <code>jax</code> ext
 <a href="{{tree:examples/control}}">Control examples</a></p>
 
 <h2 id="curve-fit">Batched least squares</h2>
-<pre><code class="language-python">result = metalsci.optimize.curve_fit(
-    model, x, y, initial=None, *, max_iter=40, backend=None, precision=None,
-    weights=None, loss="linear", f_scale=1., bounds=None,
-    covariance=False, absolute_sigma=False)</code></pre>
+<p><a href="reference/metalsci.optimize.html#metalsci-optimize-curve_fit"><code>metalsci.optimize.curve_fit</code></a></p>
 <table aria-label="Built-in models">
 <thead><tr><th>Model</th><th>Parameters, in order</th><th>Backend</th></tr></thead>
 <tbody>
@@ -113,8 +93,10 @@ GPU-resident MLX arrays.
 
 <h2 id="fit-peaks">Map overlapping peaks with optimize.fit_peaks</h2>
 <p>Fit two overlapping Gaussian peaks and a linear background independently at each pixel. The synthetic cube has 48 × 48 pixels and 161 wavelengths. The starting values are shared, but the true peak locations vary across the image.</p>
-<pre><code class="language-python">from metalsci.optimize import fit_peaks
+<pre><code class="language-python">from examples.scientific.hyperspectral_peaks import make_cube
+from metalsci.optimize import fit_peaks
 
+x, cube, _, _ = make_cube()
 fit = fit_peaks(x, cube, 2, background="linear", backend="metal",
                 initial=[[1, 518.7, 1], [1, 521.3, 1.2]])
 centres = fit.centers[fit.converged]</code></pre>
@@ -132,10 +114,9 @@ centres = fit.centers[fit.converged]</code></pre>
 <li><a href="{{link:resident.html}}#routing"><code>optimize.calibration.use_fit_profile</code></a>: apply measured routes to eligible host fits.</li>
 </ul>
 <h2 id="reduce-sum">Compensated summation</h2>
-<pre><code class="language-python">metalsci.reduce_sum(x, compensated=True) -&gt; float
-metalsci.reduce_sum_resident(buf, n, compensated=True) -&gt; float</code></pre>
-<p>Neumaier summation keeps a <code>(sum, compensation)</code> pair that merges associatively across threads and
-passes. It is bandwidth-bound and costs the same as the plain tree sum, but gives no bitwise guarantee.
+<p><a href="reference/metalsci.html#metalsci-reduce_sum"><code>metalsci.reduce_sum</code></a> · <a href="reference/metalsci.html#metalsci-reduce_sum_resident"><code>metalsci.reduce_sum_resident</code></a></p>
+<p>Neumaier summation keeps a <code>(sum, compensation)</code> pair that merges corrections across threads and
+passes. It was bandwidth-bound and close in cost to the plain tree sum on the measured large input, but gives no bitwise guarantee.
 Use <code>repro.sum</code> when you need one.
 <a href="{{gh:docs/features/core/COMPENSATED_REDUCTIONS.md}}">COMPENSATED_REDUCTIONS.md</a> ·
 <a href="{{link:examples/compensated_sum.html}}">Example</a></p>
@@ -144,18 +125,18 @@ Use <code>repro.sum</code> when you need one.
 <table aria-label="Other entry points">
 <thead><tr><th>Function</th><th>Purpose</th></tr></thead>
 <tbody>
-<tr><td><code>cholesky(a, device="auto")</code></td><td>Blocked GPU Cholesky that returns L. It raises <code>LinAlgError</code> when A is not SPD. <a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">Doc</a></td></tr>
-<tr><td><code>df64_binop(a, b, op="add", device="auto")</code></td><td>Double-single (~48-bit) elementwise arithmetic on float64 inputs. <a href="{{gh:docs/features/numerics/DF64_PRECISION.md}}">Doc</a></td></tr>
-<tr><td><code>matmul(a, b, device="auto")</code></td><td><code>jnp.matmul</code> semantics on <code>"mps"</code>, <code>"metal"</code>, <code>"cpu"</code> or <code>"auto"</code>. Returns a JAX array.</td></tr>
-<tr><td><code>ffi.matmul(a, b)</code></td><td>A Metal matmul inside <code>jax.jit</code> through the XLA FFI.</td></tr>
-<tr><td><code>Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto")</code></td><td>A resident GPU MLP trainer. <a href="{{gh:docs/features/nn/CHUNKED_TRAINING.md}}">Doc</a></td></tr>
+<tr><td><a href="reference/metalsci.html#metalsci-cholesky"><code>metalsci.cholesky</code></a></td><td>Blocked GPU Cholesky that returns L. It raises <code>LinAlgError</code> when A is not SPD. <a href="{{gh:docs/features/linalg/GPU_CHOLESKY.md}}">Doc</a></td></tr>
+<tr><td><a href="reference/metalsci.html#metalsci-df64_binop"><code>metalsci.df64_binop</code></a></td><td>Double-single (~48-bit) elementwise arithmetic on float64 inputs. <a href="{{gh:docs/features/numerics/DF64_PRECISION.md}}">Doc</a></td></tr>
+<tr><td><a href="reference/metalsci.html#metalsci-matmul"><code>metalsci.matmul</code></a></td><td>Host inputs return a JAX array. Resident matrices return a resident result. See <a href="reference/metalsci.linalg.html#metalsci-linalg-matmul">matmul</a> for device and shape restrictions.</td></tr>
+<tr><td><a href="reference/metalsci.ffi.html#metalsci-ffi-matmul"><code>metalsci.ffi.matmul</code></a></td><td>A Metal matmul inside <code>jax.jit</code> through the XLA FFI.</td></tr>
+<tr><td><a href="reference/metalsci.html#metalsci-Mlp"><code>metalsci.Mlp</code></a></td><td>A two-layer trainer with CPU and resident GPU implementations. <a href="{{gh:docs/features/nn/CHUNKED_TRAINING.md}}">Doc</a></td></tr>
 <tr><td><code>DeviceBuffer</code>, <code>device_name()</code>, <code>library_path()</code></td><td>Resident buffers and runtime introspection.</td></tr>
 </tbody>
 </table>
 
 <h2 id="routing">Device routing and environment</h2>
 <p>Operations with a measured CPU/GPU crossover accept <code>device="auto" | "gpu" | "cpu"</code>.
-Residency moves crossovers a long way. For example, df64 on host operands always loses to the CPU,
+Residency moves crossovers a long way. For example, df64 on host operands lost to the CPU on the tested shapes,
 but resident df64 wins from about 4M elements.</p>
 <table aria-label="Environment variables">
 <thead><tr><th>Variable</th><th>Effect</th></tr></thead>

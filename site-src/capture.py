@@ -13,6 +13,7 @@ that exits nonzero is reported and its previous capture is left untouched.
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import json
 import platform
 import subprocess
@@ -60,7 +61,8 @@ def main(names: list[str]) -> int:
                   file=sys.stderr)
             continue
         (OUT / f"{ex['id']}.txt").write_text(r.stdout)
-        record = dict(env, captured=_dt.date.today().isoformat(), exit_code=0)
+        digest = hashlib.sha256((script.read_text() + '\0' + r.stdout).encode()).hexdigest()
+        record = dict(env, sha256=digest, captured=_dt.date.today().isoformat(), exit_code=0)
         (OUT / f"{ex['id']}.json").write_text(json.dumps(record, indent=2) + "\n")
         print(r.stdout)
     return 1 if failed else 0

@@ -1,0 +1,1 @@
+row order: [1 2 0] inverse residual: 1.341104507446289e-07

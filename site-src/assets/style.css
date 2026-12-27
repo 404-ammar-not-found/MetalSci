@@ -288,7 +288,27 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .search-status:empty { display: none; }
 
 /* ---------- responsive ---------- */
+.topic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .85rem; }
+.topic-grid a { display: block; padding: 1.1rem; border: 1px solid var(--line); border-top: 3px solid var(--accent); text-decoration: none; color: var(--fg-soft); }
+.topic-grid a:hover, .topic-grid a:focus-visible { background: var(--accent-soft); }
+.topic-grid strong { display: block; font-size: 1.12rem; margin-bottom: .25rem; color: var(--heading); }
+.namespace-list { columns: 15rem; padding-left: 1.25rem; }
+.namespace-list li { break-inside: avoid; }
+.signature { border-left: 3px solid var(--accent); padding: .75rem 1rem; background: var(--bg-sunk); }
+.contract { white-space: pre-wrap; }
+.prose .api-meta, .trail { color: var(--fg-soft); font-size: .92rem; margin-bottom: .6rem; }
+.prose img { max-width: 100%; height: auto; }
+.prose h4 { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.toc, .sidenav, .search { overflow-wrap: anywhere; }
+.mobile-toc { display: none; margin: 0 0 1.4rem; }
+.mobile-toc summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: .6rem 0; }
+.mobile-toc .toc { max-height: 48vh; overflow-y: auto; }
+.mobile-toc .toc a { display: block; padding: .3rem 0; }
+#mobile-title { position: absolute; clip-path: inset(100%); }
+body.nav-open { overflow: hidden; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 1240px) {
+  .mobile-toc { display: block; }
   .shell { grid-template-columns: 248px minmax(0, 1fr); }
   .toc-col { display: none; }
 }
@@ -328,5 +348,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 @media print {
   .topbar, .sidebar, .toc-col, .prevnext, .copy-btn, .actions { display: none !important; }
   .shell { display: block; }
+  .mobile-toc { display: none; }
   .code pre { white-space: pre-wrap; }
 }

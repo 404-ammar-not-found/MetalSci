@@ -1,5 +1,83 @@
 [
   {
+    "id": "projection",
+    "title": "Compile a batched projection",
+    "api": "ms.compile · ms.Tensor.std",
+    "doc": "docs/features/core/COMPILATION.md",
+    "summary": "Normalise the rows of a batch of matrix products. Reuse a trace across batch sizes.",
+    "read": "Each row has zero mean to float32 precision. The cache hit counts reuse of a concrete shape, not just the Python trace.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.compile",
+      "Tensor.std"
+    ]
+  },
+  {
+    "id": "indexed_energy",
+    "title": "Measure integer energy without rounding",
+    "api": "ms.compile_pointwise · ms.masked_select",
+    "doc": "docs/features/core/TENSORS.md",
+    "summary": "Broadcast integer weights, share a producer, then select active rows.",
+    "read": "The repeated row index uses the last assigned value. Products and the terminal sum stay in int64.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.compile_pointwise",
+      "ms.masked_select"
+    ]
+  },
+  {
+    "id": "factor_check",
+    "title": "Check a pivoted LU and inverse",
+    "api": "ms.linalg.batched_lu · ms.linalg.batched_inv",
+    "doc": "docs/features/linalg/LINALG.md",
+    "summary": "Factor a matrix whose first pivot requires a row swap.",
+    "read": "The permutation is the final row order. Check the product against permuted input and the inverse against the identity.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.linalg.batched_lu",
+      "batched_inv"
+    ]
+  },
+  {
+    "id": "sparse_system",
+    "title": "Verify a sparse solution",
+    "api": "ms.sparse.CSR · ms.sparse.cg",
+    "doc": "docs/features/engineering/SCALING.md",
+    "summary": "Solve a tridiagonal positive definite system and recompute the residual.",
+    "read": "The independent residual tests the returned solution, not only the recurrence used to stop CG. For this pattern ILU needs no fill.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.sparse.CSR",
+      "ms.sparse.cg"
+    ]
+  },
+  {
+    "id": "spectrum",
+    "title": "Filter a signal and find its frequency",
+    "api": "ms.signal.fir · ms.fft.fftn",
+    "doc": "docs/features/engineering/RESIDENT_PIPELINES.md",
+    "summary": "Smooth two tones with a causal filter before a prime-length transform.",
+    "read": "Only positive frequencies are searched. The three-tap filter attenuates the higher tone. A zero initial state changes the first two samples.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.signal.fir",
+      "ms.fft.fftn"
+    ]
+  },
+  {
+    "id": "decay",
+    "title": "Integrate exponential decay",
+    "api": "ms.integrate.rk23 · ms.integrate.simpson",
+    "doc": "docs/features/engineering/RESIDENT_PIPELINES.md",
+    "summary": "Check a final state and a definite integral against analytic answers.",
+    "read": "RK23 adapts its step size. Simpson uses an odd number of samples with fixed spacing. The two results should add to one.",
+    "requires": "MetalSci and NumPy",
+    "tags": [
+      "ms.integrate.rk23",
+      "simpson"
+    ]
+  },
+  {
     "id": "reproducible_sum",
     "title": "Bitwise-reproducible sums",
     "summary": "Permute a million float32 values, change the GPU launch shape, switch to the CPU: metalsci.repro.sum returns one bit pattern, the correctly rounded exact sum.",

@@ -1,0 +1,76 @@
+<!--meta {"title":"Tensors and data movement", "description":"Create arrays, slice layouts, choose storage, control GPU allocations and exchange data with NumPy, SciPy, JAX and MLX."} -->
+<p class="lede">Build the input once, keep intermediate arrays resident and download only what the next consumer needs. These examples use <code>import metalsci as ms</code>.</p>
+<h2>Start with shapes</h2>
+<pre><code class="language-python">import metalsci as ms
+
+rng = ms.random.Generator(42)
+x = rng.normal((64, 128))
+bias = ms.ones(128)
+y = x + bias
+print(y.shape)  # (64, 128)</code></pre>
+<p>Broadcasting aligns trailing dimensions: lengths must match or one must be 1. A bias per row needs shape <code>(64, 1)</code>. Matrix products are stricter: <code>ms.bmm</code> requires equal batch counts. The <a href="reference/metalsci.random.html">generator</a> uses a local NumPy PCG64 stream and uploads each array; it is not a device RNG.</p>
+<h2>Slice, gather or mutate</h2>
+<pre><code class="language-python">import metalsci as ms
+
+x = ms.tensor([[1, -2, 3], [4, 5, -6]])
+view = x[:, ::-1]
+rows = x[[1, 0]]
+x[x &lt; 0] = 0
+print(view.numpy())  # sees the writes in reverse column order
+print(rows.numpy())  # independent snapshot</code></pre>
+<p>Basic slices retain a storage reference. Use <code>.contiguous()</code> when a dense input is required. Integer arrays gather into independent storage. Assignment broadcasts to the selection, snapshots aliases and gives the last occurrence of a repeated index precedence. For a partial mask or zero matches use <a href="reference/metalsci.html#metalsci-masked_select">masked_select</a>; ordinary full-mask indexing of dense arrays rejects empty selections.</p>
+<p>To represent an empty batch, use <code>ms.zeros((0, 128), allow_zero=True)</code>. A sum across zero samples returns zero; a mean returns NaN. Empty layouts do not allocate GPU buffers. Specialised solvers still require positive dimensions.</p>
+<h2>Choose a representation</h2>
+<table><thead><tr><th>Storage</th><th>Computation and limits</th></tr></thead><tbody>
+<tr><td>float32</td><td>Default real tensor. No native float64 on Metal.</td></tr>
+<tr><td>float16, bfloat16</td><td>Two-byte storage. Eager arithmetic widens to float32. Homogeneous compiled pointwise expressions round at each instruction. Native bfloat requires compatible hardware and tools.</td></tr>
+<tr><td>int32, int64</td><td>Exact in-range uploads. Arithmetic and sums wrap modulo the storage width. Mixed widths widen to int64. No integer division.</td></tr>
+<tr><td>complex64</td><td>Use <code>ms.fft.ComplexTensor.from_numpy</code>. Pairs support broadcasting, conjugation, sums and matrix products.</td></tr>
+<tr><td>bool</td><td>Comparison masks. Use <code>ms.compare</code> for numerical equality and <code>ms.where</code> for conditional selection, not a Python truth test.</td></tr>
+</tbody></table>
+<p>Integer and floating arithmetic is strict by default. <code>with ms.dtypes.promotion():</code> allows float32 conversion, which can round integers above 2²⁴. See <a href="reference/metalsci.dtypes.html">promotion rules</a> and the <a href="examples/indexed_energy.html">integer energy example</a>.</p>
+<h2>Reuse storage and schedule work</h2>
+<pre><code class="language-python">import metalsci as ms
+
+with ms.MemoryPool(max_bytes=8 * 1024**2):
+    x = ms.ones((128, 256))
+    dest = ms.empty(x.shape)
+    ms.add(x, 2, out=dest)
+    with ms.compile_graph(lambda a: (a * a).sum(1), dest) as graph:
+        job = graph.submit(dest)
+        result = job.wait()
+        print(result.numpy()[0])  # 2304
+print(ms.memory.stats())</code></pre>
+<p>Write before reading <code>empty</code>. Use a live, matching, disjoint destination where <code>out=</code> is accepted. A graph reuses output storage, so consume the result before replay. Keep inputs unchanged until completion. One graph supports one outstanding submission. <a href="reference/metalsci.memory.html">Memory statistics</a> count owned buffers, not private driver allocations. <code>empty_cache()</code> releases idle workspace, not live tensors.</p>
+<h2>Decide what to compile</h2>
+<ul><li><a href="reference/metalsci.html#metalsci-compile">ms.compile</a> returns independent snapshots by default. Use <code>dynamic=True</code> for fixed ranks or <code>dynamic="ranks"</code> for several ranks. Native plans specialise per shape. Clear the cache after changing captured scalar constants.</li>
+<li><a href="reference/metalsci.html#metalsci-compile_pointwise">compile_pointwise</a> reuses typed arithmetic across shapes. Enable <code>dag=True</code> for shared intermediates and <code>broadcast=True</code> for different shapes. A single-axis sum must be terminal.</li>
+<li><a href="reference/metalsci.html#metalsci-MatrixReductionPlan">MatrixReductionPlan</a> binds runtime dimensions for a fixed matrix and reduction topology. It does not trace arbitrary Python.</li></ul>
+<p><code>fusion="measure"</code> on <code>ms.compile</code> downloads eligible example outputs to compare bits and times completed candidates. This is an opt-in cost, not proof of equality for every input. See <a href="docs/features/core/COMPILATION.html">compiler limits</a>.</p>
+<pre><code class="language-python">import metalsci as ms
+
+@ms.compile_pointwise(dag=True, broadcast=True)
+def energy(x, scale):
+    z = x * scale
+    return (z * z).sum(-1)
+
+for rows in (4, 8):
+    x = ms.ones((rows, 16), dtype=ms.int32)
+    scale = ms.full(16, 2, dtype=ms.int32)
+    result = energy(x, scale)
+    assert result.numpy().tolist() == [64] * rows
+print(energy.cache_info())
+energy.cache_clear()</code></pre>
+<p>The scale vector is reused across rows. The product feeds both operands of the square; <code>dag=True</code> keeps that shared value. Changing the row count does not require a new typed program. The cache key includes input count and dtype, not the concrete layout.</p>
+<h2 id="interop">Cross framework boundaries explicitly</h2>
+<p><a href="reference/metalsci.interop.html">ms.interop</a> provides <code>from_numpy</code>, <code>from_jax</code>, <code>from_mlx</code> and corresponding <code>to_*</code> functions. They copy through host arrays, not shared device pointers. <code>scipy_call</code> downloads resident arguments and returns the host function’s result.</p>
+<pre><code class="language-python">import numpy as np
+import metalsci as ms
+
+x = ms.interop.from_numpy(np.arange(8, dtype=np.float32))
+print(ms.interop.to_numpy(x * 2))</code></pre>
+<p>Use <a href="reference/metalsci.bsolve.html">bsolve</a> for JAX differentiation through small solves. The <a href="docs/ARCHITECTURE.html#jax-execution">XLA FFI</a> runs through the JAX CPU backend, not a registered Metal device. <a href="reference/metalsci.mlx.html">MLX fitting</a> has a separate array interface. For native consumers see <a href="docs/features/engineering/NATIVE.html">C++ execution</a>.</p>
+<h2>Calibrate on your machine</h2>
+<pre><code class="language-bash">python -m metalsci info
+python -m metalsci calibrate --rows 1024 --width 1024 --reps 31 --save profile.json</code></pre>
+<p>Load via <code>policy = ms.scheduling.Schedule.load("profile.json")</code>, then <code>policy.apply("mean", x)</code> for a matching matrix. Profiles depend on shape, hardware and build; no global default changes. <a href="reference/metalsci.scheduling.html">Calibration API</a> · <a href="docs/features/engineering/RESIDENT_PIPELINES.html">Selection criteria</a></p>
