@@ -57,6 +57,12 @@ class _Value:
     def __abs__(self):
         return _Value(self._dims, "abs", (self,))
 
+    def exp(self):
+        return _Value(self._dims, "exp", (self,))
+
+    def sqrt(self):
+        return _Value(self._dims, "sqrt", (self,))
+
     def __neg__(self):
         return _Value(self._dims, "neg", (self,))
 
@@ -142,7 +148,7 @@ def specialise(root: _Value, old: list[_Value], symbols: list[_Value]) -> _Value
             result = a.fir(args[1])
         elif node.op == "transpose":
             result = a.T
-        elif node.op in ("neg", "abs"):
+        elif node.op in ("neg", "abs", "exp", "sqrt"):
             result = _Value(a.shape, node.op, (a,))
         else:
             result = a._binary(node.op, args[1])

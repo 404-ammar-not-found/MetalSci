@@ -254,7 +254,7 @@ class Graph:
             return self._pending
 
     def _repeat(self, initial: Tensor, state: Tensor, steps: int) -> Tensor:
-        """Internal recurrence for freshly compiled, single-state expressions only."""
+        """Replay one mutable state with any other graph inputs held fixed."""
         with self._lock:
             if self._closed or self._compiled is None:
                 raise ClosedTensorError("expected a frozen graph")

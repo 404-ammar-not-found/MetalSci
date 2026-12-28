@@ -45,7 +45,7 @@ You can install that wheel without CMake or a compiler. Plain <code>uv build</co
 <pre><code class="language-bash">python3 tools/packaging/build_wheel.py --out-dir /tmp/wheels             # NumPy-only wheel, then a test
 python3 tools/packaging/build_wheel.py --jax-ffi --out-dir /tmp/wheels   # adds the XLA FFI handlers
 
-python -m pip install /tmp/wheels/metalsci-1.0.0-py3-none-macosx_14_0_arm64.whl</code></pre>
+python -m pip install /tmp/wheels/metalsci-1.1.0-py3-none-macosx_14_0_arm64.whl</code></pre>
 <p>The script refuses output paths inside the checkout. See
 <a href="{{gh:docs/features/engineering/WHEELS.md}}">WHEELS.md</a> for the inspection steps it runs.</p>
 

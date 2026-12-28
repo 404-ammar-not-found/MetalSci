@@ -69,7 +69,7 @@ Keep native hardware benchmarks separate from ordinary correctness tests.
 
 Run `python tools/quality/check_repo.py` and `python tools/quality/test_check_repo.py`
 without importing the package. Source CI also runs Ruff and package-wide mypy. Only missing optional
-JAX and MLX imports are exempted; install those integrations locally to check
+JAX, MLX and ML extra imports are exempted; install those integrations locally to check
 against their actual APIs. The [release notes](docs/features/engineering/RELIABILITY.md)
 include standalone CMake consumer tests and the numerical-range regressions.
 After an API change, rebuild locally and run

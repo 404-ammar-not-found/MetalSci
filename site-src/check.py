@@ -206,7 +206,10 @@ def runtime():
         for key in exports:
             obj = getattr(mod, key)
             if inspect.isclass(obj):
-                for attr in vars(obj):
+                for attr, value in vars(obj).items():
+                    # sklearn installs metadata-routing descriptors outside the class body.
+                    if type(value).__module__ == "sklearn.utils._metadata_requests":
+                        continue
                     if not attr.startswith("_"):
                         assert f"{name}.{key}.{attr}" in names, (name, key, attr)
         for row in rows:

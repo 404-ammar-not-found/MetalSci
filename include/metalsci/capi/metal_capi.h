@@ -42,6 +42,35 @@ int metal_emeans_epoch(const double* data, const int64_t* order, int64_t n, int6
                        double* centers, double* sums, double* counts, int64_t* labels,
                        int gpu, double threshold, metal_revival_fn callback, double scale, double* inertia);
 int metal_fft_into(metal_buffer_t input, metal_buffer_t out, int inverse);
+
+// Row-major float32. Metrics: squared L2, L2, cosine distance, inner product (0..3).
+// k=0 returns all pairs. Null database selects directly from scores (4=min, 5=max).
+int metal_spatial(int metric, int rows, int count, int width, int k,
+                  metal_buffer_t queries, metal_buffer_t database,
+                  metal_buffer_t values, metal_buffer_t indices);
+
+int metal_train_ivf(int n, int width, int lists, int steps, metal_buffer_t data,
+                    metal_buffer_t centers, metal_buffer_t offsets, metal_buffer_t order);
+int metal_ivf(int rows, int count, int width, int lists, int probes, int k,
+              metal_buffer_t queries, metal_buffer_t database, metal_buffer_t offsets,
+              metal_buffer_t order, metal_buffer_t selected, metal_buffer_t values, metal_buffer_t ids);
+int metal_density(int n, int width, float eps, int minimum, metal_buffer_t data, metal_buffer_t roots,
+                  metal_buffer_t labels);
+int metal_mst(int n, int width, int k, metal_buffer_t data, metal_buffer_t nearest,
+              metal_buffer_t edges, metal_buffer_t weights);
+int metal_layout_umap(int n, int edges, int epochs, int negatives, float a, float b, float rate,
+                      uint32_t seed, const int* offsets, const int* ids, const float* weights, float* xy);
+int metal_draw(metal_buffer_t out, uint32_t seed, uint32_t stream, int normal);
+int metal_ridge_cg(int width, int outputs, int steps, metal_buffer_t gram, metal_buffer_t rhs,
+                   metal_buffer_t penalty, metal_buffer_t result);
+int metal_resample(int count, int width, metal_buffer_t log_weights, metal_buffer_t proposed,
+                   metal_buffer_t particles, metal_buffer_t means, metal_buffer_t covariance,
+                   uint32_t seed, uint32_t stream);
+
+// A[T,S,n,n], K[T,S,n,m], observations[T,B,m], x0[B,n], states[T,B,n]. S=1 or B.
+int metal_kalman(int steps, int batch, int n, int m, int schedules, const float* a, const float* gain,
+                 const float* observations, const float* x0, float* states);
+
 int metal_spd_corrections(metal_buffer_t a, metal_buffer_t lower, metal_buffer_t b,
                           metal_buffer_t out, int steps, int parallel);
 

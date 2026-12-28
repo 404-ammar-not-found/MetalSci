@@ -1,4 +1,4 @@
-"""Bootstrap intervals and Gaussian model comparison for built-in Metal fits."""
+"""Feature statistics, resampling, density estimation and Gaussian model comparison."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._sampling import correlation, monte_carlo, monte_carlo_metal, bootstrap_ci, permutation_test, gaussian_kde
 from ._bootstrap import _bootstrap_options, _required_successes
 from ._validation import require_finite
 from ._core.reductions import mean
@@ -18,6 +19,12 @@ __all__ = [
     "variance",
     "std",
     "covariance",
+    "correlation",
+    "monte_carlo",
+    "monte_carlo_metal",
+    "bootstrap_ci",
+    "permutation_test",
+    "gaussian_kde",
     "bootstrap",
     "BootstrapResult",
     "compare_models",

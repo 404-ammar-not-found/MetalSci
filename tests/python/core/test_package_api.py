@@ -50,7 +50,7 @@ def test_numpy_only_install(tmp_path):
             "-c",
             """
 import sys
-for module in ('jax', 'mlx', 'scipy'):
+for module in ('jax', 'mlx', 'scipy', 'sklearn', 'umap', 'pynndescent'):
     sys.modules[module] = None
 import metalsci as ms
 assert ms.linalg.solve is ms.solve

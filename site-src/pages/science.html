@@ -32,7 +32,22 @@ print(ms.linalg.norm((a @ x) - b).numpy())</code></pre>
 <p><a href="reference/metalsci.interpolate.html">interp</a> uses fractional zero-based sample indices and <code>interp_grid</code> takes an explicit grid. Both clamp outside the sampled range. For elementwise sigmoid or error functions see <a href="reference/metalsci.special.html">special</a>.</p>
 <h2>Statistics and fitting</h2>
 <p>For row statistics use <a href="reference/metalsci.stats.html">mean, std and variance</a>. Specify the axis and <code>ddof</code> for moments. Centred float32 squares can overflow. For group totals use <code>segment_sum</code>; stable tiling preserves contribution order. For independent nonlinear fits, check <a href="reference/metalsci.optimize.html">curve_fit</a> convergence before using parameter errors. <code>stats.bootstrap</code> estimates uncertainty by refitting; <code>stats.compare_models</code> compares candidate models. <a href="measurements.html">Inspect actual residuals</a> before trusting a fit.</p>
-<h2>Clustering and training</h2>
+<h2>Classical machine learning</h2>
+<p>Install the <code>ml</code> extra for scikit-learn pipelines, regression, PCA, clustering and embeddings. <a href="docs/features/cluster/ML.html">See which stages run on Metal</a>, including resident regression, density graph processing, UMAP layout, gradient descent and Monte Carlo simulation.</p>
+<h2>Kalman filtering</h2>
+<p>Track a noisy signal or a batch of independent trajectories with a common linear model. <a href="docs/features/control/KALMAN.html">Choose model matrices and resume a track →</a></p>
+<pre><code class="language-python">import metalsci as ms
+
+fit = ms.kalman_filter([[1], [2]], [[1]], [[1]], [[0]], [[1]], [0], [[1]])
+print(fit.states[:, 0])  # [0.5 1. ]</code></pre>
+<h2>Vector search and clustering</h2>
+<p>Use <code>ms.spatial.cdist</code> for all pairs or <code>ms.neighbors.FlatIndex</code> for the nearest rows without materialising every distance. For approximate Euclidean search, <code>ms.neighbors.IVFIndex</code> scans selected lists on Metal. For standard Lloyd clustering use <code>ms.cluster.kmeans</code>. <a href="docs/features/cluster/SPATIAL.html">Metrics, top-k, KNN and k-means →</a></p>
+<pre><code class="language-python">import metalsci as ms
+
+index = ms.neighbors.FlatIndex([[1, 0], [0, 1], [-1, 0]], metric="cosine")
+scores, ids = index.search([[2, 1]], k=2)
+assert ids.tolist() == [[0, 1]]</code></pre>
+<h2>E-means and training</h2>
 <pre><code class="language-python">import metalsci as ms
 import numpy as np
 

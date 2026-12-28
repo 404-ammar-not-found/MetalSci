@@ -110,6 +110,17 @@ NOTES = {
     "host": "Implementations accepting host inputs.",
     "supports_out": "Whether resident destination reuse is supported.",
     "centers": "Fitted peak positions per trace.",
+    "DBSCAN.eps": "Maximum Euclidean distance for an edge.",
+    "DBSCAN.block_size": "Query rows per distance block.",
+    "min_samples": "Minimum neighbourhood size including the point itself.",
+    "min_cluster_size": "Smallest retained cluster.",
+    "cluster_selection_method": "Select excess of mass or leaf clusters.",
+    "n_neighbors": "Number of neighbours used for local density.",
+    "contamination": "Expected fraction of outliers, or auto for a fixed threshold.",
+    "length_scale": "Positive RBF kernel length scale.",
+    "KalmanResult.states": "Filtered state after each observation, per track.",
+    "KalmanResult.covariances": "State covariance at each time, shared when tracks have a common schedule.",
+    "KMeansResult.centers": "Final Lloyd centroids, one row per cluster.",
     "EMeansResult.centers": "Final centroids, one row per cluster.",
     "labels": "Nearest centre index for each observation.",
     "inertia": "Total squared distance to assigned centres.",
@@ -192,6 +203,18 @@ def related(name, examples, page):
         guide = "docs/features/linalg/LINALG.html"
     elif namespace in ("repro", "refine", "oracles", "testing", "repro_ref", "bsolve"):
         guide = "numerics.html"
+    elif namespace in ("ml", "manifold", "sequence") or name.startswith("metalsci.random.MetalGenerator") or name.rsplit(".", 1)[-1] in (
+        "conjugate_gradient", "gradient_descent", "lbfgs_metal", "monte_carlo_metal",
+        "least_squares", "batched_least_squares", "lbfgs", "differential_evolution",
+        "monte_carlo", "bootstrap_ci", "permutation_test", "gaussian_kde", "correlation",
+    ):
+        guide = "docs/features/cluster/ML.html"
+    elif namespace in ("control", "kalman_filter"):
+        guide = "docs/features/control/KALMAN.html"
+    elif namespace in ("spatial", "neighbors", "topk") or name.startswith(
+        ("metalsci.cluster.kmeans", "metalsci.cluster.KMeansResult")
+    ):
+        guide = "docs/features/cluster/SPATIAL.html"
     elif namespace in (
         "signal",
         "sparse",

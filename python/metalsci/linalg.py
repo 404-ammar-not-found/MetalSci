@@ -41,6 +41,7 @@ __all__ = [
     "matmul",
     "bmm",
     "qr",
+    "tall_qr",
     "batched_qr",
     "batched_eigh",
     "reduced_qr",
@@ -247,6 +248,32 @@ def qr(a, *, mode="reduced"):
     if mode not in ("reduced", "complete"):
         raise ValueError("expected reduced or complete")
     return np.linalg.qr(_host_matrix(a), mode=mode)
+
+
+def tall_qr(a, *, block_rows=4096):
+    """Reduced tall-skinny QR via host block factorisations and a stacked R reduction."""
+    from operator import index
+
+    x = _host_matrix(a)
+    block_rows = index(block_rows)
+    if x.ndim != 2 or x.shape[0] < x.shape[1] or block_rows < x.shape[1]:
+        raise ShapeError("expected a tall matrix and block_rows >= columns")
+    q = np.empty_like(x)
+    factors = []
+    for start in range(0, len(x), block_rows):
+        block = x[start:start+block_rows]
+        local, r = np.linalg.qr(block)
+        q[start:start+len(block), :len(r)] = local
+        factors.append(r)
+    rotation, r = np.linalg.qr(np.vstack(factors))
+    offset = 0
+    for i, factor in enumerate(factors):
+        start = i * block_rows
+        block = q[start:start+block_rows]
+        size = len(factor)
+        block[:] = block[:, :size] @ rotation[offset:offset+size]
+        offset += size
+    return q, r
 
 
 def svd(a, *, full_matrices=False, compute_uv=True):

@@ -1,5 +1,11 @@
 # Documentation
 
+[Classical ML, sequence analysis, optimisation and simulation](features/cluster/ML.md)
+
+[Linear Kalman filtering for single and batched tracks](features/control/KALMAN.md)
+
+[Pairwise distances, top-k, vector search, KNN and Lloyd k-means](features/cluster/SPATIAL.md)
+
 [Generated Python API and operator capabilities](API.md)
 
 [Standalone plans, asynchronous replay, mixed-radix FFT and sparse solves](features/engineering/SCALING.md)

@@ -1,4 +1,4 @@
-"""Host-driven e-means clustering (arXiv:2611.09501v1, Algorithm 1)."""
+"""Full-batch Lloyd k-means and host-driven e-means clustering."""
 
 from __future__ import annotations
 
@@ -10,10 +10,82 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from ._capi import cluster
+from ._core.indexing import histogram, segment_sum
+from ._core.packed import astype
 from ._validation import check_device, real_array, require_finite
+from .spatial import _matrix, _metric, _scores, cdist
 from .errors import ShapeError
 
-__all__ = ["emeans", "EMeansResult"]
+__all__ = ["emeans", "EMeansResult", "kmeans", "KMeansResult"]
+
+
+@dataclass(frozen=True)
+class KMeansResult:
+    """Host centroids, final nearest labels, squared error and Lloyd update count."""
+
+    centers: np.ndarray
+    labels: np.ndarray
+    inertia: float
+    iterations: int
+
+
+def _seed_centers(data, rows, k, seed):
+    rng = np.random.default_rng(seed)
+    centers = np.empty((k, data.shape[1]), dtype=np.float32)
+    nearest = np.full(len(data), np.inf)
+    chosen = rng.integers(len(data))
+    for i in range(k):
+        centers[i] = data[chosen]
+        if i + 1 == k:
+            break
+        distances = cdist(rows, centers[i : i + 1], "sqeuclidean")
+        np.minimum(nearest, distances.numpy().ravel(), out=nearest)
+        total = nearest.sum()
+        if not total:
+            centers[i + 1 :] = centers[i]
+            break
+        chosen = rng.choice(len(data), p=nearest / total)
+    return centers
+
+
+def kmeans(
+    x: ArrayLike, k: int, *, initial=None, seed: int = 0, max_iter: int = 100, tol: float = 1e-4
+) -> KMeansResult:
+    """Full-batch Lloyd iterations with k-means++ seeds or explicit initial centers.
+
+    Metal assigns rows and sums each group. Empty clusters retain their centers.
+    Stop when the largest center displacement is at most tol, or after max_iter updates.
+    """
+    data = real_array(x).astype(np.float32, copy=False)
+    k, max_iter = index(k), index(max_iter)
+    if data.ndim != 2 or not data.shape[1] or not 1 <= k <= len(data) <= 2**24:
+        raise ShapeError("expected a matrix with 1 <= k <= rows <= 2**24")
+    if max_iter < 1 or not math.isfinite(tol) or tol < 0:
+        raise ValueError("expected positive max_iter and finite nonnegative tol")
+    require_finite(data, "x")
+    rows = _matrix(data)
+    if initial is None:
+        centers = _seed_centers(data, rows, k, seed)
+    else:
+        centers = real_array(initial).astype(np.float32, copy=True)
+        if centers.shape != (k, data.shape[1]):
+            raise ShapeError("expected initial centers of shape (k, features)")
+        require_finite(centers, "initial")
+
+    metric = _metric("sqeuclidean")
+    for iteration in range(1, max_iter + 1):
+        _, ids = _scores(rows, _matrix(centers), metric, 1)
+        labels = astype(ids.reshape((len(data),)), np.float32)
+        counts = histogram(labels, k, tiled=True).numpy()
+        sums = segment_sum(rows, labels, k, tiled=True).numpy()
+        old = centers.copy()
+        np.divide(sums, counts[:, None], out=centers, where=counts[:, None] > 0)
+        shift = np.subtract(centers, old, dtype=np.float64)
+        if np.linalg.norm(shift, axis=1).max() <= tol:
+            break
+    distances, ids = _scores(rows, _matrix(centers), metric, 1)
+    inertia = float(distances.numpy().sum(dtype=np.float64))
+    return KMeansResult(centers, ids.numpy().ravel(), inertia, iteration)
 
 
 @dataclass(frozen=True)

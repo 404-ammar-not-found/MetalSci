@@ -64,6 +64,8 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.EmptyTensor.close()` — Invalidate this layout without affecting derived layouts.
 - `metalsci.astype(x: Tensor | IntTensor | LongTensor | PackedTensor, dtype)` — Cast to ms.float16, ms.bfloat16 or ms.float32 without a host transfer.
 - `metalsci.promote(*inputs: Tensor | IntTensor | LongTensor | PackedTensor) -> tuple[Tensor, ...]` — Explicitly promote operands to float32. Integers beyond 2**24 can round.
+- `metalsci.kalman_filter(observations, transition, observation, process_noise, measurement_noise, initial_state, initial_covariance, *, device='metal', missing='raise') -> KalmanResult` — Predict then correct a linear Gaussian model with shared, fixed F, H, Q, R.
+- `metalsci.topk(x, k, *, largest=True)` — Return sorted values and int32 indices on the last axis, lower index first on ties.
 - `metalsci.emeans(x: ArrayLike, k: int, *, epochs: int=10, batch_size: int | None=None, peak_step: float | None=None, threshold: float=0.1, seed: int | None=0, device: str='cpu', gpu_shuffle: bool | str=False) -> EMeansResult` — Cluster finite host rows by shuffled EMA updates and last-epoch means.
 - `metalsci.matmul(a, b, device: str='auto', *, out: Tensor | None=None)` — Multiply two resident Tensor matrices or use the eager JAX bridge.
 - `metalsci.bmm(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Multiply resident [B,M,K] and [B,K,N] float32 batches without broadcasting.
@@ -218,6 +220,18 @@ For searchable signatures, full docstrings, fields and source links see the [web
 
 - `metalsci.cluster.emeans(x: ArrayLike, k: int, *, epochs: int=10, batch_size: int | None=None, peak_step: float | None=None, threshold: float=0.1, seed: int | None=0, device: str='cpu', gpu_shuffle: bool | str=False) -> EMeansResult` — Cluster finite host rows by shuffled EMA updates and last-epoch means.
 - `metalsci.cluster.EMeansResult(centers: np.ndarray, labels: np.ndarray, inertia: float, batch_size: int, peak_step: float, revivals: int)` — Host centroids, nearest labels, total squared distance and training settings.
+- `metalsci.cluster.kmeans(x: ArrayLike, k: int, *, initial=None, seed: int=0, max_iter: int=100, tol: float=0.0001) -> KMeansResult` — Full-batch Lloyd iterations with k-means++ seeds or explicit initial centers.
+- `metalsci.cluster.KMeansResult(centers: np.ndarray, labels: np.ndarray, inertia: float, iterations: int)` — Host centroids, final nearest labels, squared error and Lloyd update count.
+
+### metalsci.control
+
+- `metalsci.control.KalmanResult(states: np.ndarray, covariances: np.ndarray)` — State and covariance histories, with shared covariances when possible.
+- `metalsci.control.kalman_filter(observations, transition, observation, process_noise, measurement_noise, initial_state, initial_covariance, *, device='metal', missing='raise') -> KalmanResult` — Predict then correct a linear Gaussian model with shared, fixed F, H, Q, R.
+- `metalsci.control.extended_kalman(observations, transition, observation, process_noise, measurement_noise, initial_state, initial_covariance, *, transition_jacobian, observation_jacobian)` — Host EKF for additive noise. Functions and Jacobians each take one state vector.
+- `metalsci.control.unscented_kalman(observations, transition, observation, process_noise, measurement_noise, initial_state, initial_covariance)` — Host additive-noise UKF with alpha=1, beta=2, kappa=0 and fresh measurement points.
+- `metalsci.control.rts_smooth(filtered, transition, process_noise)` — Host Rauch–Tung–Striebel backward pass for a fixed linear transition.
+- `metalsci.control.particle_filter(observations, initial_particles, transition, log_likelihood, *, seed=None)` — Host bootstrap particle filter with log weights and systematic resampling every step.
+- `metalsci.control.particle_filter_metal(observations, initial_particles, transition, log_likelihood, *, seed=None)` — Resident bootstrap filter. Callbacks return tensors; download only posterior histories.
 
 ### metalsci.data
 
@@ -291,6 +305,7 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.linalg.matmul(a, b, device: str='auto', *, out: Tensor | None=None)` — Multiply two resident Tensor matrices or use the eager JAX bridge.
 - `metalsci.linalg.bmm(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Multiply resident [B,M,K] and [B,K,N] float32 batches without broadcasting.
 - `metalsci.linalg.qr(a, *, mode='reduced')` — Host LAPACK QR for matrices or stacks. Returns reduced or complete Q and R.
+- `metalsci.linalg.tall_qr(a, *, block_rows=4096)` — Reduced tall-skinny QR via host block factorisations and a stacked R reduction.
 - `metalsci.linalg.batched_qr(x: Tensor) -> tuple[Tensor, Tensor]` — Resident Givens QR of square float32 matrices of order 2–8. Return Q, R.
 - `metalsci.linalg.batched_eigh(x: Tensor) -> tuple[Tensor, Tensor]` — Resident symmetric Jacobi eigenpairs, lower triangle, order 2–8, ascending values.
 - `metalsci.linalg.reduced_qr(x: Tensor) -> tuple[Tensor, Tensor]` — Resident reduced Householder QR of tall or square matrices, at most 32 rows and 16 columns.
@@ -325,11 +340,61 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.linalg.batched_solve_cpu(A, rhs)` — Single-threaded scalar CPU reference for the same problem.
 - `metalsci.linalg.batched_solve_resident(bufA, bufR, bufX, batch: int, n: int, bufP=None, spd: bool=False)` — Batched solve on already-resident DeviceBuffers: no host copies.
 
+### metalsci.manifold
+
+- `metalsci.manifold.radius_graph(x, radius, *, queries=None, block_size=512)` — Return a CSR distance graph including self and explicit zero-distance edges.
+- `metalsci.manifold.ApproximateIndex(vectors, *, n_neighbors=30, random_state=None)` — CPU NN-descent index for large datasets; query quality depends on search effort.
+- `metalsci.manifold.ApproximateIndex.search(queries, k=1, *, epsilon=0.1)` — Return approximate Euclidean distances and IDs in nearest-first order.
+- `metalsci.manifold.DBSCAN(eps=0.5, *, min_samples=5, block_size=512)` — Density clustering from a blocked Metal radius graph and host expansion.
+- `metalsci.manifold.DBSCAN.fit(X, y=None, sample_weight=None)` — Set labels_ and core_sample_indices_; noise has label -1.
+- `metalsci.manifold.DBSCAN.fit_metal(X, y=None)` — Unweighted Metal DBSCAN with bounded sparse rows and exact dense-row rescans.
+- `metalsci.manifold.HDBSCAN(min_cluster_size=5, *, min_samples=None, cluster_selection_method='eom')` — Hierarchical density clustering with dense host linkage or a linear-storage Metal tree.
+- `metalsci.manifold.HDBSCAN.fit(X, y=None)` — Set labels_ and probabilities_ using a host mutual-reachability hierarchy.
+- `metalsci.manifold.HDBSCAN.fit_metal(X, y=None)` — Build a Borůvka mutual-reachability MST on Metal; condense and select clusters on CPU.
+- `metalsci.manifold.GaussianMixture` — Host EM with Metal posterior prediction for spherical components.
+- `metalsci.manifold.GaussianMixture.predict(X)` — Assign by maximum posterior, using Metal distances for spherical covariances.
+- `metalsci.manifold.LocalOutlierFactor(n_neighbors=20, *, contamination='auto')` — Training-set LOF from Metal nearest neighbours and host density ratios.
+- `metalsci.manifold.LocalOutlierFactor.fit(X, y=None)` — Set negative_outlier_factor_ and offset_ from the training neighbourhoods.
+- `metalsci.manifold.LocalOutlierFactor.fit_predict(X, y=None)` — Return -1 for outliers and 1 for inliers.
+- `metalsci.manifold.umap(x, *, n_neighbors=15, n_components=2, random_state=None, **options)` — Fit a UMAP embedding using exact Metal neighbours and host layout optimisation.
+- `metalsci.manifold.umap_metal(x, *, n_neighbors=15, n_epochs=200, min_dist=0.1, spread=1.0, negative_sample_rate=5, learning_rate=0.25, random_state=None)` — Two-dimensional UMAP with synchronous Metal updates on a host-built fuzzy graph.
+- `metalsci.manifold.tsne(x, *, n_components=2, perplexity=30, random_state=None, **options)` — Fit host t-SNE on a dense Metal Euclidean distance matrix.
+
 ### metalsci.memory
 
 - `metalsci.memory.stats() -> dict[str, int]` — Owned buffer bytes include idle caches; workspace counters are a subset.
 - `metalsci.memory.reset_peak_stats() -> None` — Reset the high water mark to currently owned storage.
 - `metalsci.memory.empty_cache() -> None` — Release idle shared scientific workspace only. Never invalidate a live lease.
+
+### metalsci.ml
+
+- `metalsci.ml.GaussianProcessRegressor(*, length_scale=1.0, alpha=1e-06, normalize_y=False)` — Exact RBF GP. Host Cholesky fit, Metal cross-kernel for posterior mean and variance.
+- `metalsci.ml.GaussianProcessRegressor.fit(X, y)` — Fit a scalar target with fixed positive length scale and diagonal noise alpha.
+- `metalsci.ml.GaussianProcessRegressor.predict(X, return_std=False, return_cov=False)` — Return posterior means and optional standard deviations or full covariance.
+- `metalsci.ml.StandardScaler` — Fit feature moments on the CPU and standardise dense rows on Metal.
+- `metalsci.ml.StandardScaler.transform(X, copy=None)` — Return a new float32 matrix, regardless of the copy hint.
+- `metalsci.ml.MinMaxScaler` — Learn feature ranges on the CPU and apply them on Metal.
+- `metalsci.ml.MinMaxScaler.transform(X)` — Rescale dense features and optionally clip to the training range.
+- `metalsci.ml.Normalizer()` — Normalise dense rows on Metal with the L2 norm.
+- `metalsci.ml.Normalizer.transform(X, copy=None)` — Return unit-length rows, preserving all-zero rows.
+- `metalsci.ml.fit_resident(x, y, *, loss='squared', l2=0.0, learning_rate=0.1, steps=100, fit_intercept=True, solver='gd')` — Train dense linear, ridge or binary logistic weights on Metal. Return (features + bias, targets).
+- `metalsci.ml.LinearRegression` — Ordinary least squares with dense Metal prediction.
+- `metalsci.ml.LinearRegression.fit_metal(X, y)` — Host QR and least squares with the Q-transpose target product on Metal.
+- `metalsci.ml.Ridge` — Regularised least squares with dense Metal prediction.
+- `metalsci.ml.Ridge.fit_metal(X, y)` — Compute regularised normal products on Metal and solve on the host.
+- `metalsci.ml.LogisticRegression` — Binary or multiclass logistic regression with Metal decision scores.
+- `metalsci.ml.LogisticRegression.fit_metal(X, y, *, l2=1.0)` — Fit binary or multinomial log loss with Metal products and host L-BFGS.
+- `metalsci.ml.LogisticRegression.decision_function(X)` — Compute the fitted linear scores before probability calibration.
+- `metalsci.ml.PCA` — Host principal components with Metal projection of dense observations.
+- `metalsci.ml.PCA.fit_transform(X, y=None)` — Fit and project training rows without overwriting the source.
+- `metalsci.ml.IncrementalPCA` — Learn components in host batches with partial_fit, then project on Metal.
+- `metalsci.ml.KernelPCA(n_components=None, *, gamma=None, random_state=None)` — Kernel PCA with a Metal RBF kernel and host eigensolver.
+- `metalsci.ml.GaussianRandomProjection` — Seeded Gaussian projection with a dense Metal product.
+- `metalsci.ml.GaussianRandomProjection.transform(X)` — Project rows using the fitted random basis.
+- `metalsci.ml.randomized_svd(x, n_components, *, oversamples=10, n_iter=2, random_state=None)` — Metal range products, reorthogonalised host QR and a small host SVD.
+- `metalsci.ml.train_test_split(*arrays, **options)` — Split paired host arrays with scikit-learn's shuffling and stratification rules.
+- `metalsci.ml.classification_metrics(y_true, y_pred, *, average='weighted')` — Return host accuracy, precision, recall, F1 and the confusion matrix.
+- `metalsci.ml.regression_metrics(y_true, y_pred)` — Return host MSE, MAE and R-squared for one or more targets.
 
 ### metalsci.mlp
 
@@ -356,6 +421,19 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.mlx.BootstrapResult(fit: FitResult, lower: mx.array, upper: mx.array, samples: mx.array, status: mx.array)` — MLX percentile bounds and refits. Status -1 means unusable source row.
 - `metalsci.mlx.fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant', initial=None, max_iter=60)` — Fit 1–3 peaks on increasing x[samples] to y[..., samples] on the GPU.
 
+### metalsci.neighbors
+
+- `metalsci.neighbors.IVFIndex(vectors, *, n_lists=32, seed=0, max_iter=20)` — Inverted-file Euclidean search. Train coarse lists once, probe selected lists on Metal.
+- `metalsci.neighbors.IVFIndex.search(queries, k=1, *, n_probe=1)` — Scan at least n_probe nonempty lists; raise the probe count if needed for k results.
+- `metalsci.neighbors.FlatIndex(vectors, *, metric='euclidean')` — Snapshot a matrix on Metal. Row numbers are permanent vector IDs.
+- `metalsci.neighbors.FlatIndex.search(queries, k=1)` — Return best scores and row IDs, resident for Tensor queries, NumPy otherwise.
+- `metalsci.neighbors.KNeighborsClassifier(n_neighbors=5, *, metric='euclidean')` — Metal nearest-neighbour search with uniform host voting.
+- `metalsci.neighbors.KNeighborsClassifier.fit(x, y)` — Store training vectors and numeric or string class labels.
+- `metalsci.neighbors.KNeighborsClassifier.predict(x)` — Return one label per query. The smallest label wins a tied vote.
+- `metalsci.neighbors.KNeighborsRegressor(n_neighbors=5, *, metric='euclidean')` — Metal nearest-neighbour search with uniform host averaging.
+- `metalsci.neighbors.KNeighborsRegressor.fit(x, y)` — Store training vectors and finite scalar regression targets.
+- `metalsci.neighbors.KNeighborsRegressor.predict(x)` — Return the float64 mean of the nearest targets for each query.
+
 ### metalsci.operators
 
 - `metalsci.operators.Operator(name: str, function: Callable[..., object], resident: tuple[str, ...], host: tuple[str, ...] = (), dtype: str = Precision().storage, supports_out: bool = True)` — Public operation and supported float32 paths, not a hardware availability check.
@@ -364,10 +442,17 @@ For searchable signatures, full docstrings, fields and source links see the [web
 
 ### metalsci.optimize
 
+- `metalsci.optimize.conjugate_gradient(product, rhs, *args, steps=50, rtol=1e-05)` — Solve a positive-definite linear system on Metal, independently for each RHS column.
+- `metalsci.optimize.gradient_descent(gradient, initial, *args, learning_rate, steps)` — Trace gradient(parameters, *args) once, then replay fixed steps entirely on Metal.
+- `metalsci.optimize.lbfgs_metal(objective, gradient, initial, *args, steps=50, history=8, tol=1e-05)` — Minimise a sum of resident losses with Metal L-BFGS and host scalar Armijo decisions.
 - `metalsci.optimize.curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None, weights=None, loss='linear', f_scale=1.0, bounds=None, covariance=False, absolute_sigma=False) -> FitResult` — Fit independent traces. See docs/features/optimize/CURVE_FITTING.md for model conventions.
 - `metalsci.optimize.FitResult(params: Any, rss: Any, status: Any, iterations: Any, backend: str = 'metal', covariance: Any = None, objective: Any = None)` — Per-curve arrays in the input backend. Only use rows with converged=True.
 - `metalsci.optimize.fit_peaks(x, y, n_peaks=None, *, model='gaussian', background='constant', initial=None, max_iter=60, backend='auto')` — Fit 1–3 overlapping peaks per y[..., samples] on increasing x[samples].
 - `metalsci.optimize.PeakFitResult(centers: np.ndarray, amplitudes: np.ndarray, widths: np.ndarray, background: np.ndarray, residuals: np.ndarray, rss: np.ndarray, status: np.ndarray, iterations: np.ndarray, backend: str = 'metal')` — Peak arrays sorted by center. Only interpret rows with status == 0.
+- `metalsci.optimize.least_squares(residual, x0, *, jac='2-point', bounds=(-np.inf, np.inf), **options)` — Fit a user residual vector with SciPy least_squares; return its OptimizeResult.
+- `metalsci.optimize.batched_least_squares(residual, jacobian, x0, *, max_iter=100, tol=1e-06, damping=0.001, device='cpu')` — Damped Gauss-Newton for independent problems; return parameters, half squared costs and convergence flags.
+- `metalsci.optimize.lbfgs(objective, x0, *, jac=None, bounds=None, args=(), **options)` — Minimise a scalar objective using SciPy L-BFGS-B with optional box bounds.
+- `metalsci.optimize.differential_evolution(objective, bounds, *, seed=None, **options)` — Global minimisation with SciPy differential evolution and optional population batching.
 
 ### metalsci.optimize.calibration
 
@@ -389,6 +474,9 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.random.Generator.normal(shape, *, loc=0.0, scale=1.0, dtype=float32)` — Upload independent Gaussian samples, optionally packed.
 - `metalsci.random.Generator.uniform(shape, *, low=0.0, high=1.0, dtype=float32)` — Sample uniformly before storage rounding, which can include high.
 - `metalsci.random.Generator.integers(shape, low, high)` — Upload int32 samples from [low, high).
+- `metalsci.random.MetalGenerator(seed=None)` — Counter-based float32 draws on Metal. Each call consumes one stream, regardless of shape.
+- `metalsci.random.MetalGenerator.normal(shape)` — Draw standard normal samples using Box-Muller.
+- `metalsci.random.MetalGenerator.uniform(shape)` — Draw samples in the open interval (0, 1).
 
 ### metalsci.reference
 
@@ -453,6 +541,12 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.scheduling.ScheduleSet.segment_sum(values: Tensor, ids: Tensor, segments: int, *, out: Tensor | None=None) -> Tensor` — Route independent rows to measured grouping schedules.
 - `metalsci.scheduling.ScheduleSet.triangular(a: Tensor, b: Tensor, *, out: Tensor | None=None) -> Tensor` — Route a lower triangular solve using the matching local profile.
 
+### metalsci.sequence
+
+- `metalsci.sequence.forward_backward(initial, transition, likelihoods)` — Return log evidence and smoothed state probabilities from per-step emission likelihoods.
+- `metalsci.sequence.viterbi(initial, transition, likelihoods)` — Return the log joint probability and most probable hidden-state path.
+- `metalsci.sequence.dtw(x, y, *, window=None)` — Root accumulated squared Euclidean cost. Metal computes costs, host aligns diagonals.
+
 ### metalsci.signal
 
 - `metalsci.signal.fir(x, taps, *, out=None)` — Causal resident FIR with zero initial state and one output per input sample.
@@ -475,6 +569,11 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.sparse.cg(a: CSR, b: Tensor, *, rtol: float=1e-05, maxiter: int=1000, jacobi: bool=True, return_info: bool=False) -> Tensor | CGResult` — Zero-start float32 CG for SPD matrices. Stop on recursive relative residual or raise.
 - `metalsci.sparse.CGResult(solution: Tensor, converged: bool, iterations: int, residual_norm: float, status: str)` — Recursive residual in original units; not an independent accuracy certificate.
 
+### metalsci.spatial
+
+- `metalsci.spatial.cdist(x, y, metric='euclidean')` — Return all row pairs as a resident matrix, or NumPy for two host inputs.
+- `metalsci.spatial.topk(x, k, *, largest=True)` — Return sorted values and int32 indices on the last axis, lower index first on ties.
+
 ### metalsci.special
 
 - `metalsci.special.expit(x: Tensor) -> Tensor` — Stable logistic sigmoid on the GPU.
@@ -486,6 +585,12 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.stats.variance(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass variance. Parallel mode changes summation order.
 - `metalsci.stats.std(x: Tensor, axis: int, *, ddof: int=0, keepdims: bool=False, parallel: bool=False, out: Tensor | None=None) -> Tensor` — Two-pass standard deviation with fused square root. Parallel mode changes summation order.
 - `metalsci.stats.covariance(x: Tensor, *, ddof: int=1, out: Tensor | None=None) -> Tensor` — Feature covariance for a matrix of observations (rows) and features (columns).
+- `metalsci.stats.correlation(x)` — Feature correlation from resident covariance. Return NumPy for host input; constants yield NaN.
+- `metalsci.stats.monte_carlo(simulate, n, *, seed=None, batch_size=1024)` — Return sample mean and standard error for simulate(rng, count), without retaining all trials.
+- `metalsci.stats.monte_carlo_metal(simulate, n, *, seed=None, batch_size=65536)` — Return resident means and standard errors for simulate(MetalGenerator, count).
+- `metalsci.stats.bootstrap_ci(data, statistic, *, n_resamples=999, confidence=0.95, seed=None)` — Return lower and upper percentile bounds by independently resampling whole rows.
+- `metalsci.stats.permutation_test(a, b, statistic, *, n_resamples=999, alternative='two-sided', seed=None)` — Return observed scalar statistic and plus-one p-value for independent exchangeable rows.
+- `metalsci.stats.gaussian_kde(samples, queries, bandwidth, *, block_size=512)` — Isotropic Gaussian density at query rows using blocked Metal distances and reductions.
 - `metalsci.stats.bootstrap(model, x, y, initial=None, *, method='parametric', sigma=None, n_resamples=1000, confidence=0.95, min_success=0.8, seed=None, chunk_size=1024, max_iter=40, backend='metal')` — Fit and compute equal-tailed percentile intervals for each parameter.
 - `metalsci.stats.BootstrapResult(fit: FitResult, lower: np.ndarray, upper: np.ndarray, samples: np.ndarray, status: np.ndarray)` — Original fit, percentile bounds [..., p] and refits in input batch order.
 - `metalsci.stats.compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, backend='metal')` — Fit distinct candidate names on identical observations with iid Gaussian errors.

@@ -14,7 +14,11 @@ PACKAGE = ROOT / "python/metalsci"
 ALLOWED = {
     "errors": set(),
     "sparse": {"_validation", "_capi", "_core", "dtypes", "errors"},
-    "cluster": {"_validation", "_capi", "_core", "errors"},
+    "cluster": {"_validation", "_capi", "_core", "errors", "spatial"},
+    "_sampling": {"_core", "_validation", "spatial", "random"},
+    "control": {"_validation", "_capi", "_core", "random", "errors"},
+    "spatial": {"_capi", "_core", "errors"},
+    "neighbors": {"_capi", "_core", "_validation", "errors", "spatial"},
     "dtypes": set(),
     "_validation": {"errors", "dtypes"},
     "_bootstrap": set(),

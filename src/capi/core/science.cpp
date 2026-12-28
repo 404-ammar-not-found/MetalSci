@@ -1,10 +1,47 @@
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/ops/fft.h"
 #include "metalsci/ops/sparse.h"
+#include "metalsci/ops/spatial.h"
 #include "plan_adapter.h"
 #include "metalsci/ops/resident_solve.h"
 #include <stdexcept>
 using namespace metalsci;
+
+int metal_train_ivf(int n, int width, int lists, int steps, void* data, void* centers,
+                    void* offsets, void* order) {
+  if (!data || !centers || !offsets || !order) return 2;
+  try {
+    train_ivf(n,width,lists,steps,*storage(data),*storage(centers),*storage(offsets),*storage(order));
+    return 0;
+  } catch (const std::domain_error&) { return 3; }
+    catch (const std::invalid_argument&) { return 2; }
+    catch (...) { return 1; }
+}
+
+int metal_ivf(int rows, int count, int width, int lists, int probes, int k,
+              void* queries, void* database, void* offsets, void* order, void* selected,
+              void* values, void* ids) {
+  if (!queries || !database || !offsets || !order || !selected || !values || !ids) return 2;
+  try {
+    ivf({1,rows,count,width,k},lists,probes,*storage(queries),*storage(database),
+        *storage(offsets),*storage(order),*storage(selected),*storage(values),*storage(ids));
+    return 0;
+  } catch (const std::domain_error&) { return 3; }
+    catch (const std::invalid_argument&) { return 2; }
+    catch (...) { return 1; }
+}
+
+int metal_spatial(int metric, int rows, int count, int width, int k,
+                  void* queries, void* database, void* values, void* indices) {
+  try {
+    auto q=storage(queries), db=storage(database), out=storage(values), ids=storage(indices);
+    if (!q || !out) return 2;
+    spatial({metric,rows,count,width,k}, *q, db.get(), *out, ids.get());
+    return 0;
+  } catch (const std::domain_error&) { return 3; }
+    catch (const std::invalid_argument&) { return 2; }
+    catch (...) { return 1; }
+}
 
 int metal_lu(int n,int panel,void* a,void* packed,void* perm,void* inverse) {
   try {

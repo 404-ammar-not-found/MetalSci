@@ -81,11 +81,21 @@ jobs:
           python -m pip install dist/*.whl
           python -I -c 'import metalsci as ms; from pathlib import Path; assert Path(ms.library_path()).parent == Path(ms.__file__).parent'
           # Host matmul validation uses the optional JAX adapter.
-          python -m pip install 'jax[cpu]>=0.5' hypothesis pytest
+          python -m pip install 'jax[cpu]>=0.5' 'scikit-learn>=1.6' hypothesis pytest
           python -m pip check
           python tools/quality/api_reference.py --check
           python -m pytest -ra \
             tests/python/core/test_package_api.py \
+            tests/python/cluster/test_resident_ml.py::test_tree_traversal_with_ties \
+            'tests/python/control/test_linear_filter.py::test_batched_tracker[cpu]' \
+            'tests/python/control/test_estimation.py::test_missing_and_individual[cpu]' \
+            tests/python/control/test_estimation.py::test_nonlinear_linear_limit \
+            tests/python/control/test_estimation.py::test_particle_weights_and_replay \
+            tests/python/control/test_estimation.py::test_hmm_enumeration \
+            'tests/python/stats/test_sampling.py::test_batched_nonlinear[cpu]' \
+            tests/python/stats/test_sampling.py::test_resampling \
+            tests/python/stats/test_sampling.py::test_monte_carlo \
+            tests/python/stats/test_sampling.py::test_optimizers \
             tests/python/core/test_operators.py::test_internal_graph_instruction_codes \
             tests/python/core/test_operators.py::test_registry_integrity \
             tests/python/core/test_hardening.py::test_generated_operator_fields \

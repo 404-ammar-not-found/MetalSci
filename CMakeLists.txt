@@ -38,6 +38,7 @@ add_library(metal_rt STATIC
   src/core/allocator.cpp
   src/graph/encoder.mm
   src/ops/core/buckets.cpp
+  src/ops/core/spatial.cpp
   src/ops/signal/fft.cpp
   src/ops/linalg/sparse.cpp
   src/ops/linalg/resident_solve.cpp
@@ -99,6 +100,8 @@ set(CAPI_SOURCES
     src/capi/core/capi_buffers.mm
     src/capi/core/planning.cpp
     src/capi/core/science.cpp
+    src/capi/core/kalman.cpp
+    src/capi/core/learning.cpp
     src/capi/cluster/capi_emeans.mm
     src/capi/cluster/resident.mm
     src/capi/core/capi_reduce.mm

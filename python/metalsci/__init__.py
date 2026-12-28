@@ -6,6 +6,9 @@ integrations are optional and imported separately.
 """
 
 from .cluster import emeans
+from . import spatial, neighbors, control, sequence
+from .control import kalman_filter
+from .spatial import topk
 from . import cluster, bsolve, errors, linalg, mlp, optimize, refine, repro, routing, signal, stats
 from ._capi import (
     DeviceBuffer,
@@ -82,7 +85,7 @@ from . import operators, testing
 from .mlp import DEVICES as MLP_DEVICES, CpuMlp, Mlp, prefer_gpu
 
 # Single source of truth for the version; pyproject.toml reads this attribute.
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "__version__",
@@ -95,6 +98,12 @@ __all__ = [
     "astype",
     "promote",
     "cluster",
+    "spatial",
+    "control",
+    "sequence",
+    "kalman_filter",
+    "neighbors",
+    "topk",
     "emeans",
     "linalg",
     "operators",

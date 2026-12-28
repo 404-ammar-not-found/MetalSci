@@ -2,6 +2,9 @@
 set(METAL_SOURCES
   core/elementwise.metal
   core/selection.metal
+  core/spatial.metal
+  core/kalman.metal
+  core/learning.metal
   core/expression.metal
   core/buckets.metal
   linalg/sparse.metal
