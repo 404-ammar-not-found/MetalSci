@@ -78,9 +78,11 @@ jobs:
           path: dist
       - name: Check installed package, runtime contracts and CPU fits
         run: |
-          python -m pip install dist/*.whl hypothesis pytest
-          python -m pip check
+          python -m pip install dist/*.whl
           python -I -c 'import metalsci as ms; from pathlib import Path; assert Path(ms.library_path()).parent == Path(ms.__file__).parent'
+          # Host matmul validation uses the optional JAX adapter.
+          python -m pip install 'jax[cpu]>=0.5' hypothesis pytest
+          python -m pip check
           python tools/quality/api_reference.py --check
           python -m pytest -ra \
             tests/python/core/test_package_api.py \
