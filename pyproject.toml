@@ -74,7 +74,7 @@ include = ["metalsci*"]
 # Portable source CI lacks the optional framework runtimes. Check their real
 # interfaces when installed; don't suppress unrelated missing imports.
 [[tool.mypy.overrides]]
-module = ["sklearn", "sklearn.*", "umap", "pynndescent", "mlx", "mlx.*", "jax", "jax.*"]
+module = ["sklearn", "sklearn.*", "umap", "umap.umap_", "pynndescent", "mlx", "mlx.*", "jax", "jax.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
