@@ -1,9 +1,7 @@
 """Benchmark forced host fit arms and atomically write a checked local profile."""
 import argparse
-import json
 from pathlib import Path
 import sys
-from tempfile import NamedTemporaryFile
 import time
 
 import numpy as np
@@ -11,7 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from examples.scientific.fit_curves import demo, predict
 from metalsci.optimize import curve_fit
-from metalsci.optimize.calibration import _SCHEMA, _environment, _routes, _summary, _winner
+from metalsci.optimize.calibration import _check_benchmark, _summary, _winner, _write_profile
 
 
 def _check(model, x, y, results):
@@ -72,25 +70,14 @@ def main():
     parser.add_argument('--max-iter', type=int, default=40)
     parser.add_argument('--estimate', action='store_true')
     args = parser.parse_args()
-    if not 5 <= args.reps <= 101 or not 1 <= args.max_iter <= 256:
-        parser.error('need 5..101 repeats and 1..256 iterations')
-    if (min(args.batches) < 1 or min(args.samples) < 4 or args.seed < 0
-            or max(args.batches) * max(32, max(args.samples)) > 2**31 - 1):
-        parser.error('invalid grid or seed')
+    try:
+        _check_benchmark(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     print('model,batch,samples,cpu_ms,cpu_mad,metal_ms,metal_mad,choice')
     records = [measure(model, b, n, args) for model in dict.fromkeys(args.models)
                for b in dict.fromkeys(args.batches) for n in dict.fromkeys(args.samples)]
-    profile = dict(schema=_SCHEMA, created=time.time(), environment=_environment(),
-                   seed=args.seed, records=records)
-    _routes(profile)  # never replace a working file with an unusable one
-    f = NamedTemporaryFile(dir=args.output.parent, mode='w', delete=False)
-    tmp = Path(f.name)
-    try:
-        with f:
-            json.dump(profile, f, indent=2, allow_nan=False)
-        tmp.replace(args.output)
-    finally:
-        tmp.unlink(missing_ok=True)
+    _write_profile(args.output, records, args.seed)
 
 
 if __name__ == '__main__':

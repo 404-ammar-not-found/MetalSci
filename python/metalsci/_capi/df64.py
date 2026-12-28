@@ -26,7 +26,7 @@ def from_df64(v):
     """df64 limbs -> float64 array."""
     v = np.asarray(v, dtype=np.float32)
     if not v.ndim or v.shape[-1] != 2:
-        raise ValueError('expected trailing (hi, lo) pairs')
+        raise ValueError("expected trailing (hi, lo) pairs")
     return v[..., 0].astype(np.float64) + v[..., 1].astype(np.float64)
 
 
@@ -52,16 +52,14 @@ def df64_binop(a, b, op: str = "add", device: str = "auto"):
     b = np.asarray(b, dtype=np.float64)
     if a.shape != b.shape:
         raise ValueError("df64 operands must have identical shapes")
-    chosen = _routing.resolve(
-        device, lambda: _routing.prefer_gpu_df64(a.size, resident=False))
+    chosen = _routing.resolve(device, lambda: _routing.prefer_gpu_df64(a.size, resident=False))
     if chosen == "cpu":
         return {"add": np.add, "mul": np.multiply, "div": np.divide}[op](a, b)
 
     av, bv = to_df64(a), to_df64(b)
     n = av.size // 2
     out = np.empty_like(av)
-    rc = lib.metal_df64_binop(_ptr(av), _ptr(bv), _ptr(out), c_int64(n),
-                              c_int(_DF64_OPS[op]))
+    rc = lib.metal_df64_binop(_ptr(av), _ptr(bv), _ptr(out), c_int64(n), c_int(_DF64_OPS[op]))
     if rc:
         raise RuntimeError(f"metal_df64_binop rc={rc}")
     return from_df64(out)
@@ -75,12 +73,13 @@ def df64_binop_resident(bufA, bufB, bufOut, n: int, op: str = "add"):
         raise ValueError(f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}")
     n = index(n)
     buffers = (bufA, bufB, bufOut)
-    if not 0 <= n < 2**31 or any(not buf.handle or buf.nelem < 2*n for buf in buffers):
-        raise ValueError('expected live buffers with capacity for n limb pairs')
+    if not 0 <= n < 2**31 or any(not buf.handle or buf.nelem < 2 * n for buf in buffers):
+        raise ValueError("expected live buffers with capacity for n limb pairs")
     if bufOut.handle in (bufA.handle, bufB.handle):
-        raise ValueError('df64 destination must not alias inputs')
-    rc = lib.metal_df64_binop_resident(bufA.handle, bufB.handle, bufOut.handle,
-                                       c_int64(n), c_int(_DF64_OPS[op]))
+        raise ValueError("df64 destination must not alias inputs")
+    rc = lib.metal_df64_binop_resident(
+        bufA.handle, bufB.handle, bufOut.handle, c_int64(n), c_int(_DF64_OPS[op])
+    )
     if rc:
         raise RuntimeError(f"metal_df64_binop_resident rc={rc}")
 
@@ -98,13 +97,13 @@ def df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: bool = True):
         # orders of magnitude. Keep the two layouts strictly separate.
         cv = to_df64(cd)
         xv = to_df64(x)
-        out = np.empty_like(xv)
     else:
         cv = np.ascontiguousarray(cd, dtype=np.float32)
         xv = np.ascontiguousarray(x, dtype=np.float32)
-        out = np.empty_like(xv)
-    rc = lib.metal_df64_stencil3(_ptr(xv), _ptr(out), _ptr(cv), c_int64(n),
-                                 c_int(1 if use_df64 else 0))
+    out = np.empty_like(xv)
+    rc = lib.metal_df64_stencil3(
+        _ptr(xv), _ptr(out), _ptr(cv), c_int64(n), c_int(1 if use_df64 else 0)
+    )
     if rc:
         raise RuntimeError(f"metal_df64_stencil3 rc={rc}")
     return from_df64(out) if use_df64 else out.astype(np.float64)

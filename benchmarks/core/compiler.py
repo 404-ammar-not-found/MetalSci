@@ -15,7 +15,8 @@ def main():
                     '-Iinclude', 'src/ops/cluster/emeans.cpp', 'benchmarks/core/epoch.cpp']
         raw = work/'train.profraw'
         prof = work/'train.profdata'
-        subprocess.run(compiler + [f'-fprofile-instr-generate={raw}', '-o', work/'train'], check=True)
+        subprocess.run(compiler + [f'-fprofile-instr-generate={raw}', '-o', work/'train'],
+                       check=True, cwd=ROOT)
         subprocess.run([work/'train', '3072'], check=True, stdout=subprocess.DEVNULL)
         subprocess.run(['xcrun', 'llvm-profdata', 'merge', raw, '-o', prof], check=True)
         modes = {'base': ['-Rpass=loop-vectorize', '-Rpass-missed=loop-vectorize'],

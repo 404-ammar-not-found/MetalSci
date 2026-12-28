@@ -79,6 +79,32 @@ def test_expression_contracts():
             Expression(1, code, [0]*len(code))
 
 
+@pytest.mark.parametrize('name', ['fir', 'biquad'])
+def test_row_filter_routes(name):
+    host = np.arange(42, dtype='f').reshape(2, 3, 7)
+    x, taps = ms.tensor(host), ms.tensor([1., 0., 0., 0., 0.])
+    out = ms.empty(x.shape)
+
+    def apply(a, h):
+        return getattr(a, name)(h)
+
+    np.testing.assert_array_equal(apply(x, taps).numpy(), host)
+    with ms.Graph() as graph:
+        getattr(graph, name)(x, taps, out=out)
+        np.testing.assert_array_equal(graph.execute().numpy(), host)
+    with ms.compile_graph(apply, x, taps) as plan:
+        np.testing.assert_array_equal(plan.execute().numpy(), host)
+    invalid = ms.ones((1, 5)) if name == 'fir' else ms.ones(4)
+    error = ms.errors.ShapeError if name == 'fir' else ValueError
+    message = 'vector of FIR coefficients' if name == 'fir' else 'five normalised coefficients'
+    with pytest.raises(error, match=message):
+        apply(x, invalid)
+    with ms.Graph() as graph, pytest.raises(error, match=message):
+        getattr(graph, name)(x, invalid, out=out)
+    with pytest.raises(TypeError if name == 'fir' else ValueError, match=message):
+        ms.compile_graph(apply, x, invalid)
+
+
 def test_biquad_simpson():
     from scipy import integrate, signal
     rng = np.random.default_rng(99)

@@ -1,4 +1,5 @@
 """One threadgroup per row. Imported only by Metal spectral plans."""
+
 from functools import cache
 
 import mlx.core as mx
@@ -7,9 +8,11 @@ import mlx.core as mx
 @cache
 def _kernel():
     return mx.fast.metal_kernel(
-        name='metalsci_spectral', input_names=['samples', 'weights', 'basis', 'cutoff'],
-        output_names=['clean', 'peaks'], compile_options={'math_mode': 'safe'},
-        source=r'''
+        name="metalsci_spectral",
+        input_names=["samples", "weights", "basis", "cutoff"],
+        output_names=["clean", "peaks"],
+        compile_options={"math_mode": "safe"},
+        source=r"""
         // Each SIMD group contributes one partial; SIMD group zero finishes.
         constexpr uint groups = THREADS / 32;
         threadgroup float row[N];
@@ -62,16 +65,22 @@ def _kernel():
             peaks[base + i] = i > 0 && i + 1 < N && row[i] >= cutoff[0]
                 && row[i] > row[i - 1] && row[i] > row[i + 1];
         }
-        ''')
+        """,
+    )
 
 
 def preprocess(y, weights, basis, height):
     n = y.shape[-1]
     threads = min(256, (n + 31) // 32 * 32)
     degree = basis.shape[1] if basis is not None else 0
-    return tuple(_kernel()(
-        inputs=[y, weights, basis if degree else weights, mx.array([height])],
-        template=[('N', n), ('W', weights.shape[0]), ('D', degree), ('THREADS', threads)],
-        grid=(threads * (y.size // n), 1, 1), threadgroup=(threads, 1, 1),
-        output_shapes=[y.shape, y.shape], output_dtypes=[mx.float32, mx.bool_],
-        stream=mx.gpu))
+    return tuple(
+        _kernel()(
+            inputs=[y, weights, basis if degree else weights, mx.array([height])],
+            template=[("N", n), ("W", weights.shape[0]), ("D", degree), ("THREADS", threads)],
+            grid=(threads * (y.size // n), 1, 1),
+            threadgroup=(threads, 1, 1),
+            output_shapes=[y.shape, y.shape],
+            output_dtypes=[mx.float32, mx.bool_],
+            stream=mx.gpu,
+        )
+    )

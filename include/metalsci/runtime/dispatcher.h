@@ -31,10 +31,11 @@ class Dispatcher {
   // End compute encoding for an external encoder; caller must not commit.
   void* batch_command_buffer();
 
+  static uint32_t execution_width(void* pipeline);
+
   // Bind `buffers` at indices 0..k-1; if push_constants != null, bind those
   // bytes at index k (via setBytes:). Launch `n_threads` threads (1-D grid).
   // Submits the command buffer but does not block; call wait() to synchronize.
-  static uint32_t execution_width(void* pipeline);
   void dispatch_1d(void* pipeline_state,
                    const std::vector<MetalBuffer*>& buffers,
                    int64_t n_threads,
@@ -57,8 +58,8 @@ class Dispatcher {
                              const void* push_constants = nullptr,
                              size_t push_constants_bytes = 0);
 
-  // Block until the most recently submitted command buffer completes.
   void commit();  // Submit a pending batch without a host wait.
+  // Block until the most recently submitted command buffer completes.
   void wait();
 
  private:

@@ -119,7 +119,7 @@ def test_jax_copy():
     a = ms.interop.to_jax(x)
     assert_same_bits(ms.interop.from_jax(a), x)
     with pytest.raises(TypeError, match='concrete'):
-        jax.jit(lambda t: ms.interop.from_jax(t))(a)
+        jax.jit(ms.interop.from_jax)(a)
 
 
 def test_mlx_copy():

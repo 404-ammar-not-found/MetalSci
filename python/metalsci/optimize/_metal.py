@@ -6,7 +6,39 @@ import numpy as np
 
 from .._capi._runtime import _ptr, _ptr_i32
 from ._bindings import curve as _native, loss as _native_loss
+from ._models import MODELS
+from ._policy import _LINEAR, _Loss
 from ._result import FitResult
+
+
+def extended_metal_fit(
+    model,
+    x,
+    y,
+    initial,
+    max_iter,
+    weights,
+    loss,
+    scale,
+    bounds,
+    covariance,
+    absolute_sigma,
+    automatic,
+):
+    """Convert validated host bounds to the representable Metal search box."""
+    _, positive = MODELS[model]
+    bounds64 = np.stack(bounds)
+    box = bounds64.astype(np.float32)
+    box[0, list(positive)] = np.maximum(box[0, list(positive)], 1e-37)
+    if np.any(np.isfinite(bounds64) & ~np.isfinite(box)):
+        raise ValueError("bounds overflow float32")
+    if not np.all(box[0] < box[1]):
+        raise ValueError("bounds collapse at float32 precision")
+    if automatic:
+        initial = np.clip(initial, *box)
+    return metal_fit(
+        model, x, y, initial, max_iter, weights, box, covariance, absolute_sigma, loss, scale
+    )
 
 
 def metal_fit(
@@ -19,10 +51,10 @@ def metal_fit(
     box=None,
     covariance=False,
     absolute=False,
-    loss="linear",
+    loss: _Loss = _LINEAR,
     f_scale=1.0,
 ):
-    shape, n, limit = y.shape[:-1], initial.shape[-1], max_iter
+    shape, n = y.shape[:-1], initial.shape[-1]
     batch, samples = math.prod(shape), y.shape[-1]
     if batch * max(samples, 36 if covariance else 32) > 2**31 - 1:
         raise ValueError("oversized batch")
@@ -42,7 +74,7 @@ def metal_fit(
         batch,
         samples,
         n,
-        limit,
+        max_iter,
     )
     cov = None
     objective = rss
@@ -50,6 +82,8 @@ def metal_fit(
         rc = _native(model in ("lorentzian", "gaussian2d"))(*args)
     else:
         objective = np.empty_like(rss)
+        if loss.metal_code is None:
+            raise ValueError("unsupported Metal loss")
         fn = _native_loss()
         if weights is not None:
             weights = np.ascontiguousarray(weights, np.float32)
@@ -64,8 +98,8 @@ def metal_fit(
             _ptr(box),
             None if cov is None else _ptr(cov),
             absolute,
-            ("linear", "huber", "soft_l1").index(loss),
-            1.0 if loss == "linear" else f_scale,
+            loss.metal_code,
+            f_scale if loss.robust else 1.0,
             _ptr(objective),
         )
     if rc:

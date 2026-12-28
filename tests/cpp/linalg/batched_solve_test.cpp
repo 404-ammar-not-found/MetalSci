@@ -171,14 +171,13 @@ TEST(BatchedSolveHandlesRaggedBatch) {
   }
 }
 
-// The resident path must be BIT-IDENTICAL to the host path, not merely close: it runs
-// the same kernel on the same data and differs only in who owns the buffers. Any
-// discrepancy means the host wrapper is copying or converting something it should not.
+// Compare resident output directly with the helper's host copy, then check the residual.
 TEST(BatchedSolveResidentMatchesHostPath) {
   const int64_t n = 6, batch = 4096;
   auto A = randv((size_t)(batch * n * n), 77);
   auto rhs = randv((size_t)(batch * n), 78);
   auto host = run(A, rhs, batch, n);
+  CHECK(worst_residual(A, rhs, host.x, batch, n) < 1e-5);
 
   MetalContext& ctx = testutil::ctx();
   Dispatcher disp(ctx);

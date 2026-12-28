@@ -1,4 +1,5 @@
 """Lazy Metal fit signatures; keep model selection in the Python wrappers."""
+
 from ctypes import c_float, c_int, c_int64
 from functools import cache
 
@@ -17,8 +18,19 @@ def curve(peaks: bool):
 
 @cache
 def loss():
-    return _bind("metal_fit_loss_f32", c_int, *_CURVE_ARGS, c_int, _f32, _f32, _f32,
-                 c_int, c_int, c_float, _f32)
+    return _bind(
+        "metal_fit_loss_f32",
+        c_int,
+        *_CURVE_ARGS,
+        c_int,
+        _f32,
+        _f32,
+        _f32,
+        c_int,
+        c_int,
+        c_float,
+        _f32,
+    )
 
 
 @cache

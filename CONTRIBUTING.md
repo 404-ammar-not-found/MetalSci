@@ -40,6 +40,17 @@ Use fixed seeds and mark every timing assertion `@pytest.mark.perf`. Include a n
 control for accuracy tests, e.g. a plain f32 sum that loses the low bits. Keep Metal
 safe math enabled and disable contraction for reproducible CPU reference arithmetic.
 
+## GitHub-hosted checks
+
+GitHub-hosted Linux runners check the source, numerical reference routines,
+performance comparison rules and documentation. GitHub-hosted Apple Silicon
+runners compile the native code and C++ consumer, exercise CPU tests and check
+the installed wheel. They do not establish Metal GPU correctness or speed.
+
+No self-hosted runner, background job or scheduled local verification is needed.
+Run the full numerics gate above only when you want to check real Metal hardware.
+For optional local timing history see [fleet verification](docs/features/engineering/EXECUTION.md#fleet-histories-and-verification).
+
 ## Adding a resident operation
 
 Read [the design decisions](docs/FRAMEWORK_DESIGN.md) first. State accepted shapes,

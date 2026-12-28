@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from ._contracts import GraphOp
 from .._capi import DeviceBuffer, reduce_sum_resident
 from .pool import allocate
 from .._capi.planning import Layout, layout
@@ -72,18 +73,13 @@ class Tensor:
 
     def __setitem__(self, key, value):
         from .arrays import assign
+
         assign(self, key, value)
 
     def __getitem__(self, key):
-        from .integer import IntTensor
-        from .mask import BoolTensor
-        if isinstance(key, tuple) and any(isinstance(k, (IntTensor, list, np.ndarray)) for k in key):
-            from .arrays import mixed
-            return mixed(self, key)
-        if isinstance(key, (IntTensor, BoolTensor, list, np.ndarray)):
-            from .arrays import advanced
-            return advanced(self, key)
-        return self.view()[key]
+        from .arrays import select
+
+        return select(self, key)
 
     def permute(self, *axes: int):
         """Reorder axes without copying. Call contiguous() for dense consumers."""
@@ -178,19 +174,23 @@ class Tensor:
 
     def __lt__(self, other):
         from .mask import compare
-        return compare(self, other, '<')
+
+        return compare(self, other, "<")
 
     def __le__(self, other):
         from .mask import compare
-        return compare(self, other, '<=')
+
+        return compare(self, other, "<=")
 
     def __gt__(self, other):
         from .mask import compare
-        return compare(self, other, '>')
+
+        return compare(self, other, ">")
 
     def __ge__(self, other):
         from .mask import compare
-        return compare(self, other, '>=')
+
+        return compare(self, other, ">=")
 
     def __neg__(self):
         from .pointwise import neg
@@ -206,63 +206,96 @@ class Tensor:
         from ..linalg import matmul
 
         from .empty import EmptyTensor
+
         if isinstance(other, EmptyTensor):
             return other.__rmatmul__(self)
         return matmul(self, other)
 
-    def simpson(self, axis=-1, *, dx=1., keepdims=False, out=None):
+    def simpson(self, axis=-1, *, dx=1.0, keepdims=False, out=None):
         """Composite Simpson quadrature over a resident axis."""
         from .specs import simpson
         from .._capi.tensor import single
+
         _, shape, dims, step = simpson(self.shape, axis, keepdims, dx)
         source = self._buffer()
         result, target = prepare_output(shape, out, source)
-        single(31, source, None, target, left=dims, scalar=step)
+        single(GraphOp.SIMPSON, source, None, target, left=dims, scalar=step)
         return result
 
     def biquad(self, coefficients, *, out=None):
         """Filter independent rows with a zero-state second-order filter."""
         from .._capi.tensor import single
+        from .specs import biquad
+
         if not isinstance(coefficients, Tensor):
-            raise TypeError('expected resident float32 inputs')
-        if coefficients.shape != (5,):
-            raise ValueError('expected five normalised coefficients')
+            raise TypeError("expected resident float32 inputs")
+        op, dims = biquad(self.shape, coefficients.shape)
         source, taps = self._buffer(), coefficients._buffer()
         result, target = prepare_output(self.shape, out, source, taps)
-        single(30, source, taps, target, left=(self.shape[-1],))
+        single(op, source, taps, target, left=dims)
         return result
 
     def fir(self, taps: Tensor, *, out: Tensor | None = None) -> Tensor:
         """Apply a causal FIR independently to each last-axis row."""
         from .._capi import tensor as native
-        if not isinstance(taps, Tensor) or taps.ndim != 1:
-            raise ShapeError('expected a vector of FIR coefficients')
+        from .specs import fir
+
+        op, dims = fir(self.shape, taps.shape if isinstance(taps, Tensor) else None)
         source, weights = self._buffer(), taps._buffer()
         result, target = prepare_output(self.shape, out, source, weights)
-        from .specs import SPECS
-        native.single(SPECS['fir'].opcode, source, weights, target, left=(self.shape[-1],))
+        native.single(op, source, weights, target, left=dims)
         return result
 
-    def variance(self, axis: int, *, ddof: int = 0, keepdims: bool = False,
-                 parallel: bool = False, out: Tensor | None = None) -> Tensor:
+    def variance(
+        self,
+        axis: int,
+        *,
+        ddof: int = 0,
+        keepdims: bool = False,
+        parallel: bool = False,
+        out: Tensor | None = None,
+    ) -> Tensor:
         """Centred two-pass variance along an axis."""
         from .scientific import variance
+
         return variance(self, axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out)
 
-    def std(self, axis: int, *, ddof: int = 0, keepdims: bool = False,
-            parallel: bool = False, out: Tensor | None = None) -> Tensor:
+    def std(
+        self,
+        axis: int,
+        *,
+        ddof: int = 0,
+        keepdims: bool = False,
+        parallel: bool = False,
+        out: Tensor | None = None,
+    ) -> Tensor:
         """Standard deviation over one axis, with a fused square root."""
         from .scientific import std
+
         return std(self, axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out)
 
-    def mean(self, axis: int, *, parallel: bool = False, keepdims: bool = False, out: Tensor | None = None) -> Tensor:
+    def mean(
+        self,
+        axis: int,
+        *,
+        parallel: bool = False,
+        keepdims: bool = False,
+        out: Tensor | None = None,
+    ) -> Tensor:
         """Compute a compensated float32 mean along one axis on the GPU."""
         from .reductions import mean
 
         return mean(self, axis, parallel=parallel, keepdims=keepdims, out=out)
 
-    def sum(self, axis: int | None = None, *, mode: str = "compensated", parallel: bool = False,
-            keepdims: bool = False, out: Tensor | None = None) -> float | Tensor:
+    def sum(
+        self,
+        axis: int | None = None,
+        *,
+        mode: str = "compensated",
+        parallel: bool = False,
+        keepdims: bool = False,
+        out: Tensor | None = None,
+    ) -> float | Tensor:
         """Return a host scalar by default, or a resident compensated single-axis sum."""
         if axis is not None:
             from .reductions import sum_axis
@@ -282,8 +315,9 @@ class Tensor:
         return reduce_sum_resident(buf, buf.nelem, compensated=mode == "compensated")
 
 
-def prepare_output(shape: tuple[int, ...], out: Tensor | None,
-                   *inputs: DeviceBuffer | None) -> tuple[Tensor, DeviceBuffer]:
+def prepare_output(
+    shape: tuple[int, ...], out: Tensor | None, *inputs: DeviceBuffer | None
+) -> tuple[Tensor, DeviceBuffer]:
     """Allocate or validate a destination and keep its storage alive until completion."""
     if out is None:
         out = Tensor(shape)

@@ -66,10 +66,19 @@ are aliases, not a separate implementation. Follow one of these paths:
   handles a single matrix pair or resident buffers. The host crossover is in
   [capi_matmul.mm](../src/capi/linalg/capi_matmul.mm), not the Python device list.
 - **Fitting:** [optimize/_curve.py](../python/metalsci/optimize/_curve.py) normalizes
-  host inputs. [Fit policy](../python/metalsci/optimize/_policy.py) selects the solver and shares shape checks with JAX and MLX. The Metal, CPU and SciPy paths live in
+  host inputs and dispatches the fit. [Fit policy](../python/metalsci/optimize/_policy.py)
+  selects one route: CPU, plain Metal, extended Metal, hybrid or SciPy. Extended
+  Metal and SciPy share host weight and bound checks; only the Metal adapter
+  converts bounds to float32 and checks for collapse. Host and resident fits
+  share the iteration limit, and JAX and MLX share shape checks.
+  The Metal, CPU and SciPy paths live in
   `_metal.py`, `_cpu.py` and `_advanced.py`. They import the same `FitResult` from
   `_result.py` rather than importing the public package during initialization.
   The omitted backend and explicit `auto` have different routing contracts.
+  Fit calibration owns grid limits and checked profile publication. The benchmark
+  owns the synthetic data, quality checks and timing loop.
+  For peak mixtures, `_peak_layout.py` owns model numbers, packed parameter
+  dimensions and width axes. NumPy and MLX keep separate grid checks and arithmetic: only the host raises on invalid grid values.
 - **Training:** [mlp.py](../python/metalsci/mlp.py) owns the factory, cost model
   and CPU trainer. The GPU trainer calls the resident native implementation below.
 
@@ -77,12 +86,25 @@ The [compiler entry point](../python/metalsci/_dispatch/compiler.py) orchestrate
 [symbolic values and traversal](../python/metalsci/_dispatch/ir.py),
 [CSE and fusion policy](../python/metalsci/_dispatch/passes.py) and
 [last-consumer lowering](../python/metalsci/_dispatch/lowering.py).
+Fusion keeps binary maps and ordered scalar chains in logical form. Only lowering
+packs their native flags, dimensions and scalar bits. Variance and standard
+deviation use the same checked correction for tracing, recording and eager execution.
 [Native planning](features/engineering/PLANS.md) separates symbolic tracing
 from allocation and execution. C++ validates signed-stride Tensor extents,
 assigns exact-size temporary slots, prepares binary iterator descriptors and
 pins allocations in frozen plans. Python supplies logical graph nodes and
 retains the live-wrapper checks. The [operator table](../schema/operators.csv)
-generates both Python and C++ metadata. A separate bounded native workspace
+feeds a single portable reader, `tools/quality/operator_schema.py`. The generators
+use named fields for Python and preserve native aggregate order for C++. The
+site and portable reference use the same validated rows. At import time the
+registry binds each contract to its exported function in table order and reads
+host capabilities from dispatch. Eager calls do not consult the registry.
+
+Eager and recorded products share transpose encoding in `_core/specs.py`.
+This module also checks fractional interpolation tables and validates FIR and
+biquad coefficient shapes. `tools/quality/generate_ops.py` emits internal
+graph instruction codes for both languages. These are distinct
+from expression bytecode and array instructions. A separate bounded native workspace
 services synchronous FFT, SPD and resident e-means calls.
 
 C++ consumers link `MetalSci::Runtime` for the [typed Tensor operations](../include/metalsci/ops/tensor_ops.h).
@@ -97,7 +119,9 @@ mixed-radix FFT, sparse linear algebra, stable grouping and GPU permutations.
 
 [Native execution and binding measurements](features/engineering/NATIVE.md)
 cover the C++ Tensor/Shape and allocator, optional nanobind module, native
-recurrences, FFT and SPD correction paths. The Python context selects a pool;
+recurrences, FFT and SPD correction paths. Dense reads and assignment positions share key
+interpretation in `_core/arrays.py`. `_capi/buffers.py` owns float buffer
+handles from allocation, row selection and pool checkout. The Python context selects a pool;
 C++ owns idle storage, accounting, and per-generation recycling. Clustering
 uses [native epochs](../src/ops/cluster/emeans.cpp) with NumPy-driven shuffles
 and revival callbacks on CPU/hybrid paths. [Resident e-means](features/cluster/EMEANS.md)
@@ -122,7 +146,11 @@ copying boundary, not a fallback inside dispatch.
 [Validation](../python/metalsci/_validation.py) is shared by the binding and
 frontend layers. It does not choose a backend. [Factories](../python/metalsci/_core/creation.py)
 own upload and fill decisions. [Signal execution](../python/metalsci/_integrations/signal.py)
-preserves lazy MLX inputs; algorithms and spectral plans remain in the public module.
+preserves lazy MLX inputs. In [signal.py](../python/metalsci/signal.py), both
+spectral plans use the same fixed-grid implementation for projection setup,
+placement and sample checks. The bootstrap policy in `_bootstrap.py`
+validates scalar options and determines how many successful refits an interval
+requires. NumPy and MLX retain their own draws and quantile calculations.
 
 MetalSci builds one shared library, not a separate GPU runtime for every operation.
 Each feature owns its ctypes signatures and wrappers in `python/metalsci/_capi/`
@@ -149,6 +177,8 @@ a live signature. Match the native argument widths and order, using `None` for a
 void return and `c_void_p` for opaque handles. The fitting wrappers use immutable
 argument tuples and bind the plain and loss variants independently. Wrappers own
 array validation, backend selection and status handling.
+The fitting policy declares each loss's Metal code, if supported, separately from
+its automatic seed preparation. The adapters retain their numerical formulas.
 
 Run `.venv/bin/python -m pytest tests/python/core/test_capi_bindings.py` to check
 signatures, lazy loading, conflicting declarations and resident transfers.

@@ -87,6 +87,7 @@ def test_public_routing_and_no_retry(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize('change', [dict(batch=True), dict(samples=-1), dict(automatic=1),
+                                    dict(max_iter=True), dict(max_iter=1.0), dict(max_iter=257),
                                     dict(model='custom'), dict(quality_passed=False),
                                     dict(cpu_ms=[1]*4), dict(cpu_ms=[1]*6),
                                     dict(metal_ms=[0]*5), dict(cpu_ms=[np.nan]*5),
@@ -106,11 +107,25 @@ def test_stale_wrong_device_and_duplicates(tmp_path):
             pytest.fail('accepted invalid profile')
 
 
+def test_rejected_publication_preserves_profile(tmp_path):
+    path = tmp_path / 'fit.json'
+    data = profile()
+    cal._write_profile(path, data['records'], 42)
+    saved = path.read_bytes()
+    with pytest.raises(ValueError, match='unchecked'):
+        cal._write_profile(path, profile(quality_passed=False)['records'], 42)
+    assert path.read_bytes() == saved
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_calibration_command(tmp_path):
     path = tmp_path/'fit.json'
     script = Path(__file__).resolve().parents[3]/'benchmarks/optimize/calibrate_fit.py'
     cmd = [sys.executable, str(script), '--output', str(path), '--batches', '2',
            '--samples', '64', '--reps', '5', '--estimate']
+    for extra in (['--reps', '4'], ['--batches', str(2**30)], ['--samples', '3']):
+        bad = subprocess.run(cmd + extra, capture_output=True, text=True)
+        assert bad.returncode == 2 and not bad.stdout and not path.exists()
     subprocess.run(cmd, check=True)
     original = path.read_bytes()
     rows = json.loads(original)['records']

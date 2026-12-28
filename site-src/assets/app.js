@@ -19,10 +19,11 @@
     themeBtn.addEventListener("click", function () {
       var next = effectiveTheme() === "dark" ? "light" : "dark";
       doc.dataset.theme = next;
-      try { localStorage.setItem("metalsci-theme", next); } catch (e) {}
       syncThemeLabel();
+      try { localStorage.setItem("metalsci-theme", next); }
+      catch { themeBtn.title += " (preference not saved)"; }
     });
-    mq.addEventListener && mq.addEventListener("change", syncThemeLabel);
+    if (mq.addEventListener) mq.addEventListener("change", syncThemeLabel);
     syncThemeLabel();
   }
 
@@ -65,22 +66,23 @@
 
   /* ---------- copy ---------- */
   function copyText(text, btn) {
-    function done() {
+    function done(copied) {
       var old = btn.textContent;
-      btn.textContent = "Copied";
-      btn.setAttribute("data-copied", "");
+      btn.textContent = copied ? "Copied" : "Copy failed";
+      btn.toggleAttribute("data-copied", copied);
       setTimeout(function () { btn.textContent = old; btn.removeAttribute("data-copied"); }, 1600);
     }
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, function () { fallback(text); done(); });
-    } else { fallback(text); done(); }
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallback(text)); });
+    } else { done(fallback(text)); }
   }
   function fallback(text) {
     var ta = document.createElement("textarea");
     ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
     document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); } catch (e) {}
-    document.body.removeChild(ta);
+    try { return document.execCommand("copy"); }
+    catch { return false; }
+    finally { ta.remove(); }
   }
   document.querySelectorAll(".code").forEach(function (block) {
     var head = block.querySelector(".code-head");
@@ -109,9 +111,7 @@
   if (tocLinks.length && "IntersectionObserver" in window) {
     var byId = {};
     tocLinks.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
-    var visible = {};
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
+    var io = new IntersectionObserver(function () {
       var heads = Object.keys(byId).map(function (id) { return document.getElementById(id); }).filter(Boolean);
       var current = null;
       for (var i = 0; i < heads.length; i++) {
@@ -143,11 +143,11 @@
     s.onerror = function () { loading = false; status.textContent = "The search index could not be loaded."; };
     document.head.appendChild(s);
   }
-  function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function terms(q) { return q.toLowerCase().replace(/\bms\./g, "metalsci.").replace(/\(\)/g, "").split(/[\s,]+/).filter(function (t) { return t.length > 0; }); }
-  function markAll(text, ts) {
-    // Escape each fragment once, never mark up generated HTML or entities.
-    var lower = text.toLowerCase(), pos = 0, out = "";
+  function markedSpan(cls, text, ts) {
+    var out = document.createElement("span");
+    out.className = cls;
+    var lower = text.toLowerCase(), pos = 0;
     while (pos < text.length) {
       var start = text.length, length = 0;
       ts.forEach(function (term) {
@@ -156,9 +156,11 @@
           start = at; length = term.length;
         }
       });
-      out += esc(text.slice(pos, start));
+      out.append(text.slice(pos, start));
       if (!length) break;
-      out += "<mark>" + esc(text.slice(start, start + length)) + "</mark>";
+      var mark = document.createElement("mark");
+      mark.textContent = text.slice(start, start + length);
+      out.append(mark);
       pos = start + length;
     }
     return out;
@@ -200,11 +202,27 @@
     var ts = terms(q);
     results = q ? search(q) : [];
     sel = results.length ? 0 : -1;
-    list.innerHTML = results.map(function (e, i) {
-      var title = e.h ? markAll(e.h, ts) + ' <span class="r-page">· ' + esc(e.t) + "</span>" : markAll(e.t, ts);
-      return '<li role="option" id="sr-' + i + '" aria-selected="' + (i === sel) + '"><a href="' + root + e.u + '" tabindex="-1">' +
-        '<span class="r-title">' + title + '</span><span class="r-snip">' + markAll(snippet(e.x, ts), ts) + "</span></a></li>";
-    }).join("");
+    var rows = document.createDocumentFragment();
+    results.forEach(function (e, i) {
+      var item = document.createElement("li");
+      item.id = "sr-" + i;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(i === sel));
+      var link = document.createElement("a");
+      link.href = root + e.u;
+      link.tabIndex = -1;
+      var title = markedSpan("r-title", e.h || e.t, ts);
+      if (e.h) {
+        var page = document.createElement("span");
+        page.className = "r-page";
+        page.textContent = "· " + e.t;
+        title.append(" ", page);
+      }
+      link.append(title, markedSpan("r-snip", snippet(e.x, ts), ts));
+      item.append(link);
+      rows.append(item);
+    });
+    list.replaceChildren(rows);
     list.scrollTop = 0;
     input.setAttribute("aria-expanded", String(results.length > 0));
     if (sel >= 0) input.setAttribute("aria-activedescendant", "sr-0"); else input.removeAttribute("aria-activedescendant");

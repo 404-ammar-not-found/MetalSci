@@ -15,7 +15,7 @@ def test_auto_and_refined(model):
         p = np.array([1.173, 1.321, .22])
         y = p[0]*np.exp(-x/p[1]) + p[2]
     y = np.stack([y, -y])
-    truth = np.stack([p, p.copy()])
+    truth = np.stack([p, p])
     truth[1, [0, -1]] *= -1
     fast = curve_fit(model, x, y)
     fine = curve_fit(model, x, y, precision='refined')

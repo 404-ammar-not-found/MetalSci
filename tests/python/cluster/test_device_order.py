@@ -15,7 +15,7 @@ def test_shuffle_permutation_and_tiled_assignment(mode):
     # Independent host reconstruction of the first epoch's device order.
     sample = data[:47]
     rng = np.random.default_rng(13)
-    initial = sample[rng.choice(len(sample), 3, replace=False)].copy()
+    initial = sample[rng.choice(len(sample), 3, replace=False)]
     state = int(rng.bit_generator.random_raw()) & 0xffffffff
     state0 = state
     order = np.zeros(len(sample), dtype=int)

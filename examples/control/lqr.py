@@ -123,8 +123,8 @@ def main():
     for gi, (nx, nu) in enumerate(GROUPS):
         sc = make_scenarios(nx, nu, PER_GROUP, seed=gi)
         f = jax.jit(lambda A, B: riccati(A, B, sc["Q"], sc["R"], sc["Q"], horizon))
-        Ks, P0 = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
-        t = time.perf_counter(); Ks, P0 = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
+        Ks, _ = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
+        t = time.perf_counter(); Ks, _ = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
         dt = time.perf_counter() - t
         K0 = np.asarray(Ks[0], np.float64)
         rel = (np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2))

@@ -16,7 +16,6 @@ keywords = [
     "linear-algebra", "cholesky", "numerical-computing", "float64",
 ]
 classifiers = [
-    "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",

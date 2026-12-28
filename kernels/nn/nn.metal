@@ -2,8 +2,8 @@
 // softmax cross-entropy, SGD). Compiled at runtime by KernelLibrary and embedded
 // as a string via cmake/EmbedMetal.cmake. All compute is f32 except the label
 // buffer, which is int32. Buffer-binding convention matches elementwise.metal:
-// data buffers at indices 0..k-1, push constants at index k (setBytes), and every
-// kernel guards `if (gid >= n) return;`. Kernels compile with MTLMathModeSafe so
+// data buffers at indices 0..k-1, push constants at index k (setBytes).
+// Kernels compile with MTLMathModeSafe so
 // +,-,*,/ are IEEE-exact vs the CPU reference and exp/log are within ~1e-4.
 
 #include <metal_stdlib>

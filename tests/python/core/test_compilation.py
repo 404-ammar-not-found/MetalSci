@@ -92,6 +92,32 @@ def test_invalid_layouts():
         ms.pad(a, [(0, 0), (1, -1)])
 
 
+def test_history_gate(tmp_path, monkeypatch):
+    import sys
+    from benchmarks.core import history
+
+    path = tmp_path/'runs.jsonl'
+    summary = tmp_path/'summary.md'
+    monkeypatch.setattr(sys, 'argv', ['history.py', '--path', str(path), '--fail',
+                                      '--summary', str(summary)])
+    monkeypatch.setattr(history, 'environment', lambda reps: dict(device='GPU', model='lab', protocol='v1'))
+    samples = iter([{'norm': 100, 'sum': 20}, {'norm': 150, 'sum': 20},
+                    {'norm': 100}, {'norm': 100, 'sum': 20}])
+    monkeypatch.setattr(history, 'workloads', lambda reps: {
+        name: dict(median_us=value, mad_us=1) for name, value in next(samples).items()})
+    history.main()
+    for _ in range(2):
+        with pytest.raises(SystemExit) as failure:
+            history.main()
+        assert failure.value.code == 1
+    history.main()
+    records = history.histories([path])
+    assert [r['accepted'] for r in records] == [True, False, False, True]
+    assert len(history.matching(records[-1], records)) == 2
+    report = summary.read_text()
+    assert 'Cold start' in report and '+50.0% | regression' in report and '| missing |' in report
+
+
 def test_perf_history_control():
     from benchmarks.core.history import regressions
 

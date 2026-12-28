@@ -9,7 +9,7 @@ from typing import Callable
 from .. import _capi
 from .._core.tensor import Tensor, prepare_output
 from .._core.views import StridedView
-from .._core.specs import MATMUL
+from .._core.specs import MATMUL, matrix_instruction
 from .._capi import tensor as native
 from .._validation import dimensions, matrix_product
 from ..errors import BackendError, ShapeError, ExecutionError
@@ -39,12 +39,12 @@ def _matrix(x: Tensor | StridedView):
         return x._buffer(), False
     rows, cols = x.shape
     buf = x._owner._buffer()
-    if x._offset or buf.nelem != rows*cols:
-        raise ShapeError('MPS requires full storage; use contiguous() for slices')
+    if x._offset or buf.nelem != rows * cols:
+        raise ShapeError("MPS requires full storage; use contiguous() for slices")
     for trans, strides in ((False, (cols, 1)), (True, (1, rows))):
         if all(n == 1 or s == t for n, s, t in zip(x.shape, x.strides, strides)):
             return buf, trans
-    raise ShapeError('MPS requires dense or transposed storage; use contiguous()')
+    raise ShapeError("MPS requires dense or transposed storage; use contiguous()")
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,7 +76,9 @@ class MatmulPlan:
         object.__setattr__(self, "backend", backend)
         object.__setattr__(self, "_kernel", _IMPLEMENTATIONS[backend].resident)
 
-    def execute(self, a: Tensor | StridedView, b: Tensor | StridedView, *, out: Tensor | None = None) -> Tensor:
+    def execute(
+        self, a: Tensor | StridedView, b: Tensor | StridedView, *, out: Tensor | None = None
+    ) -> Tensor:
         """Compute a @ b without host copies. Reuse out or allocate a fresh result."""
         m, k, n = self.shape
         if not isinstance(a, (Tensor, StridedView)) or not isinstance(b, (Tensor, StridedView)):
@@ -84,12 +86,14 @@ class MatmulPlan:
         if a.shape != (m, k) or b.shape != (k, n):
             raise ShapeError(f"expected {(m, k)} @ {(k, n)}, got {a.shape} @ {b.shape}")
         if isinstance(a, StridedView) or isinstance(b, StridedView):
-            if self.backend != 'mps':
-                raise BackendError('matrix views require MPS')
+            if self.backend != "mps":
+                raise BackendError("matrix views require MPS")
             left, ta = _matrix(a)
             right, tb = _matrix(b)
             out, target = prepare_output((m, n), out, left, right)
-            native.single(MATMUL.opcode, left, right, target, left=self.shape, flags=int(ta)+2*int(tb))
+            native.single(
+                MATMUL.opcode, left, right, target, **matrix_instruction(self.shape, ta, tb)
+            )
             return out
         left, right = a._buffer(), b._buffer()
         out, target = prepare_output((m, n), out, left, right)
@@ -113,7 +117,7 @@ def plan_for(a: Tensor | StridedView, b: Tensor | StridedView, device: str) -> M
     plan = MatmulPlan(matrix_product(a.shape, b.shape), device)
     for x in (a, b):
         if isinstance(x, StridedView):
-            if plan.backend != 'mps':
-                raise BackendError('matrix views require MPS')
+            if plan.backend != "mps":
+                raise BackendError("matrix views require MPS")
             _matrix(x)
     return plan

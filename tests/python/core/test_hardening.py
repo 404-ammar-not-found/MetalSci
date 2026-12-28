@@ -8,6 +8,24 @@ import pytest
 import metalsci as ms
 
 
+def test_generated_operator_fields():
+    import csv
+    from pathlib import Path
+
+    with (Path(__file__).resolve().parents[3] / 'schema/operators.csv').open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert tuple(row['name'] for row in rows) == ms.operators.registered()
+    for row in rows:
+        spec = ms.operators.lookup(row['name']).spec
+        for field in ('opcode', 'arity', 'flags'):
+            assert getattr(spec, field) == int(row[field])
+        for field in ('kind', 'backend', 'entry', 'alias', 'numerics'):
+            assert getattr(spec, field) == row[field]
+        assert spec.shape_rule == row['shape']
+        for field in ('storage', 'compute', 'accumulation'):
+            assert getattr(spec.precision, field) == row[field]
+
+
 def test_contract_inventory():
     for name in ms.operators.registered():
         op = ms.operators.lookup(name)

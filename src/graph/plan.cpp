@@ -96,6 +96,35 @@ Plan::Plan(std::vector<Node> nodes) : nodes_(std::move(nodes)) {
   }
 }
 
+// The caller establishes sole adjacent use. Check both operands before
+// changing either: a single transpose may feed both sides of the product.
+static bool fold_transpose(const Node& view, Node& product) {
+  const auto& src = view.step;
+  auto& use = product.step;
+  if (src.op != ops::graph_code::gather || use.op != ops::linalg_matmul.code ||
+      view.rank != 2 || view.offset != 0 || view.right[0] != 1 ||
+      view.right[1] != view.left[0] || view.left[0] <= 0 || view.left[1] <= 0 ||
+      __int128(view.left[0])*view.left[1] != src.a->num_elements()) return false;
+
+  const bool left = use.a == src.out, right = use.b == src.out;
+  if (!left && !right) return false;
+  if (left && ((product.flags & 1) || view.left[0] != product.left[0] ||
+               view.left[1] != product.left[1])) return false;
+  if (right && ((product.flags & 2) || view.left[0] != product.left[1] ||
+                view.left[1] != product.left[2])) return false;
+  if (left) {
+    use.a = src.a;
+    product.parameter_a = view.parameter_a;
+    product.flags |= 1;
+  }
+  if (right) {
+    use.b = src.a;
+    product.parameter_b = view.parameter_a;
+    product.flags |= 2;
+  }
+  return true;
+}
+
 Plan Plan::expression(std::vector<Node> nodes) {
   Plan result(std::move(nodes));
   std::unordered_set<MetalBuffer*> live{result.nodes_.back().step.out.get()};
@@ -106,7 +135,7 @@ Plan Plan::expression(std::vector<Node> nodes) {
     if (!live.erase(s.out.get())) continue;
     // Fold only a sole use in the immediately following live instruction.
     // Reused physical slots end the current value's lifetime at the next write.
-    bool sole=!kept.empty() && (s.op==ops::neg.code || s.op==13);
+    bool sole=!kept.empty() && (s.op==ops::neg.code || s.op==ops::graph_code::gather);
     for (auto j=kept.rbegin(); sole && j!=kept.rend(); ++j) {
       if (j!=kept.rbegin() && (j->step.a==s.out || j->step.b==s.out)) sole=false;
       if (j->step.out==s.out) break;
@@ -122,19 +151,9 @@ Plan Plan::expression(std::vector<Node> nodes) {
         live.insert(s.a.get());
         continue;
       }
-      if (s.op==13 && it->rank==2 && !it->offset && it->right[0]==1 &&
-          it->right[1]==it->left[0] && it->left[0]>0 && it->left[1]>0 &&
-          __int128(it->left[0])*it->left[1]==s.a->num_elements() &&
-          use.op==ops::linalg_matmul.code && (use.a==s.out || use.b==s.out)) {
-        // Propagate the full transpose layout into MPS; never fold a slice.
-        bool left=use.a==s.out, right=use.b==s.out;
-        if ((!left || (!(next.flags&1) && it->left[0]==next.left[0] && it->left[1]==next.left[1])) &&
-            (!right || (!(next.flags&2) && it->left[0]==next.left[1] && it->left[1]==next.left[2]))) {
-          if (left) { use.a=s.a; next.parameter_a=it->parameter_a; next.flags|=1; }
-          if (right) { use.b=s.a; next.parameter_b=it->parameter_a; next.flags|=2; }
-          live.insert(s.a.get());
-          continue;
-        }
+      if (fold_transpose(*it, next)) {
+        live.insert(s.a.get());
+        continue;
       }
     }
     kept.push_back(*it);
@@ -190,16 +209,21 @@ struct Event::Impl {
   std::shared_ptr<Event> after;
   std::once_flag completed;
   std::exception_ptr failure;
+
+  // Destruction must drain the queue; only explicit waiters rethrow failures.
+  void finish() {
+    std::call_once(completed, [this] {
+      try { dispatch.wait(); } catch (...) { failure = std::current_exception(); }
+      try { if (after) after->wait(); } catch (...) { failure = std::current_exception(); }
+      retained.clear();
+      after.reset();
+    });
+  }
 };
 Event::Event(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
-Event::~Event() { try { wait(); } catch (...) {} }
+Event::~Event() { impl_->finish(); }
 void Event::wait() const {
-  std::call_once(impl_->completed,[&] {
-    try { impl_->dispatch.wait(); } catch (...) { impl_->failure=std::current_exception(); }
-    try { if (impl_->after) impl_->after->wait(); } catch (...) { impl_->failure=std::current_exception(); }
-    impl_->retained.clear();
-    impl_->after.reset();
-  });
+  impl_->finish();
   if (impl_->failure) std::rethrow_exception(impl_->failure);
 }
 std::shared_ptr<Event> Plan::submit(std::shared_ptr<Event> after) const {

@@ -1,4 +1,4 @@
-# MetalSci
+# MetalSci 1.0
 
 MetalSci is a scientific computing library for Apple Silicon Macs. It uses Metal to run numerical calculations on the GPU, with APIs for Python and C++.
 

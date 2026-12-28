@@ -52,7 +52,7 @@ def test_sum_matches_oracles_on_200_arrays():
         got = repro.sum(x)
         assert _same(got, repro_ref.repro_sum(x))              # independent impl, bitwise
         want = oracles.correctly_rounded_f32(x)
-        d = abs(int(np.int64(_bits(got))) - int(np.int64(_bits(want))))  # same sign -> ulp distance
+        d = abs(_bits(got) - _bits(want))  # same sign -> ulp distance
         worst_ulp = max(worst_ulp, d)
         assert d <= 2                                          # plan bound (we get 0)
     assert worst_ulp == 0

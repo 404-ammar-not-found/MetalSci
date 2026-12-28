@@ -1,6 +1,6 @@
 # Precompiled macOS arm64 wheels
 
-`tools/packaging/build_wheel.py` produces `metalsci-0.8.0-py3-none-macosx_14_0_arm64.whl`. This wheel
+`tools/packaging/build_wheel.py` produces `metalsci-1.0.0-py3-none-macosx_14_0_arm64.whl`. This wheel
 contains the dylib, and a clean `uv pip install` of it runs the native GPU curve fit.
 No compiler or JAX is needed.
 

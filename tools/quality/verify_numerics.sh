@@ -35,4 +35,8 @@ METALSCI_PERF=1 "$python" -m pytest tests/python -m perf -ra
 "$python" benchmarks/numerics/bench_repro.py
 "$python" benchmarks/linalg/bench_refine.py --plot --out "${METALSCI_GATE_IMAGES:-$build/images}"
 "$python" benchmarks/linalg/bench_bsolve.py
-"$python" benchmarks/core/history.py --path "${METALSCI_GATE_HISTORY:-$build/history.jsonl}"
+history=(--path "${METALSCI_GATE_HISTORY:-$build/history.jsonl}" --fail)
+if [[ -n "${METALSCI_GATE_SUMMARY:-}" ]]; then
+  history+=(--summary "$METALSCI_GATE_SUMMARY")
+fi
+"$python" benchmarks/core/history.py "${history[@]}"

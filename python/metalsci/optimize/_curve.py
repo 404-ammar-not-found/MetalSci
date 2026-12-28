@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import operator
-
 import numpy as np
 
 from .._validation import require_finite
-from ._policy import _select_backend
-from ._metal import metal_fit
+from ._policy import _fit_iterations, _select_route, _validate_loss
+from ._metal import extended_metal_fit, metal_fit
 from ._models import MODELS, despike, estimate, layout, real
 from ._result import FitResult
 
@@ -46,17 +44,13 @@ def curve_fit(
         raise ValueError("unknown backend")
     if precision not in (None, "f32", "f64", "refined"):
         raise ValueError("precision must be f32, f64 or refined")
-    max_iter = operator.index(max_iter)
-    if not 1 <= max_iter <= 256:
-        raise ValueError("max_iter must be in [1, 256]")
+    max_iter = _fit_iterations(max_iter)
     custom = callable(model)
     if not custom and model not in MODELS:
         raise ValueError(f"unknown model: {model}")
     if custom and initial is None:
         raise ValueError("custom models require initial parameters")
-    from ._advanced import validate_loss
-
-    f_scale = validate_loss(loss, f_scale, covariance)
+    loss, f_scale = _validate_loss(loss, f_scale, covariance)
     raw_y = real(y)
     x, y = layout(model, x, raw_y)
     automatic = initial is None
@@ -75,78 +69,71 @@ def curve_fit(
         initial = np.empty((len(rows), n))
         for i in range(0, len(rows), chunk):
             data = rows[i : i + chunk]
-            if loss in ("huber", "soft_l1"):
+            if loss.despike:
                 data = despike(model, x, data)
             initial[i : i + chunk] = estimate(model, x, data)
         initial = initial.reshape(y.shape[:-1] + (n,))
     if initial.shape[-1] != n:
         raise ValueError(f"expected {n} parameters")
     initial = np.broadcast_to(initial, y.shape[:-1] + (n,))
-    options = model == "voigt" or covariance or weights is not None or bounds is not None
     if absolute_sigma and not covariance:
         raise ValueError("absolute_sigma requires covariance=True")
-    backend, options = _select_backend(
+    route = _select_route(
         model,
         backend,
         precision,
-        options=options,
-        custom=custom,
+        weights=weights,
+        bounds=bounds,
+        covariance=covariance,
         loss=loss,
         f_scale=f_scale,
         shape=y.shape,
         max_iter=max_iter,
         automatic=automatic,
     )
-    if backend == "cpu":
+    if route == "cpu":
         from ._cpu import cpu_fit
 
         return cpu_fit(x, y, initial, max_iter, precision)
-    if backend == "scipy" or options:
-        w = None
-        if weights is not None or backend == "scipy":
-            w = np.broadcast_to(
-                real(1.0 if weights is None else weights).astype(float), raw_y.shape
-            ).reshape(y.shape)
-        if w is not None and (not np.isfinite(w).all() or np.any(w < 0)):
+    if route in ("metal", "hybrid"):
+        result = metal_fit(model, x, y, initial, max_iter)
+        if route == "hybrid":
+            from ._advanced import polish
+
+            return polish(model, x, y, result)
+        return result
+
+    # SciPy and extended Metal share host validation before precision conversion.
+    if weights is None and route == "scipy":
+        weights = 1.0
+    if weights is not None:
+        weights = np.broadcast_to(real(weights).astype(float), raw_y.shape).reshape(y.shape)
+        if not np.isfinite(weights).all() or np.any(weights < 0):
             raise ValueError("weights must be finite and nonnegative")
-        lower, upper = bounds if bounds is not None else (-np.inf, np.inf)
-        lo, hi = [np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)]
-        if positive:
-            lo[list(positive)] = np.maximum(lo[list(positive)], np.finfo(float).tiny)
-        if not np.all(lo < hi):
-            raise ValueError("each lower bound must be less than its upper bound")
-        if backend == "metal":
-            bounds64 = np.stack((lo, hi))
-            box = bounds64.astype(np.float32)
-            box[0, list(positive)] = np.maximum(box[0, list(positive)], 1e-37)
-            if np.any(np.isfinite(bounds64) & ~np.isfinite(box)):
-                raise ValueError("bounds overflow float32")
-            if not np.all(box[0] < box[1]):
-                raise ValueError("bounds collapse at float32 precision")
-            if automatic:
-                initial = np.clip(initial, *box)
-            return metal_fit(
-                model, x, y, initial, max_iter, w, box, covariance, absolute_sigma, loss, f_scale
-            )
-        from ._advanced import scipy_fit
+    lower, upper = bounds if bounds is not None else (-np.inf, np.inf)
+    lo, hi = [np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)]
+    if positive:
+        lo[list(positive)] = np.maximum(lo[list(positive)], np.finfo(float).tiny)
+    if not np.all(lo < hi):
+        raise ValueError("each lower bound must be less than its upper bound")
+    if route == "metal_extended":
+        fit = extended_metal_fit
+    elif route == "scipy":
+        from ._advanced import scipy_fit as fit
+    else:
+        raise AssertionError(f"unhandled fit route: {route}")
 
-        return scipy_fit(
-            model,
-            x,
-            y,
-            initial,
-            max_iter,
-            w,
-            loss,
-            f_scale,
-            (lo, hi),
-            covariance,
-            absolute_sigma,
-            automatic,
-        )
-    result = metal_fit(model, x, y, initial, max_iter)
-    if backend == "hybrid":
-        from ._advanced import polish
-
-        return polish(model, x, y, result)
-    return result
+    return fit(
+        model,
+        x,
+        y,
+        initial,
+        max_iter,
+        weights,
+        loss,
+        f_scale,
+        (lo, hi),
+        covariance,
+        absolute_sigma,
+        automatic,
+    )

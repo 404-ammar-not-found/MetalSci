@@ -1,0 +1,7 @@
+version: 1
+imports:
+  provided:
+    - public_api  # tools/quality/public_api.py, loaded by the docs generator
+    - operator_schema  # tools/quality/operator_schema.py, shared by the site and generators
+    - setuptools  # PEP 517 build requirement in pyproject.toml
+    - playwright  # Optional browser audit, pinned in .github/workflows/docs.yml

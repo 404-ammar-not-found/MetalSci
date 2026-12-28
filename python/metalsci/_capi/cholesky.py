@@ -33,10 +33,10 @@ def cholesky(a, device: str = "auto"):
     info = lib.metal_cholesky_f32(_ptr(out), c_int64(out.shape[0]))
     if info < 0:
         from ..errors import ExecutionError
-        raise ExecutionError('GPU Cholesky failed')
+
+        raise ExecutionError("GPU Cholesky failed")
     if info != 0:
-        raise np.linalg.LinAlgError(
-            f"matrix is not positive definite (failed at column {info})")
+        raise np.linalg.LinAlgError(f"matrix is not positive definite (failed at column {info})")
     return out
 
 

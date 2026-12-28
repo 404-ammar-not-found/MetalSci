@@ -91,7 +91,9 @@ def test_estimated_noise_and_exact_success_threshold():
 
     # At exactly 14/100 successes, rounding .14 * 100 upwards must not reject.
     samples = mx.arange(100, dtype=mx.float32)[:, None]
-    for count, threshold, accepted in [(14, .14, True), (13, .14, False), (1, 0, False)]:
+    for count, threshold, accepted in [
+        (14, .14, True), (14, np.nextafter(.14, 1.), False), (13, .14, False), (1, 0, False),
+    ]:
         status = (mx.arange(100) >= count).astype(mx.int32)
         bounds = np.stack(_interval(samples, status, .8, threshold))
         if accepted:

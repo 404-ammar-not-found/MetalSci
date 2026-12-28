@@ -93,6 +93,19 @@ def test_view_lifetimes_and_bounds(monkeypatch):
         v.contiguous()
 
 
+def test_pool_buffer_and_selection_lifetimes():
+    with ms.MemoryPool(128) as pool:
+        for size in (0, -1, 2**62):
+            with pytest.raises(ValueError, match="invalid buffer size"):
+                pool._take(size)
+        source = ms.tensor(np.arange(6, dtype='f'))
+    selected = source[[5, 2]]
+    source.close()
+    assert_same_bits(selected, np.array([5, 2], dtype='f'))
+    selected.close()
+    selected.close()
+
+
 def test_pool_lease_and_cap():
     with ms.MemoryPool(64) as pool:
         x = ms.ones(16)

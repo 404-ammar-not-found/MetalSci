@@ -24,7 +24,32 @@ from . import fft, integrate, special, interpolate, interop, dtypes, sparse, mem
 from ._core.long import LongTensor
 from .dtypes import float32, int32, int64, bool_, result_type
 from ._core.mask import BoolTensor, compare, where
-from ._core.scientific import std, fir
+from ._core.ops import (
+    add,
+    sub,
+    mul,
+    div,
+    fmax,
+    fmin,
+    neg,
+    abs,
+    exp,
+    sqrt,
+    transpose,
+    sum_axis,
+    mean,
+    squared_sum,
+    interp,
+    variance,
+    std,
+    trapezoid,
+    fir,
+    argmin,
+    argmax,
+    histogram,
+    segment_sum,
+    scatter_add,
+)
 from ._core.creation import randn
 from ._core.empty import EmptyTensor
 from ._core.packed import PackedTensor, astype, promote
@@ -32,22 +57,19 @@ from .dtypes import float16, bfloat16
 from . import random, scheduling
 from ._core.integer import IntTensor
 from ._core.arrays import concatenate, stack, split, take, pad, masked_select
-from ._core.scientific import interp_grid
+from ._core.scientific import covariance, interp_grid
 from ._core.pool import MemoryPool
-from ._core.scientific import squared_sum, variance, covariance, trapezoid, interp
 from ._core.views import StridedView
 from ._dispatch.graph import Event, Graph
 from ._dispatch.compiler import compile_graph, compile, MatrixReductionPlan
 from ._dispatch.pointwise_compiler import compile_pointwise
-from ._core.reductions import mean, sum_axis
-from ._core.indexing import argmin, argmax, scatter_add, segment_sum, histogram
 from ._dispatch.pointwise import PointwisePlan
 from ._core.creation import empty, tensor, full, zeros, ones, eye
-from ._core.pointwise import transpose, add, sub, mul, div, fmax, fmin, neg, abs, exp, sqrt
 from .linalg import (
     DEVICES as DEVICES,
     devices,
-    matmul, bmm,
+    matmul,
+    bmm,
     matmul_resident_mps_async,
     cholesky,
     cholesky_resident,
@@ -60,19 +82,36 @@ from . import operators, testing
 from .mlp import DEVICES as MLP_DEVICES, CpuMlp, Mlp, prefer_gpu
 
 # Single source of truth for the version; pyproject.toml reads this attribute.
-__version__ = "0.8.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "__version__",
-    "scheduling", "random", "float16", "bfloat16", "PackedTensor", "EmptyTensor", "astype", "promote",
+    "scheduling",
+    "random",
+    "float16",
+    "bfloat16",
+    "PackedTensor",
+    "EmptyTensor",
+    "astype",
+    "promote",
     "cluster",
     "emeans",
     "linalg",
     "operators",
     "testing",
     "mlp",
-    "matmul", "bmm", "std", "fir", "randn", "compile", "compile_pointwise", "MatrixReductionPlan",
-    "bool_", "BoolTensor", "compare", "where",
+    "matmul",
+    "bmm",
+    "std",
+    "fir",
+    "randn",
+    "compile",
+    "compile_pointwise",
+    "MatrixReductionPlan",
+    "bool_",
+    "BoolTensor",
+    "compare",
+    "where",
     "matmul_resident_mps_async",
     "device_name",
     "devices",
@@ -81,15 +120,23 @@ __all__ = [
     "Tensor",
     "MemoryPool",
     "StridedView",
-    "Event", "Graph",
+    "Event",
+    "Graph",
     "compile_graph",
     "fft",
     "integrate",
     "special",
     "interpolate",
     "interop",
-    "dtypes", "sparse", "memory",
-    "float32", "int32", "IntTensor", "int64", "LongTensor", "masked_select",
+    "dtypes",
+    "sparse",
+    "memory",
+    "float32",
+    "int32",
+    "IntTensor",
+    "int64",
+    "LongTensor",
+    "masked_select",
     "result_type",
     "concatenate",
     "stack",
@@ -104,7 +151,11 @@ __all__ = [
     "interp",
     "mean",
     "sum_axis",
-    "argmin", "argmax", "scatter_add", "histogram", "segment_sum",
+    "argmin",
+    "argmax",
+    "scatter_add",
+    "histogram",
+    "segment_sum",
     "PointwisePlan",
     "tensor",
     "empty",

@@ -34,7 +34,7 @@ void grouped_sum(MetalBuffer& labels, MetalBuffer* values, MetalBuffer& output) 
   if (n<=0 || labels.dtype()!=DType::F32 || output.dtype()!=DType::F32 ||
       (values && values->dtype()!=DType::F32)) throw std::invalid_argument("invalid group storage");
   auto width=values ? values->num_elements()/n : 1;
-  if (n<1 || n>UINT32_MAX || size<1 || size>UINT32_MAX || width<1 || width>UINT32_MAX ||
+  if (n>UINT32_MAX || size<1 || size>UINT32_MAX || width<1 || width>UINT32_MAX ||
       size%width || (values && (values->num_elements()>UINT32_MAX || values->num_elements()%n)) ||
       (!values && n>(1<<24)) || &labels==&output || values==&output)
     throw std::invalid_argument("invalid grouped reduction");

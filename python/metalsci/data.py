@@ -3,6 +3,7 @@
 Source (verified reachable): https://storage.googleapis.com/cvdf-datasets/mnist/
 Cache dir: $METALMM_DATA_DIR or <repo>/data/mnist/.
 """
+
 from __future__ import annotations
 import gzip, os, struct, urllib.request
 import numpy as np
@@ -11,11 +12,15 @@ _BASE = "https://storage.googleapis.com/cvdf-datasets/mnist/"
 _FILES = {
     "train_images": "train-images-idx3-ubyte.gz",
     "train_labels": "train-labels-idx1-ubyte.gz",
-    "test_images":  "t10k-images-idx3-ubyte.gz",
-    "test_labels":  "t10k-labels-idx1-ubyte.gz",
+    "test_images": "t10k-images-idx3-ubyte.gz",
+    "test_labels": "t10k-labels-idx1-ubyte.gz",
 }
-_EXPECT = {"train_images": (60000, 784), "train_labels": (60000,),
-           "test_images": (10000, 784),  "test_labels": (10000,)}
+_EXPECT = {
+    "train_images": (60000, 784),
+    "train_labels": (60000,),
+    "test_images": (10000, 784),
+    "test_labels": (10000,),
+}
 
 
 def _data_dir() -> str:
@@ -41,19 +46,20 @@ def _download(fname: str, dst: str):
             os.remove(tmp)
         raise RuntimeError(
             f"Failed to download {url}: {e}\n"
-            f"Check network access, or manually place {fname} in {os.path.dirname(dst)}") from e
+            f"Check network access, or manually place {fname} in {os.path.dirname(dst)}"
+        ) from e
 
 
 def _parse_idx(path: str) -> np.ndarray:
     with gzip.open(path, "rb") as f:
         arr: np.ndarray
-        magic, = struct.unpack(">I", f.read(4))
-        if magic == 2051:                      # images
+        (magic,) = struct.unpack(">I", f.read(4))
+        if magic == 2051:  # images
             n, rows, cols = struct.unpack(">III", f.read(12))
             buf = f.read(n * rows * cols)
             arr = np.frombuffer(buf, dtype=np.uint8).reshape(n, rows * cols)
-        elif magic == 2049:                    # labels
-            n, = struct.unpack(">I", f.read(4))
+        elif magic == 2049:  # labels
+            (n,) = struct.unpack(">I", f.read(4))
             arr = np.frombuffer(f.read(n), dtype=np.uint8)
         else:
             raise ValueError(f"{path}: bad IDX magic {magic}")
@@ -69,20 +75,34 @@ def _get(key: str) -> np.ndarray:
     if arr.shape != exp:
         raise ValueError(f"{key}: expected {exp}, got {arr.shape} (corrupt cache? delete {path})")
     if key.endswith("images"):
-        return arr.astype(np.float32) / 255.0     # [N,784] in [0,1]
-    return arr.astype(np.int32)                    # [N]
+        return arr.astype(np.float32) / 255.0  # [N,784] in [0,1]
+    return arr.astype(np.int32)  # [N]
 
 
 def load_mnist():
     """Returns (X_train[60000,784] f32, y_train[60000] i32,
-                X_test[10000,784] f32,  y_test[10000] i32)."""
-    Xtr = _get("train_images"); ytr = _get("train_labels")
-    Xte = _get("test_images");  yte = _get("test_labels")
+    X_test[10000,784] f32,  y_test[10000] i32)."""
+    Xtr = _get("train_images")
+    ytr = _get("train_labels")
+    Xte = _get("test_images")
+    yte = _get("test_labels")
     return Xtr, ytr, Xte, yte
 
 
 if __name__ == "__main__":
     Xtr, ytr, Xte, yte = load_mnist()
-    print("train", Xtr.shape, Xtr.dtype, "labels", ytr.shape,
-          "range", float(Xtr.min()), float(Xtr.max()),
-          "classes", int(ytr.min()), int(ytr.max()), "cache", _data_dir())
+    print(
+        "train",
+        Xtr.shape,
+        Xtr.dtype,
+        "labels",
+        ytr.shape,
+        "range",
+        float(Xtr.min()),
+        float(Xtr.max()),
+        "classes",
+        int(ytr.min()),
+        int(ytr.max()),
+        "cache",
+        _data_dir(),
+    )

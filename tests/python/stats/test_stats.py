@@ -59,6 +59,23 @@ def test_nonconvergence_excluded_not_imputed():
     assert np.isnan(r.lower).all() and np.isnan(r.upper).all()
 
 
+@pytest.mark.parametrize('count, threshold, accepted', [
+    (14, .14, True), (14, np.nextafter(.14, 1.), False), (13, .14, False), (1, 0, False),
+])
+def test_exact_success_threshold(monkeypatch, count, threshold, accepted):
+    def controlled_refits(model, x, y, *args, **kwargs):
+        result = curve_fit(model, x, y, *args, **kwargs)
+        if y.ndim == 2:
+            result.status[:] = np.arange(100) >= count
+        return result
+
+    monkeypatch.setattr(stats, 'curve_fit', controlled_refits)
+    result = stats.bootstrap('gaussian', X, PEAK, [1, .3, .8, 0], seed=20,
+                             n_resamples=100, sigma=.01, min_success=threshold)
+    assert result.n_converged == count
+    assert np.isfinite([result.lower, result.upper]).all() == accepted
+
+
 def test_partial_bootstrap_uses_only_successes():
     r = stats.bootstrap('gaussian', X, PEAK, [1, .3, .8, 0], max_iter=4,
                         sigma=.2, seed=13, n_resamples=100, min_success=0)

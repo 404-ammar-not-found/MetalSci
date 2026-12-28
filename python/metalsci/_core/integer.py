@@ -1,8 +1,10 @@
 """Contiguous integer storage is isolated from float-only layout and graph entry points."""
+
 import math
 import operator
 import numpy as np
 
+from ._contracts import GraphOp
 from .._capi.buffers import IntStorage, LongStorage
 from .._validation import dimensions
 from ..dtypes import int32, int64
@@ -15,24 +17,25 @@ from .._capi import tensor as native
 def _scalar(value):
     n = operator.index(value)
     if not -(1 << 31) <= n < 1 << 31:
-        raise OverflowError('integer outside int32 range')
+        raise OverflowError("integer outside int32 range")
     return n
 
 
 class IntTensor:
     """GPU int32 arithmetic with modular overflow. Use tensor(..., dtype=int32)."""
-    __slots__ = ('_shape', '_storage')
-    dtype = int32
-    device = 'gpu'
 
-    def __init__(self, shape, *, device='gpu') -> None:
-        if hasattr(self, '_storage'):
-            raise RuntimeError('cannot rebind storage')
-        if device != 'gpu':
-            raise BackendError('expected GPU storage')
+    __slots__ = ("_shape", "_storage")
+    dtype = int32
+    device = "gpu"
+
+    def __init__(self, shape, *, device="gpu") -> None:
+        if hasattr(self, "_storage"):
+            raise RuntimeError("cannot rebind storage")
+        if device != "gpu":
+            raise BackendError("expected GPU storage")
         self._shape = dimensions(shape)
         if self.size >= 2**32:
-            raise ShapeError('int32 indexing limit')
+            raise ShapeError("int32 indexing limit")
         self._storage: IntStorage | None = IntStorage(self.size)
 
     @property
@@ -50,8 +53,10 @@ class IntTensor:
     @classmethod
     def upload(cls, data, *, device):
         host = np.asarray(data)
-        if host.dtype.kind not in 'iu' or (host.size and (int(host.min()) < -2**31 or int(host.max()) >= 2**31)):
-            raise TypeError('expected integers fitting int32')
+        if host.dtype.kind not in "iu" or (
+            host.size and (int(host.min()) < -(2**31) or int(host.max()) >= 2**31)
+        ):
+            raise TypeError("expected integers fitting int32")
         result = cls(host.shape, device=device)
         result._live().transfer(np.ascontiguousarray(host, dtype=int32), True)
         return result
@@ -64,7 +69,7 @@ class IntTensor:
 
     def _live(self):
         if self._storage is None:
-            raise ClosedTensorError('closed integer tensor')
+            raise ClosedTensorError("closed integer tensor")
         return self._storage
 
     def numpy(self):
@@ -77,17 +82,20 @@ class IntTensor:
         """Share contiguous int32 storage at a new positive shape."""
         dims = dimensions(shape)
         if math.prod(dims) != self.size:
-            raise ShapeError('reshape changes element count')
+            raise ShapeError("reshape changes element count")
         result = object.__new__(IntTensor)
         result._shape, result._storage = dims, self._live()
         return result
 
     def __setitem__(self, key, value):
         from .arrays import assign
+
         assign(self, key, value)
 
     def __getitem__(self, key):
-        return integer_index(self, key)
+        from .arrays import select
+
+        return select(self, key)
 
     @property
     def T(self):
@@ -96,7 +104,7 @@ class IntTensor:
     def sum(self, axis=None, *, keepdims=False, out=None):
         """Resident modular int32 sum. A full reduction returns one GPU element."""
         if axis is None:
-            shape = (1,)*self.ndim if keepdims else (1,)
+            shape = (1,) * self.ndim if keepdims else (1,)
             dims = (self.size, 1)
         else:
             _, shape, dims = reduction(self.shape, axis, keepdims)
@@ -104,21 +112,27 @@ class IntTensor:
         if out is None:
             out = IntTensor(shape)
         if not isinstance(out, IntTensor) or out.shape != shape or out._live() is src:
-            raise ShapeError('expected disjoint int32 sum output')
-        native.single(26, src, None, out._live(), left=dims)
+            raise ShapeError("expected disjoint int32 sum output")
+        native.single(GraphOp.INTEGER_SUM, src, None, out._live(), left=dims)
         return out
 
     def _apply(self, op, other=None, out=None, first=False):
         from .long import LongTensor
         from .empty import EmptyTensor
         from ..dtypes import _promote, result_type, float32
-        if op < 4 and (isinstance(other, EmptyTensor) or (_promote.get() and result_type(self, other) == float32)):
+
+        if op < 4 and (
+            isinstance(other, EmptyTensor)
+            or (_promote.get() and result_type(self, other) == float32)
+        ):
             from .pointwise import _binary
+
             return _binary(op, other, self, out) if first else _binary(op, self, other, out)
         if op not in (0, 1, 2, 4, 5, 6, 7):
-            raise TypeError('unsupported int32 operation')
+            raise TypeError("unsupported int32 operation")
         if isinstance(other, LongTensor) and op in (0, 1, 2) and out is None:
             from operator import add, sub, mul
+
             return other._apply((add, sub, mul)[op], self, not first)
         lhs = self._live()
         rhs = None
@@ -132,7 +146,7 @@ class IntTensor:
         if out is None:
             out = IntTensor(shape)
         if not isinstance(out, IntTensor) or out.shape != shape or out is self or out is other:
-            raise ShapeError('expected disjoint int32 destination of matching shape')
+            raise ShapeError("expected disjoint int32 destination of matching shape")
         if rhs is not None and other.shape != self.shape:
             lhs.broadcast(op, self.shape, other.shape, rhs, out._live())
         else:
@@ -140,18 +154,18 @@ class IntTensor:
         return out
 
     def __add__(self, other):
-        return self._apply(POINTWISE['add'].opcode, other)
+        return self._apply(POINTWISE["add"].opcode, other)
 
     __radd__ = __add__
 
     def __sub__(self, other):
-        return self._apply(POINTWISE['sub'].opcode, other)
+        return self._apply(POINTWISE["sub"].opcode, other)
 
     def __rsub__(self, other):
-        return self._apply(POINTWISE['sub'].opcode, other, first=True)
+        return self._apply(POINTWISE["sub"].opcode, other, first=True)
 
     def __mul__(self, other):
-        return self._apply(POINTWISE['mul'].opcode, other)
+        return self._apply(POINTWISE["mul"].opcode, other)
 
     __rmul__ = __mul__
 
@@ -162,13 +176,13 @@ class IntTensor:
         return self._apply(3, other, first=True)
 
     def __neg__(self):
-        return self._apply(POINTWISE['neg'].opcode)
+        return self._apply(POINTWISE["neg"].opcode)
 
     def __abs__(self):
-        return self._apply(POINTWISE['abs'].opcode)
+        return self._apply(POINTWISE["abs"].opcode)
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('download explicitly with .numpy()')
+        raise TypeError("download explicitly with .numpy()")
 
     def __enter__(self):
         self._live()
@@ -182,23 +196,17 @@ class IntTensor:
         self._storage = None
 
 
-def integer_index(self, key):
-    from .mask import BoolTensor
-    if isinstance(key, tuple) and any(isinstance(k, (IntTensor, list, np.ndarray)) for k in key):
-        from .arrays import mixed
-        return mixed(self, key)
-    if isinstance(key, (IntTensor, BoolTensor, list, np.ndarray)):
-        from .arrays import advanced
-        return advanced(self, key)
+def integer_view(self, key):
     if self.ndim > 16:
-        raise ShapeError('view rank exceeds 16')
-    strides = tuple(math.prod(self.shape[i+1:]) for i in range(self.ndim))
+        raise ShapeError("view rank exceeds 16")
+    strides = tuple(math.prod(self.shape[i + 1 :]) for i in range(self.ndim))
     return IntView(self._live(), *slice_layout(self.shape, strides, 0, key))
 
 
 class IntView:
     """Read-only signed layout. Gather only when materialising or reducing."""
-    device = 'gpu'
+
+    device = "gpu"
 
     def __init__(self, storage, shape, strides, offset):
         self.dtype = int64 if isinstance(storage, LongStorage) else int32
@@ -215,7 +223,7 @@ class IntView:
 
     def _live(self):
         if self._storage is None:
-            raise ClosedTensorError('closed integer view')
+            raise ClosedTensorError("closed integer view")
         return self._storage
 
     def __getitem__(self, key):
@@ -227,21 +235,31 @@ class IntView:
 
     def contiguous(self):
         from .long import LongTensor
+
         result = LongTensor(self.shape) if self.dtype == int64 else IntTensor(self.shape)
-        native.single(29, self._live(), None, result._live(), rank=len(self.shape),
-                      left=self.shape, right=self.strides, offset=self._offset)
+        native.single(
+            GraphOp.INTEGER_GATHER,
+            self._live(),
+            None,
+            result._live(),
+            rank=len(self.shape),
+            left=self.shape,
+            right=self.strides,
+            offset=self._offset,
+        )
         return result
 
     def numpy(self):
         return self.contiguous().numpy()
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('download explicitly with .numpy()')
+        raise TypeError("download explicitly with .numpy()")
 
     def sum(self, axis=None, *, keepdims=False, out=None):
         from .long import LongTensor
+
         if isinstance(out, (LongTensor, IntTensor)) and out._live() is self._live():
-            raise ShapeError('output aliases view')
+            raise ShapeError("output aliases view")
         return self.contiguous().sum(axis, keepdims=keepdims, out=out)
 
     def close(self):

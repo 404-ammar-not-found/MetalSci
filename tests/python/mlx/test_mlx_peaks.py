@@ -40,6 +40,37 @@ def test_overlapping_doublets(model, automatic):
     assert mx.max(r.rss).item() < 1e-6
 
 
+@pytest.mark.parametrize('model', ['gaussian', 'lorentzian', 'voigt'])
+@pytest.mark.parametrize('background', ['constant', 'linear'])
+@pytest.mark.parametrize('count', [1, 2, 3])
+def test_peak_layout_matches_host(model, background, count):
+    from metalsci.optimize import fit_peaks
+
+    x = np.linspace(-8., 8., 257)
+    centers = np.arange(count) * 4. - 3.
+    delta = x[:, None] - centers
+    widths = np.linspace(.4, .6, count)
+    if model == 'voigt':
+        profiles = pytest.importorskip('scipy.special').voigt_profile(delta, widths, .2)
+        widths = np.column_stack((widths, np.full(count, .2)))
+    elif model == 'gaussian':
+        profiles = np.exp(-.5 * (delta / widths)**2)
+    else:
+        profiles = 1 / (1 + (delta / widths)**2)
+    amplitudes = np.arange(1., count + 1)
+    start = np.column_stack((amplitudes, centers, widths))[::-1].copy()
+    y = profiles @ amplitudes + .5
+    if background == 'linear':
+        y += .03 * x
+    options = dict(model=model, background=background, initial=start)
+    host = fit_peaks(x, y, **options)
+    resident = mlx.fit_peaks(mx.array(x), mx.array(y), **options)
+    assert host.converged and resident.converged.item()
+    for field in ('centers', 'widths', 'amplitudes', 'background'):
+        np.testing.assert_allclose(np.asarray(getattr(resident, field)), getattr(host, field),
+                                   rtol=5e-5, atol=3e-5)
+
+
 def test_noisy_voigt_against_joint_f64_fit():
     profile = pytest.importorskip('scipy.special').voigt_profile
     least_squares = pytest.importorskip('scipy.optimize').least_squares

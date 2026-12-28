@@ -1,0 +1,93 @@
+name: Apple Silicon build
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# GitHub-hosted arm64 VMs have the SDK, not a guaranteed Metal device.
+jobs:
+  native:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build native library and tests with JAX FFI
+        run: |
+          test "$(uname -m)" = arm64
+          python -m pip install ninja 'jax[cpu]>=0.5'
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DJAX_FFI_INCLUDE_DIR="$(python -c 'import jax.ffi; print(jax.ffi.include_dir())')"
+          cmake --build build --parallel 3
+      - name: Test CPU matrix multiplication and reproducible arithmetic
+        run: ctest --test-dir build --no-tests=error --output-on-failure -R '^(CpuMatmul|ReproCpu)'
+      - name: Install and link the standalone C++ consumer
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/runtime"
+          cmake -S tests/consumers -B consumer -G Ninja -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/runtime"
+          cmake --build consumer
+
+  packaging:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Build source archive and arm64 wheel from the archive
+        run: |
+          python -m pip install build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-distributions
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  installed-wheel:
+    needs: packaging
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-arm64-distributions
+          path: dist
+      - name: Check installed package, runtime contracts and CPU fits
+        run: |
+          python -m pip install dist/*.whl hypothesis pytest
+          python -m pip check
+          python -I -c 'import metalsci as ms; from pathlib import Path; assert Path(ms.library_path()).parent == Path(ms.__file__).parent'
+          python tools/quality/api_reference.py --check
+          python -m pytest -ra \
+            tests/python/core/test_package_api.py \
+            tests/python/core/test_operators.py::test_internal_graph_instruction_codes \
+            tests/python/core/test_operators.py::test_registry_integrity \
+            tests/python/core/test_hardening.py::test_generated_operator_fields \
+            tests/python/optimize/test_cpu_fit.py::test_cpu_double_preserves_small_signal \
+            tests/python/optimize/test_cpu_fit.py::test_cpu_rejects_options \
+            tests/python/optimize/test_cpu_fit.py::test_cpu_model_restrictions \
+            -k 'not resident_product_and_cleanup'

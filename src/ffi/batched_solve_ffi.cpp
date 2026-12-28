@@ -52,10 +52,11 @@ static ffi::Error BatchedSolveImpl(ffi::Buffer<ffi::F32> A, ffi::Buffer<ffi::F32
     return ffi::Error::InvalidArgument("metalsci batched solve supports 1 <= n <= 8, got n=" +
                                        std::to_string(n));
 
-  const int64_t batch = n ? (int64_t)(A.element_count() / (size_t)(n * n)) : 0;
-  if ((int64_t)b.element_count() != batch * n)
+  const auto batch = static_cast<int64_t>(A.element_count() / static_cast<size_t>(n * n));
+  if (static_cast<int64_t>(b.element_count()) != batch * n)
     return ffi::Error::InvalidArgument("A and b disagree on the batch size");
-  if ((int64_t)x->element_count() != batch * n || (int64_t)pivmin->element_count() != batch)
+  if (static_cast<int64_t>(x->element_count()) != batch * n ||
+      static_cast<int64_t>(pivmin->element_count()) != batch)
     return ffi::Error::InvalidArgument("result shapes do not match [..., n] and [...]");
   if (batch == 0) return ffi::Error::Success();
 
@@ -78,7 +79,7 @@ static ffi::Error BatchedSolveImpl(ffi::Buffer<ffi::F32> A, ffi::Buffer<ffi::F32
 
   std::vector<float> scratch;
   if (transpose && !spd) {
-    scratch.resize((size_t)(batch * n * n));
+    scratch.resize(A.element_count());
     for (int64_t s = 0; s < batch; ++s) {
       const float* src = a + s * n * n;
       float* dst = scratch.data() + s * n * n;

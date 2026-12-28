@@ -1,4 +1,5 @@
 """Shape-independent, typed pointwise programs over dense operands."""
+
 from collections import Counter
 from functools import lru_cache, wraps
 from operator import index
@@ -11,7 +12,7 @@ from .._core.empty import EmptyTensor
 from .._core.long import LongTensor
 from .._core.packed import PackedTensor, promote
 from .._core.tensor import Tensor
-from ..dtypes import PackedDType, int32, int64, weak_scalar
+from ..dtypes import PackedDType, _promote, float32, int32, int64, result_type, weak_scalar
 from .._core.specs import broadcast as broadcast_shape, reduction as reduction_shape
 from ..errors import ShapeError
 
@@ -25,7 +26,7 @@ class _Operand:
 
     def _binary(self, rhs, op, reverse=False):
         if isinstance(rhs, _Reduction):
-            raise TypeError('sum must be terminal')
+            raise TypeError("sum must be terminal")
         other = rhs if isinstance(rhs, _Operand) else _Operand(-1, rhs)
         return _Operand(op, children=(other, self) if reverse else (self, other))
 
@@ -54,13 +55,13 @@ class _Operand:
         return self._binary(lhs, 12, True)
 
     def __bool__(self):
-        raise TypeError('data-dependent control flow is not traceable')
+        raise TypeError("data-dependent control flow is not traceable")
 
     def __eq__(self, other):
-        raise TypeError('symbolic comparison is not supported')
+        raise TypeError("symbolic comparison is not supported")
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('symbolic NumPy coercion is not supported')
+        raise TypeError("symbolic NumPy coercion is not supported")
 
 
 class _Reduction(_Operand):
@@ -68,13 +69,13 @@ class _Reduction(_Operand):
         self.source, self.axis, self.keepdims = source, axis, keepdims
 
     def _binary(self, *args, **kwargs):
-        raise TypeError('sum must be terminal')
+        raise TypeError("sum must be terminal")
 
     def sum(self, *args, **kwargs):
-        raise TypeError('sum must be terminal')
+        raise TypeError("sum must be terminal")
 
     def __bool__(self):
-        raise TypeError('symbolic reduction cannot control a branch')
+        raise TypeError("symbolic reduction cannot control a branch")
 
 
 def _partition(root):
@@ -96,6 +97,7 @@ def _partition(root):
 def _encode(root, dag: bool):
     # Identify reused computed values by identity; loads need no register.
     seen, shared = set(), set()
+
     def visit(node):
         if not node.children:
             return
@@ -106,10 +108,12 @@ def _encode(root, dag: bool):
         seen.add(key)
         for child in node.children:
             visit(child)
+
     visit(root)
     if shared and not dag:
-        raise ValueError('shared intermediates require dag=True or compile_graph')
+        raise ValueError("shared intermediates require dag=True or compile_graph")
     slots: dict[int, int] = {}
+
     def emit(node):
         key = id(node)
         if key in slots:
@@ -121,6 +125,7 @@ def _encode(root, dag: bool):
         if key in shared:
             slots[key] = len(slots)
             yield 13, slots[key]
+
     return emit(root)
 
 
@@ -131,12 +136,12 @@ def _program(arity, dtype, instructions):
             word = value
         elif dtype in (int32, int64):
             if op == 12:
-                raise TypeError('integer division is not supported')
+                raise TypeError("integer division is not supported")
             word = index(value)
-            if not -2**31 <= word < 2**31:
-                raise OverflowError('integer constant outside int32 range')
+            if not -(2**31) <= word < 2**31:
+                raise OverflowError("integer constant outside int32 range")
         else:
-            word = unpack('=I', pack('=f', weak_scalar(value)))[0]
+            word = unpack("=I", pack("=f", weak_scalar(value)))[0]
         codes.append(op)
         bits.append(word)
     return Expression(arity, codes, bits)
@@ -170,6 +175,7 @@ def _stages(root, dtype, arity):
         if id(node) not in cuts:
             continue
         operands, instructions = [], []
+
         def emit(child):
             if child.op == -1:
                 instructions.append((8, child.value))
@@ -178,14 +184,82 @@ def _stages(root, dtype, arity):
                     emit(c)
                 instructions.append((child.op, 0))
             else:
-                source = slots[id(child)] if child.children else -1-child.op
+                source = slots[id(child)] if child.children else -1 - child.op
                 if source not in operands:
                     operands.append(source)
                 instructions.append((operands.index(source), 0))
+
         emit(node)
         slots[id(node)] = len(stages)
         stages.append((_program(len(operands), dtype, instructions), operands))
     return Stages(arity, stages)
+
+
+_DENSE = (Tensor, IntTensor, LongTensor, PackedTensor, EmptyTensor)
+
+
+def _validate_inputs(args, out, dag):
+    if not args or (len(args) > 8 and not dag) or not all(isinstance(x, _DENSE) for x in args):
+        raise TypeError("expected dense resident arguments; use dag=True for more than eight")
+    if out is not None:
+        if not isinstance(out, _DENSE):
+            raise TypeError("expected resident output")
+        if not isinstance(out, EmptyTensor):
+            target = out._buffer() if isinstance(out, Tensor) else out._live()
+            if any(
+                (x._buffer() if isinstance(x, Tensor) else x._live()) is target
+                for x in args
+                if not isinstance(x, EmptyTensor)
+            ):
+                raise ShapeError("compiled output aliases input")
+
+
+def _empty_result(args, out, build, broadcast, promote_inputs):
+    import numpy as np
+
+    for x in args:
+        if isinstance(x, EmptyTensor):
+            x._check()
+        else:
+            x._buffer() if isinstance(x, Tensor) else x._live()
+    if not broadcast and any(x.shape != args[0].shape for x in args):
+        raise ShapeError("pointwise programs require equal shapes")
+    dtype = np.dtype("f") if promote_inputs else args[0].dtype
+    if not promote_inputs and any(x.dtype != dtype for x in args):
+        if all(x.dtype in (int32, int64) for x in args) or _promote.get():
+            dtype = result_type(*args)
+        else:
+            raise TypeError("use promote_inputs=True for mixed operands")
+    _, reduction = build(len(args), dtype)
+    empty = EmptyTensor(np.broadcast_shapes(*(x.shape for x in args)), dtype)
+    if reduction is None:
+        return empty._destination(out)
+    return empty.sum(reduction[0], keepdims=reduction[1], out=out)
+
+
+def _execute(program, args, shape, dtype, reduction, destination):
+    if destination is not None and reduction is None:
+        out = destination
+    elif isinstance(dtype, PackedDType):
+        out = PackedTensor._empty_half(shape, prod(shape), dtype)
+    elif dtype == int64:
+        out = LongTensor(shape)
+    elif dtype == int32:
+        out = IntTensor(shape)
+    else:
+        out = Tensor(shape)
+    buffers = [x._buffer() if isinstance(x, Tensor) else x._live() for x in (*args, out)]
+    layouts = tuple(x.shape for x in args)
+    target = shape if any(s != shape for s in layouts) else None
+    if reduction is not None and dtype == int32 and isinstance(program, Expression):
+        _, reduced_shape, dims = reduction_shape(shape, *reduction)
+        reduced = IntTensor(reduced_shape) if destination is None else destination
+        program.run(buffers[:-1], buffers[-1], target, layouts, reduced._live(), dims)
+        return reduced
+    program.run(buffers[:-1], buffers[-1], target, layouts)
+    if reduction is not None:
+        return out.sum(reduction[0], keepdims=reduction[1], out=destination)
+    return out
 
 
 def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=False):
@@ -200,7 +274,9 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
     Set promote_inputs=True to explicitly widen mixed numeric inputs before float32 arithmetic.
     """
     if fn is None:
-        return lambda function: compile_pointwise(function, promote_inputs=promote_inputs, dag=dag, broadcast=broadcast)
+        return lambda function: compile_pointwise(
+            function, promote_inputs=promote_inputs, dag=dag, broadcast=broadcast
+        )
 
     @lru_cache(maxsize=24)
     def build(arity, dtype):
@@ -210,12 +286,12 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
             reduction = result.axis, result.keepdims
             result = result.source
         if not isinstance(result, _Operand):
-            raise TypeError('return a pointwise expression')
+            raise TypeError("return a pointwise expression")
         length = sum(1 for _ in _partition(result))
         if length > 15 and not dag:
-            raise ValueError('pointwise expression exceeds 32 instructions; use dag=True')
+            raise ValueError("pointwise expression exceeds 32 instructions; use dag=True")
         if arity > 8 and not length:
-            raise ValueError('expected a computed result')
+            raise ValueError("expected a computed result")
         if dag and (length > 15 or arity > 8):
             return _stages(result, dtype, arity), reduction
         try:
@@ -227,88 +303,34 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
 
     @wraps(fn)
     def call(*args, out=None):
-        if not args or (len(args)>8 and not dag) or not all(
-                isinstance(x, (Tensor, IntTensor, LongTensor, PackedTensor, EmptyTensor)) for x in args):
-            raise TypeError('expected dense resident arguments; use dag=True for more than eight')
-        if out is not None:
-            if not isinstance(out, (Tensor, IntTensor, LongTensor, PackedTensor, EmptyTensor)):
-                raise TypeError('expected resident output')
-            if not isinstance(out, EmptyTensor):
-                target = out._buffer() if isinstance(out, Tensor) else out._live()
-                if any((x._buffer() if isinstance(x, Tensor) else x._live()) is target
-                       for x in args if not isinstance(x, EmptyTensor)):
-                    raise ShapeError('compiled output aliases input')
+        _validate_inputs(args, out, dag)
         if any(isinstance(x, EmptyTensor) for x in args):
-            import numpy as np
-            for x in args:
-                if isinstance(x, EmptyTensor):
-                    x._check()
-                else:
-                    x._buffer() if isinstance(x, Tensor) else x._live()
-            if not broadcast and any(x.shape != args[0].shape for x in args):
-                raise ShapeError('pointwise programs require equal shapes')
-            dtype = np.dtype('f') if promote_inputs else args[0].dtype
-            if not promote_inputs and any(x.dtype != dtype for x in args):
-                from ..dtypes import result_type, _promote
-                if all(x.dtype in (int32, int64) for x in args) or _promote.get():
-                    dtype = result_type(*args)
-                else:
-                    raise TypeError('use promote_inputs=True for mixed operands')
-            _, reduction = build(len(args), dtype)
-            empty = EmptyTensor(np.broadcast_shapes(*(x.shape for x in args)), dtype)
-            if reduction is None:
-                return empty._destination(out)
-            return empty.sum(reduction[0], keepdims=reduction[1], out=out)
+            return _empty_result(args, out, build, broadcast, promote_inputs)
         shape = args[0].shape
         if broadcast:
             for arg in args[1:]:
                 shape = broadcast_shape(shape, arg.shape)
         if any(x.shape != shape for x in args) and not broadcast:
-            raise ShapeError('pointwise programs require equal shapes')
+            raise ShapeError("pointwise programs require equal shapes")
         if promote_inputs:
             args = promote(*args)
         elif any(x.dtype != args[0].dtype for x in args):
-            from ..dtypes import result_type, float32, _promote
             if all(isinstance(x, (IntTensor, LongTensor)) for x in args):
                 args = tuple(LongTensor.extend(x) if isinstance(x, IntTensor) else x for x in args)
             elif _promote.get() and result_type(*args) == float32:
                 args = promote(*args)
         dtype = args[0].dtype
         if any(x.dtype != dtype for x in args):
-            raise TypeError('use promote_inputs=True for mixed operands')
+            raise TypeError("use promote_inputs=True for mixed operands")
         program, reduction = build(len(args), dtype)
         if out is not None:
-            from ..dtypes import float32
             expected = shape if reduction is None else reduction_shape(shape, *reduction)[1]
             expected_type = float32 if reduction and isinstance(dtype, PackedDType) else dtype
             if not isinstance(out, (Tensor, IntTensor, LongTensor, PackedTensor)) or (
-                    out.shape != expected or out.dtype != expected_type):
-                raise ShapeError('invalid compiled destination')
-        return execute(program, args, shape, dtype, reduction, out)
-
-    def execute(program, args, shape, dtype, reduction, destination):
-        if destination is not None and reduction is None:
-            out = destination
-        elif isinstance(dtype, PackedDType):
-            out = PackedTensor._empty_half(shape, prod(shape), dtype)
-        elif dtype == int64:
-            out = LongTensor(shape)
-        elif dtype == int32:
-            out = IntTensor(shape)
-        else:
-            out = Tensor(shape)
-        buffers = [x._buffer() if isinstance(x, Tensor) else x._live() for x in (*args, out)]
-        layouts = tuple(x.shape for x in args)
-        target = shape if any(s != shape for s in layouts) else None
-        if reduction is not None and dtype == int32 and isinstance(program, Expression):
-            _, reduced_shape, dims = reduction_shape(shape, *reduction)
-            reduced = IntTensor(reduced_shape) if destination is None else destination
-            program.run(buffers[:-1], buffers[-1], target, layouts, reduced._live(), dims)
-            return reduced
-        program.run(buffers[:-1], buffers[-1], target, layouts)
-        if reduction is not None:
-            return out.sum(reduction[0], keepdims=reduction[1], out=destination)
-        return out
+                out.shape != expected or out.dtype != expected_type
+            ):
+                raise ShapeError("invalid compiled destination")
+        return _execute(program, args, shape, dtype, reduction, out)
 
     call.cache_clear = build.cache_clear
     call.cache_info = build.cache_info

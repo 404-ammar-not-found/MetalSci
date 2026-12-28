@@ -20,6 +20,7 @@ Notes
 * No module-level dependency on the Metal dylib or JAX, so test files may load this
   file directly (see tests/python/numerics/test_oracles.py).
 """
+
 from __future__ import annotations
 
 import math
@@ -28,18 +29,22 @@ from fractions import Fraction
 import numpy as np
 
 __all__ = [
-    "exact_sum", "correctly_rounded_f32",
-    "spd_with_cond", "general_with_cond",
-    "adversarial_sum", "ADVERSARIAL_KINDS",
-    "fwd_err", "bwd_err",
+    "exact_sum",
+    "correctly_rounded_f32",
+    "spd_with_cond",
+    "general_with_cond",
+    "adversarial_sum",
+    "ADVERSARIAL_KINDS",
+    "fwd_err",
+    "bwd_err",
 ]
 
 # IEEE binary32 parameters.
-_F32_MANT = 24            # significand bits incl. the implicit one
-_F32_EMIN_Q = -149        # exponent of the smallest subnormal (the finest quantum)
-_F32_OVERFLOW = 2 ** 128  # anything that rounds to >= 2^128 is +/-inf
+_F32_MANT = 24  # significand bits incl. the implicit one
+_F32_EMIN_Q = -149  # exponent of the smallest subnormal (the finest quantum)
+_F32_OVERFLOW = 2**128  # anything that rounds to >= 2^128 is +/-inf
 
-_CHUNK = 512              # 512 * 2^53 < 2^63: int64 chunk sums cannot overflow
+_CHUNK = 512  # 512 * 2^53 < 2^63: int64 chunk sums cannot overflow
 
 
 def _as_float64(x) -> np.ndarray:
@@ -49,12 +54,13 @@ def _as_float64(x) -> np.ndarray:
         raise TypeError(f"{a.dtype} does not convert exactly to float64")
     if a.dtype.kind not in "fiub" and a.size:
         raise TypeError(f"unsupported dtype {a.dtype}")
-    if a.dtype.kind in "iu" and a.size and np.abs(a).max() > 2 ** 53:
+    if a.dtype.kind in "iu" and a.size and np.abs(a).max() > 2**53:
         raise TypeError("integer inputs above 2^53 do not convert exactly to float64")
     return a.astype(np.float64).ravel()
 
 
 # ------------------------------------------------------------------------- summation
+
 
 def exact_sum(x) -> Fraction:
     """Exact rational sum of an array of f16/f32/f64 (or small-int) values.
@@ -65,23 +71,21 @@ def exact_sum(x) -> Fraction:
     special-value semantics).
     """
     a = _as_float64(x)
-    if a.size == 0:
-        return Fraction(0)
     if not np.all(np.isfinite(a)):
         raise ValueError("exact_sum: input contains NaN or Inf")
     a = a[a != 0]
     if a.size == 0:
         return Fraction(0)
-    m, e = np.frexp(a)                       # a = m * 2^e, 0.5 <= |m| < 1
-    mant = (m * 2.0 ** 53).astype(np.int64)  # exact: |m * 2^53| < 2^53
-    e = e.astype(np.int64) - 53              # a = mant * 2^e
+    m, e = np.frexp(a)  # a = m * 2^e, 0.5 <= |m| < 1
+    mant = (m * 2.0**53).astype(np.int64)  # exact: |m * 2^53| < 2^53
+    e = e.astype(np.int64) - 53  # a = mant * 2^e
     emin = int(e.min())
     total = 0
     for ev in np.unique(e):
         grp = mant[e == ev]
         s = 0
         for i in range(0, grp.size, _CHUNK):
-            s += int(grp[i:i + _CHUNK].sum())
+            s += int(grp[i : i + _CHUNK].sum())
         total += s << (int(ev) - emin)
     return Fraction(total) * Fraction(2) ** emin
 
@@ -95,16 +99,16 @@ def _round_fraction_to_f32(q: Fraction, negative_zero: bool = False) -> np.float
     num, den = a.numerator, a.denominator
     # e = floor(log2(a)): start from the bit-length estimate and correct by one.
     e = num.bit_length() - den.bit_length()
-    below = num < (den << e) if e >= 0 else (num << -e) < den   # a < 2^e ?
+    below = num < (den << e) if e >= 0 else (num << -e) < den  # a < 2^e ?
     if below:
         e -= 1
-    qe = max(e - (_F32_MANT - 1), _F32_EMIN_Q)   # quantum (ulp) exponent at a
-    n = round(a / Fraction(2) ** qe)              # Fraction.__round__ is ties-to-even
-    if n == 0:                                    # underflow keeps the exact sign
+    qe = max(e - (_F32_MANT - 1), _F32_EMIN_Q)  # quantum (ulp) exponent at a
+    n = round(a / Fraction(2) ** qe)  # Fraction.__round__ is ties-to-even
+    if n == 0:  # underflow keeps the exact sign
         return np.float32(math.copysign(0.0, sign))
     if Fraction(n) * Fraction(2) ** qe >= _F32_OVERFLOW:
         return np.float32(sign * math.inf)
-    return np.float32(sign * math.ldexp(n, qe))   # n <= 2^24: exact in f64 and f32
+    return np.float32(sign * math.ldexp(n, qe))  # n <= 2^24: exact in f64 and f32
 
 
 def correctly_rounded_f32(x) -> np.float32:
@@ -131,9 +135,10 @@ def correctly_rounded_f32(x) -> np.float32:
 
 # ----------------------------------------------------------------- matrix generators
 
+
 def _haar_orthogonal(rng: np.random.Generator, n: int) -> np.ndarray:
     q, r = np.linalg.qr(rng.standard_normal((n, n)))
-    return q * np.sign(np.diag(r))   # sign fix -> Haar-distributed
+    return q * np.sign(np.diag(r))  # sign fix -> Haar-distributed
 
 
 def _sigmas(n: int, cond: float) -> np.ndarray:
@@ -141,7 +146,7 @@ def _sigmas(n: int, cond: float) -> np.ndarray:
         raise ValueError(f"n must be >= 1, got {n}")
     if not (np.isfinite(cond) and cond >= 1):
         raise ValueError(f"cond must be finite and >= 1, got {cond}")
-    return np.logspace(0.0, -math.log10(cond), n)   # 1 ... 1/cond
+    return np.logspace(0.0, -math.log10(cond), n)  # 1 ... 1/cond
 
 
 def spd_with_cond(n: int, cond: float, seed: int):
@@ -201,9 +206,9 @@ def adversarial_sum(n: int, seed: int, kind: str = "finite") -> np.ndarray:
     huge = huge.astype(np.float32)
     tiny = (2.0 ** rng.uniform(-20, 0, n_tiny)) * np.where(rng.random(n_tiny) < 0.75, 1.0, -1.0)
     tiny = tiny.astype(np.float32)
-    if n_tiny and float(np.sum(tiny, dtype=np.float64)) == 0.0:   # astronomically unlikely
+    if n_tiny and float(np.sum(tiny, dtype=np.float64)) == 0.0:  # astronomically unlikely
         tiny[0] = np.float32(abs(float(tiny[0])) or 1.0)
-    x = np.concatenate([huge, -huge, tiny]).astype(np.float32)
+    x = np.concatenate([huge, -huge, tiny])
     rng.shuffle(x)
 
     if kind != "finite":
@@ -223,6 +228,7 @@ def adversarial_sum(n: int, seed: int, kind: str = "finite") -> np.ndarray:
 
 
 # ---------------------------------------------------------------------- error metrics
+
 
 def fwd_err(x, x_true) -> float:
     """Relative forward error max|x - x_true| / max|x_true| (elementwise inf-norm), in f64.

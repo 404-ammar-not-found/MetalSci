@@ -181,7 +181,6 @@ void repro_gemv_f32(KernelLibrary& lib, MetalBuffer& A, MetalBuffer& x, MetalBuf
   if (A.size_bytes() < static_cast<size_t>(M * N) * 4 || x.size_bytes() < static_cast<size_t>(N) * 4 ||
       y.size_bytes() < static_cast<size_t>(M) * 4)
     throw std::invalid_argument("repro_gemv: buffer too small");
-  if (N > kU32Max) throw std::invalid_argument("repro_gemv: N too large");
   RowDims d{static_cast<uint32_t>(M), static_cast<uint32_t>(N), static_cast<uint32_t>(N), 1, 1};
   run_rows(lib, A, x, y, d, l);
 }

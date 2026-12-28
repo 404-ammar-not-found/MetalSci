@@ -7,6 +7,18 @@ import pytest
 import metalsci as ms
 
 
+@pytest.mark.parametrize('dtype', [ms.int32, ms.int64, ms.float32])
+def test_selection_routes(dtype):
+    host = np.arange(60, dtype=dtype).reshape(3, 4, 5)
+    x = ms.tensor(host, dtype=dtype)
+    for key in (slice(None, None, -1), [2, 0], ([1, 0], slice(None), [3, 2])):
+        np.testing.assert_array_equal(x[key].numpy(), host[key])
+    key = (slice(None), [2, 1], 3)
+    x[key] = -4
+    host[key] = -4
+    np.testing.assert_array_equal(x.numpy(), host)
+
+
 @pytest.mark.parametrize('dtype', [ms.int32, ms.float32])
 def test_assign(dtype):
     host = np.arange(60, dtype=dtype).reshape(3, 4, 5)

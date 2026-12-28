@@ -1,4 +1,5 @@
 """One native library per process and shared NumPy pointer conversions."""
+
 from __future__ import annotations
 
 import ctypes
@@ -20,10 +21,10 @@ def _find_dylib() -> str:
                 raise FileNotFoundError(f"{var}={override!r} does not exist")
             return override
 
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # .../metalsci
-    repo_root = os.path.dirname(os.path.dirname(here))           # source checkout root
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../metalsci
+    repo_root = os.path.dirname(os.path.dirname(here))  # source checkout root
     candidates = [
-        os.path.join(here, "libmetalsci.dylib"),               # bundled beside package
+        os.path.join(here, "libmetalsci.dylib"),  # bundled beside package
         os.path.join(repo_root, "build", "libmetalsci.dylib"),
         os.path.join(repo_root, "build", "Release", "libmetalsci.dylib"),
     ]
@@ -34,14 +35,16 @@ def _find_dylib() -> str:
     installed = "site-packages" in here or "dist-packages" in here
     hint = (
         "Install the macOS arm64 wheel or build from a source checkout:\n"
-        if installed else
-        "Build the native library first, from the repository root:\n"
+        if installed
+        else "Build the native library first, from the repository root:\n"
     )
     raise FileNotFoundError(
-        "Could not locate libmetalsci.dylib.\n" + hint +
-        "  cmake -S . -B build -G Ninja && cmake --build build\n"
+        "Could not locate libmetalsci.dylib.\n"
+        + hint
+        + "  cmake -S . -B build -G Ninja && cmake --build build\n"
         "then point at it with METALSCI_DYLIB=/abs/path/to/libmetalsci.dylib\n"
-        f"Searched: {candidates}")
+        f"Searched: {candidates}"
+    )
 
 
 dylib_path = _find_dylib()
@@ -64,6 +67,7 @@ def _bind(name: str, restype: type | None, *argtypes: type) -> Callable:
 def library_path() -> str:
     """Absolute path of the loaded libmetalsci.dylib (used by metalsci.ffi)."""
     return dylib_path
+
 
 _f32 = POINTER(c_float)
 _i32 = POINTER(c_int32)

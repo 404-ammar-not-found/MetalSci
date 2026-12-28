@@ -19,6 +19,7 @@ outside it (default: a fresh temp dir):
 
 See docs/features/engineering/WHEELS.md.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,28 +50,44 @@ def log(msg: str) -> None:
 def run(cmd, *, cwd=None, env=None, capture=False) -> str:
     shown = ["<inline script>" if "\n" in str(c) else str(c) for c in cmd]
     log("$ " + " ".join(shown) + (f"    (cwd={cwd})" if cwd else ""))
-    res = subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, check=True,
-                         text=True, stdout=subprocess.PIPE if capture else None)
+    res = subprocess.run(
+        [str(c) for c in cmd],
+        cwd=cwd,
+        env=env,
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE if capture else None,
+    )
     return res.stdout if capture else ""
 
 
 def clean_env() -> dict:
     """Environment without anything that could point Python at the checkout."""
     env = dict(os.environ)
-    for k in ("METALSCI_DYLIB", "METALMM_DYLIB", "PYTHONPATH", "VIRTUAL_ENV",
-              "PYTHONHOME", "UV_PROJECT_ENVIRONMENT", "METALSCI_NANOBIND"):
+    for k in (
+        "METALSCI_DYLIB",
+        "METALMM_DYLIB",
+        "PYTHONPATH",
+        "VIRTUAL_ENV",
+        "PYTHONHOME",
+        "UV_PROJECT_ENVIRONMENT",
+        "METALSCI_NANOBIND",
+    ):
         env.pop(k, None)
     return env
 
 
-# --- 1. snapshot --------------------------------------------------------------
 def snapshot(dst: Path) -> None:
-    out = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                         cwd=REPO, check=True, capture_output=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO,
+        check=True,
+        capture_output=True,
+    ).stdout
     n = 0
     for rel in filter(None, out.decode().split("\0")):
         src = REPO / rel
-        if not src.is_file():          # deleted in the working tree
+        if not src.is_file():  # deleted in the working tree
             continue
         (dst / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst / rel)
@@ -78,16 +95,31 @@ def snapshot(dst: Path) -> None:
     log(f"snapshot: {n} files -> {dst}")
 
 
-# --- 2. native build ----------------------------------------------------------
 def jax_ffi_include(explicit: str | None) -> str:
     if explicit:
         return explicit
     # Build against API 0.1. Newer headers produce handlers rejected by the
     # JAX runtime on Python 3.10, even for the same platform wheel.
-    out = run(["uv", "run", "--isolated", "--no-project", "--python", "3.12",
-               "--with", "jax==0.6.2", "--with", "jaxlib==0.6.2", "python", "-c",
-               "import jax.ffi; print(jax.ffi.include_dir())"],
-              cwd=tempfile.gettempdir(), env=clean_env(), capture=True)
+    out = run(
+        [
+            "uv",
+            "run",
+            "--isolated",
+            "--no-project",
+            "--python",
+            "3.12",
+            "--with",
+            "jax==0.6.2",
+            "--with",
+            "jaxlib==0.6.2",
+            "python",
+            "-c",
+            "import jax.ffi; print(jax.ffi.include_dir())",
+        ],
+        cwd=tempfile.gettempdir(),
+        env=clean_env(),
+        capture=True,
+    )
     return out.strip().splitlines()[-1]
 
 
@@ -95,19 +127,37 @@ def build_native(src: Path, bdir: Path, target: str, ffi_inc: str | None, bindin
     # -Werror=unguarded-availability(-new) makes the deployment target honest: any
     # API newer than `target` used without @available fails the build.
     guard = "-Werror=unguarded-availability -Werror=unguarded-availability-new"
-    cmd = ["cmake", "-S", src, "-B", bdir, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-           "-DCMAKE_OSX_ARCHITECTURES=arm64", f"-DCMAKE_OSX_DEPLOYMENT_TARGET={target}",
-           f"-DCMAKE_CXX_FLAGS={guard}", f"-DCMAKE_OBJCXX_FLAGS={guard}",
-           f"-DJAX_FFI_INCLUDE_DIR={ffi_inc or ''}"]
+    cmd = [
+        "cmake",
+        "-S",
+        src,
+        "-B",
+        bdir,
+        "-G",
+        "Ninja",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_OSX_ARCHITECTURES=arm64",
+        f"-DCMAKE_OSX_DEPLOYMENT_TARGET={target}",
+        f"-DCMAKE_CXX_FLAGS={guard}",
+        f"-DCMAKE_OBJCXX_FLAGS={guard}",
+        f"-DJAX_FFI_INCLUDE_DIR={ffi_inc or ''}",
+    ]
     env = clean_env()
     env.pop("MACOSX_DEPLOYMENT_TARGET", None)
     if binding:
-        nb_dir = run([sys.executable, '-m', 'nanobind', '--cmake_dir'], capture=True).strip()
-        cmd.extend(['-DMETALSCI_NANOBIND=ON', f'-Dnanobind_DIR={nb_dir}',
-                    f'-DPython_EXECUTABLE={sys.executable}',
-                    '-DMETALSCI_ABI3=' + ('ON' if binding == 'abi3' else 'OFF')])
+        nb_dir = run([sys.executable, "-m", "nanobind", "--cmake_dir"], capture=True).strip()
+        cmd.extend(
+            [
+                "-DMETALSCI_NANOBIND=ON",
+                f"-Dnanobind_DIR={nb_dir}",
+                f"-DPython_EXECUTABLE={sys.executable}",
+                "-DMETALSCI_ABI3=" + ("ON" if binding == "abi3" else "OFF"),
+            ]
+        )
     run(cmd, env=env)
-    run(["cmake", "--build", bdir, "--target", "_metalsci_core" if binding else "metalsci"], env=env)
+    run(
+        ["cmake", "--build", bdir, "--target", "_metalsci_core" if binding else "metalsci"], env=env
+    )
     lib = bdir / "libmetalsci.dylib"
     if not lib.is_file():
         sys.exit(f"build did not produce {lib}")
@@ -137,8 +187,9 @@ def inspect_dylib(lib: Path, want_ffi: bool) -> tuple[int, int]:
     has_ffi = all(f"_{s}" in syms for s in FFI_SYMBOLS)
     if has_ffi != want_ffi:
         sys.exit(f"FFI symbols present={has_ffi}, requested={want_ffi}")
-    log(f"dylib: arch=arm64 minos={minos[0]}.{minos[1]} ffi={has_ffi} "
-        f"deps={len(deps)} (all system)")
+    log(
+        f"dylib: arch=arm64 minos={minos[0]}.{minos[1]} ffi={has_ffi} deps={len(deps)} (all system)"
+    )
     return minos
 
 
@@ -153,10 +204,13 @@ def platform_tag(minos: tuple[int, int]) -> str:
     return f"macosx_{major}_{minor}_arm64"
 
 
-# --- 3. wheel -----------------------------------------------------------------
 def build_pure_wheel(src: Path, stage: Path) -> Path:
     # Built from the snapshot, so setuptools' build/ and *.egg-info land there.
-    run(["uv", "build", "--wheel", "-Cmetalsci-payload=1", "--out-dir", stage, src], cwd=src, env=clean_env())
+    run(
+        ["uv", "build", "--wheel", "-Cmetalsci-payload=1", "--out-dir", stage, src],
+        cwd=src,
+        env=clean_env(),
+    )
     wheels = list(stage.glob("metalsci-*-py3-none-any.whl"))
     if len(wheels) != 1:
         sys.exit(f"expected one pure wheel in {stage}, found {wheels}")
@@ -167,15 +221,18 @@ def retag(pure: Path, lib: Path, tag: str, unpack: Path, out_dir: Path) -> Path:
     run(WHEEL_TOOL + ["unpack", "--dest", unpack, pure])
     (root,) = [p for p in unpack.iterdir() if p.is_dir()]
     shutil.copy2(lib, root / "metalsci" / "libmetalsci.dylib")
-    if tag.startswith('cp'):
-        (extension,) = lib.parent.glob('_metalsci_core*.so')
-        if ('-abi3-' in tag) != extension.name.endswith('.abi3.so'):
-            sys.exit('unexpected extension suffix')
-        shutil.copy2(extension, root / 'metalsci' / extension.name)
+    if tag.startswith("cp"):
+        (extension,) = lib.parent.glob("_metalsci_core*.so")
+        if ("-abi3-" in tag) != extension.name.endswith(".abi3.so"):
+            sys.exit("unexpected extension suffix")
+        shutil.copy2(extension, root / "metalsci" / extension.name)
     (distinfo,) = root.glob("*.dist-info")
     wheel_file = distinfo / "WHEEL"
-    lines = [l for l in wheel_file.read_text().splitlines()
-             if l.strip() and not l.startswith(("Tag:", "Root-Is-Purelib:"))]
+    lines = [
+        l
+        for l in wheel_file.read_text().splitlines()
+        if l.strip() and not l.startswith(("Tag:", "Root-Is-Purelib:"))
+    ]
     lines.insert(2, "Root-Is-Purelib: false")
     lines.append(f"Tag: {tag}")
     wheel_file.write_text("\n".join(lines) + "\n")
@@ -203,8 +260,10 @@ def verify_wheel(whl: Path, tag: str, lib: Path) -> None:
             if path == rec_name:
                 continue
             data = z.read(path)
-            want = "sha256=" + base64.urlsafe_b64encode(
-                hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            want = (
+                "sha256="
+                + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+            )
             if digest != want or int(size) != len(data):
                 sys.exit(f"RECORD hash/size mismatch for {path}")
         wheel_meta = z.read(rec_name.replace("RECORD", "WHEEL")).decode()
@@ -218,8 +277,7 @@ def verify_wheel(whl: Path, tag: str, lib: Path) -> None:
     log(f"wheel verified: {len(rows)} RECORD entries, hashes OK, Tag {tag}")
 
 
-# --- 4. test outside the checkout ---------------------------------------------
-NUMPY_TEST = r'''
+NUMPY_TEST = r"""
 import importlib.util, os, sys
 import numpy as np
 assert importlib.util.find_spec("jax") is None, "jax must not be installed in the NumPy-only env"
@@ -343,9 +401,9 @@ for backend in ('cpu', 'metal'):
     fit = metalsci.emeans([[1.], [2.], [8.], [9.]], 2, device=backend)
     np.testing.assert_allclose(sorted(fit.centers[:, 0]), [1.5, 8.5])
 print("NUMPY-ONLY WHEEL TEST: OK")
-'''
+"""
 
-JAX_TEST = r'''
+JAX_TEST = r"""
 import numpy as np, jax, jax.numpy as jnp
 import metalsci, metalsci.ffi as mf
 rng = np.random.default_rng(1)
@@ -357,10 +415,12 @@ err = np.abs(got - ref).max()
 print(f"jax {jax.__version__}: jit(metalsci.ffi.matmul) max err {err:.1e}")
 assert err < 1e-3
 print("JAX FFI WHEEL TEST: OK")
-'''
+"""
 
 
-def test_wheel(whl: Path, work: Path, python: str, with_jax: bool, previous: Path | None = None) -> None:
+def test_wheel(
+    whl: Path, work: Path, python: str, with_jax: bool, previous: Path | None = None
+) -> None:
     cwd = work / "test-cwd"
     cwd.mkdir(exist_ok=True)
     env = clean_env()
@@ -369,12 +429,16 @@ def test_wheel(whl: Path, work: Path, python: str, with_jax: bool, previous: Pat
     py = venv / "bin" / "python"
     if previous:
         run(["uv", "pip", "install", "--python", py, previous], cwd=cwd, env=env)
-        run([py, "-I", "-c", "import metalsci; print('previous:', metalsci.__version__)"], cwd=cwd, env=env)
+        run(
+            [py, "-I", "-c", "import metalsci; print('previous:', metalsci.__version__)"],
+            cwd=cwd,
+            env=env,
+        )
     flags = ["--reinstall-package", "metalsci"] if previous else []
     run(["uv", "pip", "install", "--python", py, *flags, whl], cwd=cwd, env=env)
     run(["uv", "pip", "check", "--python", py], cwd=cwd, env=env)
-    if '-cp3' in whl.name:
-        env['METALSCI_NANOBIND'] = '1'
+    if "-cp3" in whl.name:
+        env["METALSCI_NANOBIND"] = "1"
     run([py, "-I", "-c", NUMPY_TEST, REPO], cwd=cwd, env=env)
     if with_jax:
         venv = work / "test-jax"
@@ -395,14 +459,22 @@ def main() -> None:
     ap.add_argument("--previous", type=Path, help="installed wheel to replace before smoke testing")
     ap.add_argument("--python", default="3.12", help="interpreter for the test venvs")
     ap.add_argument("--no-test", action="store_true")
-    ap.add_argument('--binding', choices=['cpython', 'abi3'], default='',
-                    help='experimental wheel for the running CPython (abi3 requires 3.12)')
+    ap.add_argument(
+        "--binding",
+        choices=["cpython", "abi3"],
+        default="",
+        help="experimental wheel for the running CPython (abi3 requires 3.12)",
+    )
     args = ap.parse_args()
     if args.binding:
-        if args.matrix or sys.implementation.name != 'cpython' or args.python != '%d.%d' % sys.version_info[:2]:
-            ap.error('use one matching CPython version for an extension wheel')
-        if args.binding == 'abi3' and args.python != '3.12':
-            ap.error('abi3 needs Python 3.12')
+        if (
+            args.matrix
+            or sys.implementation.name != "cpython"
+            or args.python != "%d.%d" % sys.version_info[:2]
+        ):
+            ap.error("use one matching CPython version for an extension wheel")
+        if args.binding == "abi3" and args.python != "3.12":
+            ap.error("abi3 needs Python 3.12")
     if sys.platform != "darwin" or os.uname().machine != "arm64":
         sys.exit("macOS arm64 only")
     want_ffi = args.jax_ffi or bool(args.jax_ffi_include)
@@ -422,18 +494,22 @@ def main() -> None:
     ffi_inc = jax_ffi_include(args.jax_ffi_include) if want_ffi else None
     lib = build_native(work / "src", work / "cmake", args.macos_target, ffi_inc, args.binding)
     minos = inspect_dylib(lib, want_ffi)
-    cp = 'cp' + args.python.replace('.', '')
-    prefix = 'py3-none' if not args.binding else cp + '-' + ('abi3' if args.binding == 'abi3' else cp)
-    tag = prefix + '-' + platform_tag(minos)
+    cp = "cp" + args.python.replace(".", "")
+    prefix = (
+        "py3-none" if not args.binding else cp + "-" + ("abi3" if args.binding == "abi3" else cp)
+    )
+    tag = prefix + "-" + platform_tag(minos)
     pure = build_pure_wheel(work / "src", work / "stage")
     whl = retag(pure, lib, tag, work / "unpack", out_dir)
     verify_wheel(whl, tag, lib)
     if not args.no_test:
-        versions = ('3.10', '3.11', '3.12') if args.matrix else (args.python,)
+        versions = ("3.10", "3.11", "3.12") if args.matrix else (args.python,)
         for version in versions:
             root = work / version if args.matrix else work
             root.mkdir(exist_ok=True)
-            test_wheel(whl, root, version, want_ffi, args.previous.resolve() if args.previous else None)
+            test_wheel(
+                whl, root, version, want_ffi, args.previous.resolve() if args.previous else None
+            )
     log(f"DONE: {whl}")
 
 

@@ -1,16 +1,17 @@
 """Discover built-in implementations without probing devices or moving operands."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
 
-from . import linalg
-from ._core import indexing, pointwise, reductions, scientific, specs
+from . import linalg, routing
+from ._core import ops, specs
 from .dtypes import Precision
 from ._dispatch.matmul import HOST_MATMUL, RESIDENT_MATMUL
 
-__all__ = ['Operator', 'registered', 'lookup']
+__all__ = ["Operator", "registered", "lookup"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,35 +42,34 @@ def _register(entries: Iterable[Operator]) -> Mapping[str, Operator]:
     table: dict[str, Operator] = {}
     for op in entries:
         if op.name in table:
-            raise ValueError(f'duplicate operator: {op.name}')
-        if not op.resident or 'auto' in op.resident or 'auto' in op.host:
-            raise ValueError(f'expected concrete operator backends: {op.name}')
+            raise ValueError(f"duplicate operator: {op.name}")
+        if not op.resident or "auto" in op.resident or "auto" in op.host:
+            raise ValueError(f"expected concrete operator backends: {op.name}")
+        if op.spec.backend not in op.resident or op.precision.storage != op.dtype:
+            raise RuntimeError(f"resident operator contract mismatch: {op.name}")
         table[op.name] = op
     return MappingProxyType(table)
 
 
-# Registration is static; eager calls and plans never perform a registry lookup.
-_BUILTINS = _register([
+# Only these implementations accept host operands. Keep discovery independent
+# of the documentation schema so runtime checks can detect backend drift.
+_HOST_DEVICES = {
+    linalg.matmul: HOST_MATMUL,
+    linalg.cholesky: routing.DEVICES,
+    linalg.batched_solve: routing.DEVICES,
+}
 
-    *(Operator(s.name, getattr(pointwise, s.name), (s.backend,)) for s in specs.POINTWISE.values()),
-    Operator('transpose', pointwise.transpose, ('metal',)),
-    *(Operator(s.name, getattr(scientific if s is specs.SQUARE else reductions, s.name),
-               (s.backend,)) for s in specs.SPECS.values() if s.kind == 'axis'),
-    *(Operator(s.name, getattr(scientific, s.name), (s.backend,))
-      for s in specs.SPECS.values() if s.kind in ('statistics', 'quadrature', 'interpolation', 'filter')),
-    *(Operator(s.name, getattr(indexing, s.name), (s.backend,))
-      for s in specs.CONTRACTS.values() if s.kind in ('index', 'group')),
-    Operator('linalg.norm', linalg.norm, ('metal',)),
-    Operator('linalg.solve_triangular', linalg.solve_triangular, ('metal',)),
-    Operator('linalg.cholesky', linalg.cholesky, ('metal',), ('gpu', 'cpu')),
-    Operator('linalg.batched_solve', linalg.batched_solve, ('metal',), ('gpu', 'cpu')),
-    Operator('linalg.bmm', linalg.bmm, ('mps',)),
-    Operator('linalg.matmul', linalg.matmul, RESIDENT_MATMUL,
-             tuple(name for name in HOST_MATMUL if name != 'auto')),
-])
-if _BUILTINS.keys() != specs.CONTRACTS.keys() or any(
-        op.spec.backend not in op.resident or op.precision.storage != op.dtype for op in _BUILTINS.values()):
-    raise RuntimeError('resident operator contract mismatch')
+
+def _bind(spec: specs.Spec) -> Operator:
+    namespace, _, name = spec.name.rpartition(".")
+    function = getattr(linalg if namespace == "linalg" else ops, name)
+    resident = RESIDENT_MATMUL if function is linalg.matmul else (spec.backend,)
+    host = tuple(device for device in _HOST_DEVICES.get(function, ()) if device != "auto")
+    return Operator(spec.name, function, resident, host)
+
+
+# Bind once in contract order. Eager calls and plans use direct imports.
+_BUILTINS = _register(_bind(spec) for spec in specs.CONTRACTS.values())
 
 
 def registered() -> tuple[str, ...]:

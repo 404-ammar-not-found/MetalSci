@@ -106,6 +106,42 @@ bool solve(const T (&h)[4][4], const T* gin, T lambda, int n, T* step) {
 }
 
 template <typename T>
+T trial_improvement(const T* x, const T* p, const T* q, int n, bool vforce, Scratch<T>& s) {
+    const bool gaussian = n == 4;
+    const int m = static_cast<int>(s.z.size());
+    const T *z = s.z.data(), *v = s.v.data(), *r = s.r.data();
+    T *aux = s.aux.data(), *aux2 = s.aux2.data();
+    // Same cancellation-free improvement as the kernel:
+    // sum change*(2 r - change), change = q-model - p-model.
+    const T dA = q[0]-p[0], dOff = q[n-1]-p[n-1], qA = q[0];
+    bool large = false;
+    for (int i = 0; i < m; ++i) {
+        T dz = gaussian ? ((p[1]-q[1]) + z[i]*(p[2]-q[2]))/q[2]
+                        : z[i]*(p[1]-q[1])/q[1];
+        T de = gaussian ? -dz*(z[i] + T(0.5)*dz) : -dz;
+        aux[i] = de;
+        large |= !(std::fabs(de) < T(0.0625));
+    }
+    if (large) {  // exact q-model exponentials, as fit_basis(x, q)
+        if (gaussian) {
+            for (int i = 0; i < m; ++i) { T zq = (x[i]-q[1])/q[2]; aux2[i] = T(-0.5)*zq*zq; }
+        } else {
+            for (int i = 0; i < m; ++i) aux2[i] = -(x[i]/q[1]);
+        }
+        vexp(aux2, aux2, m, vforce);
+    }
+    for (int i = 0; i < m; ++i) {
+        T de = aux[i];
+        T em1 = de*(1 + de*(T(0.5) + de*(T(1.0)/6 + de*(T(1.0)/24 + de/120))));
+        T change = std::fabs(de) < T(0.0625) ? v[i]*(dA + qA*em1)
+                                             : qA*aux2[i] - p[0]*v[i];
+        change += dOff;
+        aux[i] = change*(2*r[i] - change);
+    }
+    return reduce_sum(aux, m);
+}
+
+template <typename T>
 void fit_row(const T* x, const T* y, const T* init, T* out, T* rss, int32_t* status,
              int32_t* iterations, int m, int n, int limit, bool vforce, Scratch<T>& s) {
     const bool gaussian = n == 4;
@@ -123,7 +159,7 @@ void fit_row(const T* x, const T* y, const T* init, T* out, T* rss, int32_t* sta
     }
     if (code == 1 && lo == hi) code = 3;
     T *z = s.z.data(), *arg = s.arg.data(), *v = s.v.data(), *j1 = s.j1.data(),
-      *j2 = s.j2.data(), *r = s.r.data(), *aux = s.aux.data(), *aux2 = s.aux2.data();
+      *j2 = s.j2.data(), *r = s.r.data();
     while (code == 1) {
         const T A = p[0], c = p[1], w = p[2], off = p[n-1];
         if (gaussian) {
@@ -175,40 +211,11 @@ void fit_row(const T* x, const T* y, const T* init, T* out, T* rss, int32_t* sta
             T q[4] = {0, 0, 0, 0};
             bool finite = true;
             for (int k = 0; k < n; ++k) { q[k] = p[k] + step[k]/scale[k]; finite = finite && std::isfinite(q[k]); }
-            if (finite && q[width] > 0) {
-                // Same cancellation-free improvement as the kernel:
-                // sum change*(2 r - change), change = q-model - p-model.
-                const T dA = q[0]-p[0], dOff = q[n-1]-p[n-1], qA = q[0];
-                bool large = false;
-                for (int i = 0; i < m; ++i) {
-                    T dz = gaussian ? ((p[1]-q[1]) + z[i]*(p[2]-q[2]))/q[2]
-                                    : z[i]*(p[1]-q[1])/q[1];
-                    T de = gaussian ? -dz*(z[i] + T(0.5)*dz) : -dz;
-                    aux[i] = de;
-                    large |= !(std::fabs(de) < T(0.0625));
-                }
-                if (large) {  // exact q-model exponentials, as fit_basis(x, q)
-                    if (gaussian) {
-                        for (int i = 0; i < m; ++i) { T zq = (x[i]-q[1])/q[2]; aux2[i] = T(-0.5)*zq*zq; }
-                    } else {
-                        for (int i = 0; i < m; ++i) aux2[i] = -(x[i]/q[1]);
-                    }
-                    vexp(aux2, aux2, m, vforce);
-                }
-                for (int i = 0; i < m; ++i) {
-                    T de = aux[i];
-                    T em1 = de*(1 + de*(T(0.5) + de*(T(1.0)/6 + de*(T(1.0)/24 + de/120))));
-                    T change = std::fabs(de) < T(0.0625) ? v[i]*(dA + qA*em1)
-                                                         : qA*aux2[i] - p[0]*v[i];
-                    change += dOff;
-                    aux[i] = change*(2*r[i] - change);
-                }
-                if (reduce_sum(aux, m) > 0) {
-                    for (int k = 0; k < n; ++k) p[k] = q[k];
-                    lambda = std::max(lambda*T(0.25), T(1e-7));
-                    accepted = true;
-                    break;
-                }
+            if (finite && q[width] > 0 && trial_improvement(x, p, q, n, vforce, s) > 0) {
+                for (int k = 0; k < n; ++k) p[k] = q[k];
+                lambda = std::max(lambda*T(0.25), T(1e-7));
+                accepted = true;
+                break;
             }
             lambda *= 10;
         }

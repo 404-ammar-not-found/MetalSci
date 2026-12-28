@@ -53,7 +53,7 @@ def ref(d, s, g):
     ]
     sq = s * np.sqrt(2)
     z = (d + 1j * g) / sq
-    w, dw, gg = faddeeva64(z)
+    _, dw, gg = faddeeva64(z)
     c = SP / sq
     V = voigt_profile(d, s, g)
     return np.stack([V, -dw.real * c / sq, -gg.real * c / s, -dw.imag * c / sq], 1)
@@ -72,8 +72,9 @@ def report(tag, d, s, g, grp):
         for k in np.unique(grp):
             m = grp == k
             scale[m] = np.abs(R[m, j]).max()
-        assert (np.abs(G[:, j] - R[:, j]) / scale).max() < 1e-4, nm
-        out.append(f"{nm} {(np.abs(G[:, j] - R[:, j]) / scale).max():.1e}")
+        error = (np.abs(G[:, j] - R[:, j]) / scale).max()
+        assert error < 1e-4, nm
+        out.append(f"{nm} {error:.1e}")
     peak = np.zeros(len(d))
     for k in np.unique(grp):
         peak[grp == k] = R[grp == k, 0].max()

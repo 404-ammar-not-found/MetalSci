@@ -93,7 +93,7 @@ body {
 
 a { color: var(--accent); text-underline-offset: .18em; text-decoration-thickness: 1px; }
 a:hover { text-decoration-thickness: 2px; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 svg.filled { fill: currentColor; stroke: none; }
 
@@ -208,8 +208,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 2.5rem 0; }
 .code pre code { background: none; border: 0; padding: 0; font-size: inherit; overflow-wrap: normal; }
 .code[data-lang="text"] pre { color: var(--fg-soft); }
 .copy-btn { font: inherit; color: var(--accent); background: none; border: 0; padding: .25rem; cursor: pointer; }
-.copy-btn:hover { color: var(--fg); border-color: var(--line-strong); }
-.copy-btn[data-copied] { color: var(--ok); border-color: var(--ok); }
+.copy-btn:hover { color: var(--fg); }
+.copy-btn[data-copied] { color: var(--ok); }
 .tok-kw { color: var(--tok-kw); }
 .tok-str { color: var(--tok-str); }
 .tok-num { color: var(--tok-num); }
@@ -306,7 +306,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1
 .mobile-toc .toc a { display: block; padding: .3rem 0; }
 #mobile-title { position: absolute; clip-path: inset(100%); }
 body.nav-open { overflow: hidden; }
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 1240px) {
   .mobile-toc { display: block; }
   .shell { grid-template-columns: 248px minmax(0, 1fr); }
@@ -317,7 +316,6 @@ body.nav-open { overflow: hidden; }
   .search-btn { min-width: 155px; }
 }
 @media (max-width: 900px) {
-  :root { --topbar-h: 60px; }
   .global-links { display: none; }
   body { font-size: 16.5px; }
   .shell { grid-template-columns: minmax(0, 1fr); }

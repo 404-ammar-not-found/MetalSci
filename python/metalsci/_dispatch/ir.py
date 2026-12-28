@@ -1,4 +1,5 @@
 """Symbolic expression nodes and iterative topological traversal."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -8,19 +9,28 @@ from .._core import specs
 from .._validation import matrix_product
 from ..dtypes import weak_scalar
 
-_dynamic = ContextVar('dynamic_trace', default=False)
+_dynamic = ContextVar("dynamic_trace", default=False)
+
+
+@dataclass(frozen=True, slots=True)
+class BinaryMap:
+    operation: str
+    tail: str | None = None
+    scalar: float = 0.0
+    axis: int | None = None
+    mean: bool = False
 
 
 @dataclass(eq=False, frozen=True)
 class _Value:
     _dims: tuple[int, ...]
-    op: str = 'input'
+    op: str = "input"
     args: tuple = ()
 
     @property
     def shape(self):
         if _dynamic.get():
-            raise TypeError('dynamic expressions cannot inspect concrete shapes')
+            raise TypeError("dynamic expressions cannot inspect concrete shapes")
         return self._dims
 
     def _binary(self, op, other):
@@ -33,74 +43,77 @@ class _Value:
         return _Value(shape, op, (self, other))
 
     def __add__(self, other):
-        return self._binary('add', other)
+        return self._binary("add", other)
 
     def __sub__(self, other):
-        return self._binary('sub', other)
+        return self._binary("sub", other)
 
     def __mul__(self, other):
-        return self._binary('mul', other)
+        return self._binary("mul", other)
 
     def __truediv__(self, other):
-        return self._binary('div', other)
+        return self._binary("div", other)
 
     def __abs__(self):
-        return _Value(self._dims, 'abs', (self,))
+        return _Value(self._dims, "abs", (self,))
 
     def __neg__(self):
-        return _Value(self._dims, 'neg', (self,))
+        return _Value(self._dims, "neg", (self,))
 
     # Keys in compiler maps are identities, never numerical comparisons.
     __hash__ = object.__hash__
 
     def __eq__(self, other: object) -> bool:
-        raise TypeError('data-dependent comparisons are not traceable')
+        raise TypeError("data-dependent comparisons are not traceable")
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('symbolic values cannot be converted to NumPy')
+        raise TypeError("symbolic values cannot be converted to NumPy")
 
     def __bool__(self):
-        raise TypeError('data-dependent control flow is not traceable')
+        raise TypeError("data-dependent control flow is not traceable")
 
     @property
     def T(self):
         if len(self._dims) != 2:
-            raise ValueError('expected matrix transpose')
-        return _Value(self._dims[::-1], 'transpose', (self,))
+            raise ValueError("expected matrix transpose")
+        return _Value(self._dims[::-1], "transpose", (self,))
 
     def __matmul__(self, other):
         if not isinstance(other, _Value):
-            raise TypeError('pass matrix operands as explicit graph inputs')
+            raise TypeError("pass matrix operands as explicit graph inputs")
         if len(self._dims) == len(other._dims) == 3:
-            return _Value(specs.batch_product(self._dims, other._dims), 'bmm', (self, other))
+            return _Value(specs.batch_product(self._dims, other._dims), "bmm", (self, other))
         m, _, n = matrix_product(self._dims, other._dims)
-        return _Value((m, n), 'matmul', (self, other))
+        return _Value((m, n), "matmul", (self, other))
 
     def std(self, axis, *, ddof=0, keepdims=False, parallel=False):
-        axis, shape, dims, _ = specs.moments(self._dims, axis, ddof, keepdims, True, parallel)
-        return _Value(shape, 'std', (self, axis, dims[2], bool(keepdims), bool(parallel)))
+        plan = specs.moments(self._dims, axis, ddof, keepdims, True, parallel)
+        return _Value(
+            plan.shape, "std", (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel))
+        )
 
     def variance(self, axis, *, ddof=0, keepdims=False, parallel=False):
-        axis, shape, dims, _ = specs.moments(self._dims, axis, ddof, keepdims, False, parallel)
-        return _Value(shape, 'variance', (self, axis, dims[2], bool(keepdims), bool(parallel)))
+        plan = specs.moments(self._dims, axis, ddof, keepdims, False, parallel)
+        return _Value(
+            plan.shape, "variance", (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel))
+        )
 
     def biquad(self, coefficients):
-        if not isinstance(coefficients, _Value) or coefficients._dims != (5,):
-            raise ValueError('expected five normalised coefficients as an explicit input')
-        return _Value(self._dims, 'biquad', (self, coefficients))
+        dims = coefficients._dims if isinstance(coefficients, _Value) else None
+        specs.biquad(self._dims, dims, tracing=True)
+        return _Value(self._dims, "biquad", (self, coefficients))
 
-    def simpson(self, axis=-1, *, dx=1., keepdims=False):
+    def simpson(self, axis=-1, *, dx=1.0, keepdims=False):
         axis, result, _, step = specs.simpson(self._dims, axis, keepdims, dx)
-        return _Value(result, 'simpson', (self, axis, step, bool(keepdims)))
+        return _Value(result, "simpson", (self, axis, step, bool(keepdims)))
 
     def fir(self, taps):
-        if not isinstance(taps, _Value) or len(taps._dims) != 1:
-            raise TypeError('pass a vector of FIR coefficients as a graph argument')
-        return _Value(self._dims, 'fir', (self, taps))
+        specs.fir(self._dims, taps._dims if isinstance(taps, _Value) else None, tracing=True)
+        return _Value(self._dims, "fir", (self, taps))
 
     def _axis(self, axis, mean, keepdims):
         axis, dims, _ = specs.reduction(self._dims, axis, keepdims)
-        return _Value(dims, 'reduce', (self, axis, mean, bool(keepdims)))
+        return _Value(dims, "reduce", (self, axis, mean, bool(keepdims)))
 
     def sum(self, axis, *, keepdims=False):
         return self._axis(axis, False, keepdims)
@@ -115,21 +128,21 @@ def specialise(root: _Value, old: list[_Value], symbols: list[_Value]) -> _Value
     for node in _order(root):
         args = tuple(values[x] if isinstance(x, _Value) else x for x in node.args)
         a = args[0]
-        if node.op == 'reduce':
+        if node.op == "reduce":
             result = a._axis(*args[1:])
-        elif node.op in ('std', 'variance'):
+        elif node.op in ("std", "variance"):
             result = getattr(a, node.op)(args[1], ddof=args[2], keepdims=args[3], parallel=args[4])
-        elif node.op == 'simpson':
+        elif node.op == "simpson":
             result = a.simpson(args[1], dx=args[2], keepdims=args[3])
-        elif node.op == 'biquad':
+        elif node.op == "biquad":
             result = a.biquad(args[1])
-        elif node.op in ('matmul', 'bmm'):
+        elif node.op in ("matmul", "bmm"):
             result = a @ args[1]
-        elif node.op == 'fir':
+        elif node.op == "fir":
             result = a.fir(args[1])
-        elif node.op == 'transpose':
+        elif node.op == "transpose":
             result = a.T
-        elif node.op in ('neg', 'abs'):
+        elif node.op in ("neg", "abs"):
             result = _Value(a.shape, node.op, (a,))
         else:
             result = a._binary(node.op, args[1])
@@ -143,7 +156,7 @@ def _order(root: _Value) -> list[_Value]:
     stack = [(root, False)]
     while stack:
         node, ready = stack.pop()
-        if node in seen or node.op == 'input':
+        if node in seen or node.op == "input":
             continue
         if ready:
             seen.add(node)

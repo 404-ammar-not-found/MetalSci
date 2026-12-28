@@ -10,6 +10,16 @@ import metalsci as ms
 from metalsci import operators
 
 
+def test_internal_graph_instruction_codes():
+    from metalsci._core._contracts import GraphOp
+
+    # Existing metal_node_t callers send these numbers, not generated names.
+    assert (GraphOp.GATHER, GraphOp.GRID_PACK, GraphOp.GRID_INTERP,
+            GraphOp.SCALAR_CHAIN, GraphOp.CONVERT, GraphOp.INTEGER_SUM,
+            GraphOp.BINARY_MAP, GraphOp.INTEGER_GATHER, GraphOp.BIQUAD,
+            GraphOp.SIMPSON, GraphOp.COMPLEX_BINARY) == (13, 21, 22, 24, 25, 26, 28, 29, 30, 31, 32)
+
+
 REFERENCE = {
     'std': np.std, 'linalg.bmm': np.matmul, 'fir': np.convolve,
     'variance': np.var, 'trapezoid': lambda a, axis: ((a[:, :-1]+a[:, 1:])*.5).sum(axis),
@@ -27,6 +37,13 @@ REFERENCE = {
 
 def test_registry_integrity():
     assert set(operators.registered()) == set(REFERENCE)
+    assert operators.registered() == tuple((
+        'add sub mul div fmax fmin neg abs exp sqrt transpose sum_axis mean squared_sum '
+        'interp variance std trapezoid fir argmin argmax histogram segment_sum scatter_add '
+        'linalg.norm linalg.solve_triangular linalg.cholesky linalg.batched_solve linalg.bmm linalg.matmul'
+    ).split())
+    for name in ('linalg.cholesky', 'linalg.batched_solve'):
+        assert operators.lookup(name).host == ('gpu', 'cpu')
     product = operators.lookup('linalg.matmul')
     assert product.resident == ms.devices(resident=True)
     assert product.host == tuple(d for d in ms.devices() if d != 'auto')
@@ -49,6 +66,7 @@ def test_registry_integrity():
 def test_registered_resident_operator(name, backend, m, n, offset):
     entry = operators.lookup(name)
     public = ms.linalg if name.startswith('linalg.') else ms
+    assert name.split('.')[-1] in public.__all__
     assert entry.function is getattr(public, name.split('.')[-1])
     if hasattr(ms, name.split('.')[-1]):
         assert entry.function is getattr(ms, name.split('.')[-1])

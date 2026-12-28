@@ -1,30 +1,33 @@
 """Dense signed 64-bit integers with modulo 2**64 arithmetic on Metal."""
+
 from operator import index, add, sub, mul, truediv
 import math
 
 import numpy as np
 
+from ._contracts import GraphOp
 from .._capi import tensor as native
 from .._capi.planning import Expression
 from .._capi.buffers import LongStorage
 from .._validation import dimensions
 from ..dtypes import int64
 from ..errors import BackendError, ClosedTensorError, ShapeError
-from .integer import IntTensor, integer_index
+from .integer import IntTensor
 from .specs import reduction, broadcast
 
 
 class LongTensor:
     """Exact resident int64 storage. Integer division is not defined."""
-    dtype = int64
-    device = 'gpu'
 
-    def __init__(self, shape, *, device='gpu') -> None:
-        if device != 'gpu':
-            raise BackendError('expected GPU storage')
+    dtype = int64
+    device = "gpu"
+
+    def __init__(self, shape, *, device="gpu") -> None:
+        if device != "gpu":
+            raise BackendError("expected GPU storage")
         self._shape = dimensions(shape)
         if self.size >= 2**32:
-            raise ShapeError('uint32 indexing limit')
+            raise ShapeError("uint32 indexing limit")
         self._storage: LongStorage | None = LongStorage(self.size)
 
     @property
@@ -36,10 +39,10 @@ class LongTensor:
         return math.prod(self.shape)
 
     @classmethod
-    def upload(cls, data, *, device='gpu'):
+    def upload(cls, data, *, device="gpu"):
         a = np.asarray(data)
-        if a.dtype.kind not in 'iu' or (a.size and int(a.max()) >= 2**63):
-            raise TypeError('expected integers fitting int64')
+        if a.dtype.kind not in "iu" or (a.size and int(a.max()) >= 2**63):
+            raise TypeError("expected integers fitting int64")
         result = cls(a.shape, device=device)
         result._live().transfer(np.ascontiguousarray(a, dtype=int64), True)
         return result
@@ -47,12 +50,12 @@ class LongTensor:
     @classmethod
     def extend(cls, x: IntTensor):
         result = cls(x.shape)
-        native.single(25, x._live(), None, result._live())
+        native.single(GraphOp.CONVERT, x._live(), None, result._live())
         return result
 
     def _live(self):
         if self._storage is None:
-            raise ClosedTensorError('closed int64 tensor')
+            raise ClosedTensorError("closed int64 tensor")
         return self._storage
 
     def numpy(self):
@@ -62,19 +65,21 @@ class LongTensor:
         return host
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('download explicitly with .numpy()')
+        raise TypeError("download explicitly with .numpy()")
 
     def _apply(self, op, other, reverse=False, out=None):
         from ..dtypes import _promote, result_type, float32
         from .empty import EmptyTensor
+
         if isinstance(other, EmptyTensor):
             return other._binary(self, op is truediv)
         if _promote.get() and result_type(self, other) == float32:
             from .pointwise import _binary
+
             code = (add, sub, mul, truediv).index(op)
             return _binary(code, other, self, out) if reverse else _binary(code, self, other, out)
         if op is truediv:
-            raise TypeError('integer division is not supported')
+            raise TypeError("integer division is not supported")
         if isinstance(other, IntTensor):
             other = LongTensor.extend(other)
         elif not isinstance(other, LongTensor):
@@ -82,12 +87,19 @@ class LongTensor:
         a, b = (other, self) if reverse else (self, other)
         shape = broadcast(a.shape, b.shape)
         result = LongTensor(shape) if out is None else out
-        if not isinstance(result, LongTensor) or result.shape != shape or (
-                result._live() is a._live() or result._live() is b._live()):
-            raise ShapeError('expected disjoint int64 output')
+        if (
+            not isinstance(result, LongTensor)
+            or result.shape != shape
+            or (result._live() is a._live() or result._live() is b._live())
+        ):
+            raise ShapeError("expected disjoint int64 output")
         program = Expression(2, (0, 1, 9 + (add, sub, mul).index(op)), (0, 0, 0))
-        program.run((a._live(), b._live()), result._live(),
-                    shape if a.shape != b.shape else None, (a.shape, b.shape))
+        program.run(
+            (a._live(), b._live()),
+            result._live(),
+            shape if a.shape != b.shape else None,
+            (a.shape, b.shape),
+        )
         return result
 
     def __add__(self, other):
@@ -120,17 +132,20 @@ class LongTensor:
         """Share storage under a positive shape of equal size."""
         dims = dimensions(shape)
         if math.prod(dims) != self.size:
-            raise ShapeError('reshape changes element count')
+            raise ShapeError("reshape changes element count")
         result = object.__new__(LongTensor)
         result._shape, result._storage = dims, self._live()
         return result
 
     def __setitem__(self, key, value):
         from .arrays import assign
+
         assign(self, key, value)
 
     def __getitem__(self, key):
-        return integer_index(self, key)
+        from .arrays import select
+
+        return select(self, key)
 
     @property
     def T(self):
@@ -139,14 +154,18 @@ class LongTensor:
     def sum(self, axis=None, *, keepdims=False, out=None):
         """Sum modulo 2⁶⁴ on Metal, optionally into disjoint storage."""
         if axis is None:
-            shape = (1,)*len(self.shape) if keepdims else (1,)
+            shape = (1,) * len(self.shape) if keepdims else (1,)
             dims = self.size, 1
         else:
             _, shape, dims = reduction(self.shape, axis, keepdims)
         result = LongTensor(shape) if out is None else out
-        if not isinstance(result, LongTensor) or result.shape != shape or result._live() is self._live():
-            raise ShapeError('expected disjoint int64 sum output')
-        native.single(26, self._live(), None, result._live(), left=dims)
+        if (
+            not isinstance(result, LongTensor)
+            or result.shape != shape
+            or result._live() is self._live()
+        ):
+            raise ShapeError("expected disjoint int64 sum output")
+        native.single(GraphOp.INTEGER_SUM, self._live(), None, result._live(), left=dims)
         return result
 
     def close(self):

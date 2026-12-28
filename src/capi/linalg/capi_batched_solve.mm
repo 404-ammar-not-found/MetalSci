@@ -53,10 +53,8 @@ int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs, metal_buf
     // pivmin is optional; the kernel always writes it, so give it somewhere to go.
     static thread_local std::shared_ptr<MetalBuffer> scratch;
     BufferHandle* dP = static_cast<BufferHandle*>(pivmin);
-    if (!dP) {
-      if (!scratch || scratch->num_elements() < batch)
-        scratch = ctx.alloc({batch}, DType::F32);
-    }
+    if (!dP && (!scratch || scratch->num_elements() < batch))
+      scratch = ctx.alloc({batch}, DType::F32);
     batched_solve_f32(batched_solve_lib(), disp, *dA, *dR, *dX,
                       dP ? **dP : *scratch, batch, n, spd != 0);
     disp.wait();

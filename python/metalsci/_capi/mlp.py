@@ -24,15 +24,22 @@ _bind("metal_mlp_last_loss", c_float, c_void_p)
 class Mlp:
     """Resident in_dim->hidden->out_dim MLP over the C-ABI. Weights, activations,
     gradients, and the current minibatch stay GPU-resident across steps."""
-    def __init__(self, in_dim: int, hidden: int, out_dim: int, max_batch: int,
-                 chunk_steps: int = 1):
+
+    def __init__(
+        self, in_dim: int, hidden: int, out_dim: int, max_batch: int, chunk_steps: int = 1
+    ):
         self.in_dim, self.hidden, self.out_dim, self.max_batch, self.chunk_steps = mlp_dimensions(
-            in_dim, hidden, out_dim, max_batch, chunk_steps)
+            in_dim, hidden, out_dim, max_batch, chunk_steps
+        )
         self._X = self._y = None
         self._ready = self._pending = False
-        self._h = lib.metal_mlp_create(c_int64(in_dim), c_int64(hidden),
-                                       c_int64(out_dim), c_int64(max_batch),
-                                       c_int64(chunk_steps))
+        self._h = lib.metal_mlp_create(
+            c_int64(in_dim),
+            c_int64(hidden),
+            c_int64(out_dim),
+            c_int64(max_batch),
+            c_int64(chunk_steps),
+        )
         if not self._h:
             raise RuntimeError("metal_mlp_create failed")
 
@@ -43,14 +50,13 @@ class Mlp:
 
     def get_params(self):
         if not self._ready:
-            raise RuntimeError('set parameters first')
+            raise RuntimeError("set parameters first")
         W1 = np.empty(self.in_dim * self.hidden, np.float32)
         b1 = np.empty(self.hidden, np.float32)
         W2 = np.empty(self.hidden * self.out_dim, np.float32)
         b2 = np.empty(self.out_dim, np.float32)
         lib.metal_mlp_get_params(self._h, _ptr(W1), _ptr(b1), _ptr(W2), _ptr(b2))
-        return (W1.reshape(self.in_dim, self.hidden), b1,
-                W2.reshape(self.hidden, self.out_dim), b2)
+        return (W1.reshape(self.in_dim, self.hidden), b1, W2.reshape(self.hidden, self.out_dim), b2)
 
     def upload_batch(self, X, y=None):
         X, y = mlp_batch(self, X, y)
@@ -60,7 +66,7 @@ class Mlp:
     def _upload(self, X, y, b):
         yp = None if y is None else _ptr_i32(y)
         if lib.metal_mlp_upload_batch_checked(self._h, _ptr(X), yp, b):
-            raise ExecutionError('batch upload failed')
+            raise ExecutionError("batch upload failed")
         self._pending = False
 
     def _batch(self, batch, train=False):
@@ -96,15 +102,16 @@ class Mlp:
     def train_steps(self, n_steps: int, batch: int, lr: float) -> float:
         batch = mlp_rows(self, batch, train=True, steps=n_steps)
         if self._X is None or self._y is None:
-            raise RuntimeError('upload a labeled batch first')
-        if lib.metal_mlp_upload_chunk_checked(self._h, _ptr(self._X), _ptr_i32(self._y), n_steps, batch):
-            raise ExecutionError('chunk upload failed')
+            raise RuntimeError("upload a labeled batch first")
+        if lib.metal_mlp_upload_chunk_checked(
+            self._h, _ptr(self._X), _ptr_i32(self._y), n_steps, batch
+        ):
+            raise ExecutionError("chunk upload failed")
         self._pending = True
-        rc = lib.metal_mlp_train_steps(self._h, c_int64(n_steps), c_int64(batch),
-                                       c_float(lr))
+        rc = lib.metal_mlp_train_steps(self._h, c_int64(n_steps), c_int64(batch), c_float(lr))
         if rc:
             raise RuntimeError(f"metal_mlp_train_steps rc={rc}")
-        return float(lib.metal_mlp_last_loss(self._h))
+        return self.last_loss()
 
     def last_loss(self):
         return float(lib.metal_mlp_last_loss(self._h))
@@ -112,4 +119,5 @@ class Mlp:
     def __del__(self):
         h = getattr(self, "_h", None)
         if h:
-            lib.metal_mlp_destroy(h); self._h = None
+            lib.metal_mlp_destroy(h)
+            self._h = None

@@ -122,7 +122,6 @@ void metal_cpu_matmul_f32(const float* A, const float* B, float* C,
 // work is large enough to amortize the H2D/D2H copies (~2*M*N*K FLOPs). Below the
 // threshold Accelerate/BLAS wins. See benchmarks/linalg/bench_matmul.py + calibration.
 static bool auto_prefer_gpu(int64_t M, int64_t K, int64_t N) {
-  // 2*M*N*K FLOPs; threshold picked from the measured crossover.
   const double work = 2.0 * static_cast<double>(M) * static_cast<double>(N) *
                       static_cast<double>(K);
   return work >= kAutoGpuFlopThreshold;
@@ -133,7 +132,7 @@ int metal_matmul_auto_f32(const float* A, const float* B, float* C,
   if (!A || !B || !C || !valid_product(M,K,N) || std::max({M,K,N})>INT32_MAX) return 2;
   const bool gpu = auto_prefer_gpu(M, K, N);
   if (used_gpu) *used_gpu = gpu ? 1 : 0;
-  if (gpu) return metal_mps_matmul_f32(A, B, C, M, K, N);  // MPS: Apple's tuned GPU matmul
+  if (gpu) return metal_mps_matmul_f32(A, B, C, M, K, N);
   cpu_matmul_f32(A, B, C, M, K, N);
   return 0;
 }

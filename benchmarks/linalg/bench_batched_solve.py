@@ -44,7 +44,7 @@ def make(batch: int, n: int, seed: int = 0):
     A = rng.standard_normal((batch, n, n)).astype(np.float32)
     A += (n * np.eye(n, dtype=np.float32))[None]
     rhs = rng.standard_normal((batch, n)).astype(np.float32)
-    return np.ascontiguousarray(A), np.ascontiguousarray(rhs)
+    return A, rhs
 
 
 def time_resident(A, rhs, *, spd=False):

@@ -30,6 +30,21 @@ def test_batched_product(shape):
         np.testing.assert_allclose(plan.execute(-x, y).numpy(), -ref, rtol=1e-5, atol=5e-6)
 
 
+@pytest.mark.parametrize('ta', [False, True])
+@pytest.mark.parametrize('tb', [False, True])
+def test_matrix_layout_instructions(ta, tb):
+    a = np.arange(15, dtype='f').reshape(3, 5)
+    b = np.arange(35, dtype='f').reshape(5, 7)
+    x, y = ms.tensor(a.T if ta else a), ms.tensor(b.T if tb else b)
+
+    def product(p, q):
+        return (p.T if ta else p) @ (q.T if tb else q)
+
+    np.testing.assert_array_equal(product(x, y).numpy(), a @ b)
+    with ms.compile_graph(product, x, y) as plan:
+        np.testing.assert_array_equal(plan.execute(x, y).numpy(), a @ b)
+
+
 def test_bmm_boundaries():
     x = ms.ones((3, 2, 2))
     with pytest.raises(ValueError):
@@ -45,6 +60,35 @@ def test_bmm_boundaries():
         for batch in (0, 3, 2**32+1, 2**62):
             assert lib.metal_bmm_f32(h, h, small.handle, batch, 2, 2, 2) != 0
         assert lib.metal_bmm_f32(h, h, h, 3, 2, 2, 2) != 0
+
+
+@pytest.mark.parametrize('name', ['variance', 'std'])
+@pytest.mark.parametrize('path', ['eager', 'recorded', 'dynamic'])
+def test_moments_use_checked_ddof(name, path):
+    class Correction:
+        calls = 0
+
+        def __index__(self):
+            self.calls += 1
+            return self.calls - 1
+
+    correction = Correction()
+    x = ms.tensor([1., 3.])
+    if path == 'recorded':
+        with ms.Graph() as graph:
+            getattr(graph, name)(x, 0, ddof=correction, out=ms.empty(1))
+            actual = graph.execute().numpy()
+    elif path == 'dynamic':
+        @ms.compile(dynamic=True)
+        def calculate(a):
+            return getattr(a, name)(0, ddof=correction)
+
+        actual = calculate(x).numpy()
+        np.testing.assert_array_equal(calculate(ms.tensor([1., 3., 1., 3.])).numpy(), [1.])
+    else:
+        actual = getattr(x, name)(0, ddof=correction).numpy()
+    np.testing.assert_array_equal(actual, [1.])
+    assert correction.calls == 1
 
 
 @pytest.mark.parametrize('axis', [0, 1, -1])
@@ -143,6 +187,41 @@ def test_ordered_scalar_fusion(count):
         ms.testing.assert_same_bits(plan.execute(-x), expression(-x))
     with ms.compile_graph(expression, x, fusion='off') as plan:
         assert plan.node_count == count
+
+
+@pytest.mark.parametrize('axis', [0, -1])
+@pytest.mark.parametrize('reduce', ['sum', 'mean'])
+@pytest.mark.parametrize('tail', ['none', 'sub', 'div'])
+def test_binary_map_reduction(axis, reduce, tail):
+    def expression(a, b):
+        value = a - b
+        if tail == 'sub':
+            value = value - 0.25
+        elif tail == 'div':
+            value = value / 3.0
+        return getattr(value, reduce)(axis, keepdims=True)
+
+    x, y = ms.randn(5, 7, seed=5), ms.randn(5, 7, seed=6)
+    with ms.compile_graph(expression, x, y, fusion='off') as plain, \
+            ms.compile_graph(expression, x, y, fusion='force') as fused:
+        assert fused.node_count == 1
+        ms.testing.assert_same_bits(fused.execute(), plain.execute())
+        ms.testing.assert_same_bits(fused.execute(y, x), plain.execute(y, x))
+
+
+def test_shared_binary_map_and_nested_reduction():
+    def shared(a, b):
+        value = a + b
+        return (value - 0.5) * value
+
+    def nested(a, b):
+        return ((a + b) / 2.).sum(1).mean(0)
+
+    x, y = ms.randn(5, 7, seed=5), ms.randn(5, 7, seed=6)
+    for expression, count in [(shared, 3), (nested, 2)]:
+        with ms.compile_graph(expression, x, y, fusion='force') as fused:
+            assert fused.node_count == count
+            ms.testing.assert_same_bits(fused.execute(), expression(x, y))
 
 
 def test_cli():

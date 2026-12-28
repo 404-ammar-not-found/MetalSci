@@ -114,6 +114,59 @@ TEST(NativeStandaloneGraph) {
   CHECK_THROWS(graph::assign_slots({{4,0,-1}}));
 }
 
+TEST(NativeTransposeFolding) {
+  auto& ctx = testutil::ctx();
+  float data[] = {0,1,2,3,4,5,6};
+  for (bool left : {true,false}) for (int offset : {0,1}) {
+    // Transpose a 3x2 matrix, optionally sliced from a larger allocation.
+    auto original = ctx.from_host(data,{6+offset},DType::F32);
+    auto replacement = ctx.from_host(data+1-offset,{6+offset},DType::F32);
+    auto tmp = ctx.alloc({6},DType::F32);
+    auto vector = ctx.from_host(data+1,{left ? 3 : 2},DType::F32);
+    auto out = ctx.alloc({left ? 2 : 3},DType::F32);
+    graph::Node view{{original,nullptr,tmp,13}};
+    view.rank=2; view.left[0]=2; view.left[1]=3;
+    view.right[0]=1; view.right[1]=2; view.offset=offset;
+    view.parameter_a=1;
+    graph::Node mm{{left ? tmp : vector,left ? vector : tmp,out,ops::linalg_matmul.code}};
+    mm.left[0]=left ? 2 : 1;
+    mm.left[1]=left ? 3 : 2;
+    mm.left[2]=left ? 1 : 3;
+    if (left) mm.parameter_b=0;
+    else mm.parameter_a=0;
+    auto plan=graph::Plan::expression({view,mm});
+    CHECK(plan.size()==(offset ? 2 : 1));
+    plan.bind_parameters({vector,replacement}).run();
+    const auto* p=static_cast<const float*>(out->contents());
+    if (left) { CHECK(p[0]==22 && p[1]==28); }
+    else { CHECK(p[0]==5 && p[1]==11 && p[2]==17); }
+  }
+}
+
+TEST(NativeSharedTranspose) {
+  auto& ctx = testutil::ctx();
+  float values[] = {1,2,3,4};
+  auto a = ctx.from_host(values,{4},DType::F32);
+  auto tmp = ctx.alloc({4},DType::F32);
+  auto out = ctx.alloc({4},DType::F32);
+  graph::Node view{{a,nullptr,tmp,13}};
+  view.rank=2; view.left[0]=view.left[1]=2;
+  view.right[0]=1; view.right[1]=2;
+  graph::Node mm{{tmp,tmp,out,ops::linalg_matmul.code}};
+  mm.left[0]=mm.left[1]=mm.left[2]=2;
+  auto folded=graph::Plan::expression({view,mm});
+  CHECK(folded.size()==1);
+  folded.run();
+  const auto* p=static_cast<const float*>(out->contents());
+  CHECK(p[0]==7 && p[1]==15 && p[2]==10 && p[3]==22);
+  // An existing right transpose must prevent even a partial left rewrite.
+  mm.flags=2;
+  auto kept=graph::Plan::expression({view,mm});
+  CHECK(kept.size()==2);
+  kept.run();
+  CHECK(p[0]==10 && p[1]==14 && p[2]==14 && p[3]==20);
+}
+
 TEST(NativeShapeOverflow) {
   CHECK_THROWS(Shape({INT64_MAX, 2}));
   CHECK_THROWS(Shape({2, 0}));

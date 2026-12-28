@@ -164,3 +164,23 @@ by default. Set `METALSCI_GATE_IMAGES` (directory) and `METALSCI_GATE_HISTORY`
 (JSONL file) to retain them. This keeps the checkout and accepted personal
 baseline untouched. It builds a fresh portable library, tests its installed C++
 consumer, runs correctness three times, then isolated timing gates and benchmarks.
+
+The release gate now passes `--fail`. Use a persistent history to compare runs:
+
+~~~sh
+METALSCI_MACHINE=lab-a METALSCI_GATE_HISTORY="$HOME/.metalsci/lab-a.jsonl" \
+  METALSCI_GATE_SUMMARY=/tmp/metalsci.md bash tools/quality/verify_numerics.sh
+~~~
+
+The Markdown summary appends one row per workload. A new environment seeds a
+baseline; it is **not** evidence of unchanged speed. For each workload compare
+the current median with the median of its measurements in the last five accepted
+matching runs. A slowdown must exceed both 15% and three times the largest of
+current MAD, median prior MAD and MAD of prior medians. Equality passes. Missing
+workloads fail even if every remaining workload is fast. New workloads are marked
+as new. Rejected runs remain in the log but never train the baseline.
+
+If a workload was intentionally removed or fundamentally changed, version the
+benchmark protocol before collecting a new baseline. For unexpected alerts,
+check system load and rerun on the same idle machine before attributing a slowdown
+to a code change. Do not delete rejected records or silently loosen tolerances.

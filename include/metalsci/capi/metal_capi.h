@@ -1,7 +1,5 @@
 #pragma once
-// Flat C ABI over the Metal runtime, so Python (ctypes) — and later other
-// frontends — can drive the GPU without touching C++/Objective-C++. Kept
-// intentionally tiny; grows alongside the op set.
+// Flat C ABI for callers such as Python (ctypes).
 
 #include <stdint.h>
 

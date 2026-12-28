@@ -1,6 +1,6 @@
 """Metal vs optimised native CPU for batched Gaussian / exponential fits.
 
-Both arms receive the *same* float32 arrays (seeded `examples/fit_curves.demo`
+Both arms receive the *same* float32 arrays (seeded `examples.scientific.fit_curves.demo`
 data, one shared start), run the same Levenberg-Marquardt algorithm, schedule,
 termination test and iteration limit, and are judged on the same fit-quality
 metrics: every returned parameter set is re-scored with a float64 RSS against

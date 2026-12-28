@@ -1,4 +1,5 @@
 """Opt-in submission of resident f32 products to Metal's command queue."""
+
 from __future__ import annotations
 
 import ctypes as ct
@@ -21,11 +22,16 @@ def _submission():
     # Don't require the new ABI just to import or use synchronous operations.
     error_args = (ct.POINTER(ct.c_char), ct.c_int)
     try:
-        _bind('metal_job_free', None, ct.c_void_p)
-        for name in ('metal_job_poll', 'metal_job_wait'):
+        _bind("metal_job_free", None, ct.c_void_p)
+        for name in ("metal_job_poll", "metal_job_wait"):
             _bind(name, ct.c_int, ct.c_void_p, *error_args)
-        return _bind('metal_mps_matmul_submit', _Command, *([ct.c_void_p] * 3),
-                     *([ct.c_int64] * 3), *error_args)
+        return _bind(
+            "metal_mps_matmul_submit",
+            _Command,
+            *([ct.c_void_p] * 3),
+            *([ct.c_int64] * 3),
+            *error_args,
+        )
     except AttributeError as exc:
         raise RuntimeError("rebuild libmetalsci for asynchronous MPS support") from exc
 
@@ -61,8 +67,9 @@ class MetalJob:
         self._command = None
 
 
-def matmul_resident_mps_async(A: DeviceBuffer, B: DeviceBuffer, C: DeviceBuffer,
-                              M: int, K: int, N: int) -> MetalJob:
+def matmul_resident_mps_async(
+    A: DeviceBuffer, B: DeviceBuffer, C: DeviceBuffer, M: int, K: int, N: int
+) -> MetalJob:
     """Submit C[M,N] = A[M,K] @ B[K,N] to MPS without waiting or copying.
 
     Buffers can be freed after submission. Do not download outputs or overwrite

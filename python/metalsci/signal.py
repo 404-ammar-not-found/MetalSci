@@ -3,6 +3,7 @@
 ``device='auto'`` follows the input arrays. ``'metal'`` requires MLX and a
 Metal GPU; NumPy-only calls return NumPy even when explicitly offloaded.
 """
+
 from functools import lru_cache
 from operator import index
 
@@ -11,37 +12,46 @@ import numpy as np
 from ._core.scientific import fir
 from ._integrations.signal import _resident, _run
 
-__all__ = ['fir', 'biquad', 'savgol_filter', 'baseline_correct', 'find_peaks',
-           'BaselinePlan', 'SpectralPlan', 'spectral_preprocess']
+__all__ = [
+    "fir",
+    "biquad",
+    "savgol_filter",
+    "baseline_correct",
+    "find_peaks",
+    "BaselinePlan",
+    "SpectralPlan",
+    "spectral_preprocess",
+]
 
 
 def biquad(x, coefficients, *, out=None):
     """Zero-state, last-axis IIR. Supply resident [b0,b1,b2,a1,a2] with a0=1."""
     from ._core.tensor import Tensor
+
     if not isinstance(x, Tensor):
-        raise TypeError('expected resident float32 inputs')
+        raise TypeError("expected resident float32 inputs")
     return x.biquad(coefficients, out=out)
 
 
 def _integer(value, name):
     if isinstance(value, (bool, np.bool_)):
-        raise TypeError(f'{name} must be an integer')
+        raise TypeError(f"{name} must be an integer")
     return index(value)
 
 
 @lru_cache(maxsize=32)
 def _weights(window, order):
     # Keep the edge projector factored: O(window * (order + 1)) storage.
-    t = np.linspace(-1., 1., window)
+    t = np.linspace(-1.0, 1.0, window)
     q, _ = np.linalg.qr(np.polynomial.legendre.legvander(t, order))
     return q, q @ q[window // 2]
 
 
 def _window(window_length, polyorder, n):
-    w = _integer(window_length, 'window_length')
-    p = _integer(polyorder, 'polyorder')
+    w = _integer(window_length, "window_length")
+    p = _integer(polyorder, "polyorder")
     if not (0 <= p < w <= n and w % 2):
-        raise ValueError('require 0 <= polyorder < odd window_length <= samples')
+        raise ValueError("require 0 <= polyorder < odd window_length <= samples")
     return w, p
 
 
@@ -63,8 +73,9 @@ def _smooth(xp, y, weights):
     return xp.concatenate([left, middle, right], axis=-1)
 
 
-def savgol_filter(y, window_length, polyorder, *, device='auto'):
+def savgol_filter(y, window_length, polyorder, *, device="auto"):
     """Smooth uniformly sampled spectra with SciPy's mode='interp' edges."""
+
     def smooth(xp, y):
         w, p = _window(window_length, polyorder, y.shape[-1])
         return _smooth(xp, y, None if p == w - 1 else _weights(w, p))
@@ -72,13 +83,13 @@ def savgol_filter(y, window_length, polyorder, *, device='auto'):
     return _run(smooth, device, y)
 
 
-def baseline_correct(x, y, degree=2, *, device='auto'):
+def baseline_correct(x, y, degree=2, *, device="auto"):
     """Subtract the all-sample least-squares polynomial on shared x[samples].
 
     Degree 0..8. Use finite coordinates distinct enough at backend precision;
     a numerically rank-deficient design yields NaNs without a device readback.
     """
-    degree = _integer(degree, 'degree')
+    degree = _integer(degree, "degree")
 
     def correct(xp, y, x):
         return _project(xp, y, _design(xp, x, y.shape[-1], degree))
@@ -88,14 +99,14 @@ def baseline_correct(x, y, degree=2, *, device='auto'):
 
 def _design(xp, x, n, degree):
     if x.shape != (n,) or not 0 <= degree < min(n, 9):
-        raise ValueError('require x[samples] and 0 <= degree <= 8 below sample count')
+        raise ValueError("require x[samples] and 0 <= degree <= 8 below sample count")
     if not degree:
         return None
     lo, hi = xp.min(x), xp.max(x)
     span = hi - lo
-    t = (x - lo) / xp.where(span > 0, span, 1.) * 2 - 1
+    t = (x - lo) / xp.where(span > 0, span, 1.0) * 2 - 1
     # Discrete orthogonal polynomials: multiply by t, then reorthogonalize.
-    q = xp.ones_like(t) * (n ** -0.5)
+    q = xp.ones_like(t) * (n**-0.5)
     basis = [q]
     tol = 32 * np.finfo(np.float64 if xp is np else np.float32).eps.item()
     for _ in range(degree):
@@ -103,7 +114,7 @@ def _design(xp, x, n, degree):
         for b in basis:
             v = v - b * xp.sum(b * v)
         norm = xp.sqrt(xp.sum(v * v))
-        q = v / xp.where(norm > tol, norm, float('nan'))
+        q = v / xp.where(norm > tol, norm, float("nan"))
         basis.append(q)
     return xp.stack(basis[1:], axis=1)
 
@@ -120,11 +131,11 @@ def _project(xp, y, design):
 def _height(height):
     height = float(height)
     if not np.isfinite(height) or abs(height) > float(np.finfo(np.float32).max):
-        raise ValueError('height must be finite and fit float32')
+        raise ValueError("height must be finite and fit float32")
     return height
 
 
-def find_peaks(y, *, height, device='auto'):
+def find_peaks(y, *, height, device="auto"):
     """Boolean mask: strict interior local maxima at or above scalar height.
 
     No plateau peaks, endpoint peaks, prominence test or ragged index arrays.
@@ -142,33 +153,39 @@ def find_peaks(y, *, height, device='auto'):
     return _run(detect, device, y)
 
 
+class _FixedGrid:
+    """Bind a projection and its execution placement once for repeated batches."""
+
+    def __init__(self, x, degree=2, *, device="auto"):
+        degree = _integer(degree, "degree")
+        self._resident = _resident(x)
+
+        def setup(xp, grid):
+            return grid.size, xp is not np, _design(xp, grid, grid.size, degree)
+
+        self.samples, self.metal, self._basis = _run(setup, device, x, keep=True)
+
+    def apply(self, op, y):
+        def checked(xp, values):
+            if values.shape[-1] != self.samples:
+                raise ValueError("sample count must match the plan grid")
+            return op(xp, values, self._basis)
+
+        return _run(checked, "metal" if self.metal else "cpu", y, keep=self._resident)
+
+
 class BaselinePlan:
     """Reusable baseline_correct projection for a fixed x and degree.
 
     Auto selects the backend from x at construction. Pass device='metal' for
     a host grid with resident spectra. Call plan(y) with any batch shape.
     """
-    def __init__(self, x, degree=2, *, device='auto'):
-        degree = _integer(degree, 'degree')
-        self._resident = _resident(x)
-        self._device = 'metal' if self._resident or device == 'metal' else 'cpu'
 
-        def setup(xp, grid):
-            self._n = grid.size
-            return _design(xp, grid, self._n, degree)
-
-        self._basis = _run(setup, device, x, keep=True)
-
-    def _apply(self, op, y):
-        def checked(xp, values):
-            if values.shape[-1] != self._n:
-                raise ValueError('sample count must match the plan grid')
-            return op(xp, values)
-
-        return _run(checked, self._device, y, keep=self._resident)
+    def __init__(self, x, degree=2, *, device="auto"):
+        self._grid = _FixedGrid(x, degree, device=device)
 
     def __call__(self, y):
-        return self._apply(lambda xp, a: _project(xp, a, self._basis), y)
+        return self._grid.apply(_project, y)
 
 
 class SpectralPlan:
@@ -178,16 +195,18 @@ class SpectralPlan:
     only baseline fitting; smoothing uses sample indices. Backend selection
     as in BaselinePlan. Fused Metal supports up to 4096 samples and window 63.
     """
-    def __init__(self, x, window_length, polyorder, degree=2, *, device='auto'):
-        self._baseline = BaselinePlan(x, degree, device=device)
-        n = self._baseline._n
+
+    def __init__(self, x, window_length, polyorder, degree=2, *, device="auto"):
+        self._grid = _FixedGrid(x, degree, device=device)
+        n = self._grid.samples
         w, p = _window(window_length, polyorder, n)
-        if self._baseline._device == 'cpu':
+        if not self._grid.metal:
             self._weights = None if p == w - 1 else _weights(w, p)
         else:
             if n > 4096 or w > 63:
-                raise ValueError('fused Metal requires samples <= 4096 and window_length <= 63')
+                raise ValueError("fused Metal requires samples <= 4096 and window_length <= 63")
             import mlx.core as mx
+
             # A bounded dense table allows the same dot loop at both edges.
             if p == w - 1:
                 table = np.ones((1, 1))
@@ -200,20 +219,21 @@ class SpectralPlan:
     def __call__(self, y, *, height):
         height = _height(height)
 
-        def process(xp, values):
+        def process(xp, values, basis):
             if xp is np:
                 smooth = _smooth(np, values, self._weights)
-                clean = _project(np, smooth, self._baseline._basis)
-                return clean, find_peaks(clean, height=height, device='cpu')
+                clean = _project(np, smooth, basis)
+                return clean, find_peaks(clean, height=height, device="cpu")
             from ._signal_metal import preprocess
-            return preprocess(values, self._table, self._baseline._basis, height)
 
-        return self._baseline._apply(process, y)
+            return preprocess(values, self._table, basis, height)
+
+        return self._grid.apply(process, y)
 
 
-def spectral_preprocess(x, y, window_length, polyorder, degree=2, *, height, device='auto'):
+def spectral_preprocess(x, y, window_length, polyorder, degree=2, *, height, device="auto"):
     """Return (corrected spectra, peak mask); use SpectralPlan for repeated grids."""
-    if device == 'auto' and _resident(y):
-        device = 'metal'
+    if device == "auto" and _resident(y):
+        device = "metal"
     plan = SpectralPlan(x, window_length, polyorder, degree, device=device)
     return plan(y, height=height)

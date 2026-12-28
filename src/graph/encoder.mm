@@ -60,7 +60,7 @@ void gather(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
     __int128 span = __int128(v.left[i]-1) * v.right[i];
     if (span < 0) lo += span; else hi += span;
   }
-  const auto type = v.step.op != 29 ? DType::F32 :
+  const auto type = v.step.op != ops::graph_code::integer_gather ? DType::F32 :
       (v.step.a && v.step.a->dtype()==DType::I64 ? DType::I64 : DType::I32);
   if (!v.step.a || !v.step.out || v.step.a->dtype()!=type || v.step.out->dtype()!=type)
     throw std::invalid_argument("gather dtype");
@@ -74,14 +74,14 @@ void gather(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
 void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
   const auto& s = v.step;
   if (s.out == s.a || s.out == s.b) throw std::invalid_argument("graph alias");
-  if (s.op == 29) return gather(lib,disp,v);
-  if (s.op == 25 || s.op == 26) {
+  if (s.op == ops::graph_code::integer_gather) return gather(lib,disp,v);
+  if (s.op == ops::graph_code::convert || s.op == ops::graph_code::integer_sum) {
     if (!s.a || !s.out || s.b || s.a->num_elements()<1 || s.a->num_elements()>UINT32_MAX)
       throw std::invalid_argument("typed capacity");
     auto& src = *s.a;
     auto& dst = *s.out;
     const auto n = src.num_elements();
-    if (s.op == 26) {
+    if (s.op == ops::graph_code::integer_sum) {
       const auto w = v.left[0], inner = v.left[1];
       if ((src.dtype()!=DType::I32 && src.dtype()!=DType::I64) || dst.dtype()!=src.dtype() || w<1 || inner<1 ||
           n%w || (n/w)%inner || dst.num_elements()!=n/w) throw std::invalid_argument("integer axis");
@@ -126,7 +126,7 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
     encode_mps_matmul(cmd, a, b, out, m, k, n, v.flags & 1, v.flags & 2, batch);
   } else if (s.op == ops::sum_axis.code || s.op == ops::squared_sum.code) {
     axis(lib, disp, s.a, s.out, v.left[0], v.left[1], v.flags, s.op == ops::squared_sum.code);
-  } else if (s.op == 13) {
+  } else if (s.op == ops::graph_code::gather) {
     gather(lib, disp, v);
   } else if (s.op == ops::linalg_solve_triangular.code) {
     auto& b = buffer(s.b);
@@ -175,18 +175,18 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
       throw std::invalid_argument("group capacity");
     uint32_t p[] = {uint32_t(size), uint32_t(width), uint32_t(s.b != nullptr)};
     disp.dispatch_1d(lib.pipeline("ew_group"), {&a,&values,&out}, out.num_elements(), p, sizeof(p));
-  } else if (s.op == 32) {
+  } else if (s.op == ops::graph_code::complex_binary) {
     if (size%2 || out.num_elements()!=size || buffer(s.b).num_elements()!=size || v.flags<0 || v.flags>4)
       throw std::invalid_argument("complex operands");
     uint32_t op=v.flags;
     disp.dispatch_1d(lib.pipeline("ew_complex"),{&a,s.b.get(),&out},size/2,&op,sizeof(op));
-  } else if (s.op == 30) {
+  } else if (s.op == ops::graph_code::biquad) {
     auto& taps=buffer(s.b);
     if (v.left[0]<1 || size%v.left[0] || size!=out.num_elements() || taps.num_elements()!=5)
       throw std::invalid_argument("biquad layout");
     uint32_t width=v.left[0];
     disp.dispatch_1d(lib.pipeline("ew_biquad"),{&a,&taps,&out},size/width,&width,sizeof(width));
-  } else if (s.op == 31) {
+  } else if (s.op == ops::graph_code::simpson) {
     auto w=v.left[0], inner=v.left[1];
     if (s.b || w<3 || !(w%2) || inner<1 || size%w || (size/w)%inner || size/w!=out.num_elements())
       throw std::invalid_argument("Simpson layout");
@@ -198,7 +198,7 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
       throw std::invalid_argument("filter capacity");
     uint32_t dims[] = {uint32_t(v.left[0]),uint32_t(taps.num_elements())};
     disp.dispatch_1d(lib.pipeline("ew_fir"),{&a,&taps,&out},size,dims,sizeof(dims));
-  } else if (s.op == 28) {
+  } else if (s.op == ops::graph_code::binary_map) {
     auto& b = buffer(s.b);
     const auto w=v.left[0], inner=v.left[1];
     if (size!=b.num_elements() || w<1 || inner<1 || size%w || (size/w)%inner ||
@@ -208,7 +208,7 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
     struct { uint32_t op, tail, mode, width, inner; float scalar; } p{
         uint32_t(v.flags),uint32_t(v.left[2]),uint32_t(v.left[3]),uint32_t(w),uint32_t(inner),s.scalar};
     disp.dispatch_1d(lib.pipeline("ew_map"),{&a,&b,&out},size/w,&p,sizeof(p));
-  } else if (s.op == 24) {
+  } else if (s.op == ops::graph_code::scalar_chain) {
     if (s.b || v.flags < 2 || v.flags > 16 || out.num_elements()!=size)
       throw std::invalid_argument("invalid scalar chain");
     struct { uint32_t count, op[16], bits[16]; } p{};
@@ -220,12 +220,12 @@ void encode_node(KernelLibrary& lib, Dispatcher& disp, const Node& v) {
       p.bits[i] = v.right[i];
     }
     disp.dispatch_1d(lib.pipeline("ew_chain"), {&a,&out}, size, &p,sizeof(p));
-  } else if (s.op == 21) {
+  } else if (s.op == ops::graph_code::grid_pack) {
     auto& b = buffer(s.b);
     if (b.num_elements() != size || out.num_elements() != 2*size)
       throw std::invalid_argument("grid table capacity");
     disp.dispatch_1d(lib.pipeline("ew_table"), {&a,&b,&out}, size);
-  } else if (s.op == 22) {
+  } else if (s.op == ops::graph_code::grid_interp) {
     auto& q = buffer(s.b);
     if (size%2 || q.num_elements() != out.num_elements()) throw std::invalid_argument("grid capacity");
     uint32_t n = size/2;

@@ -20,7 +20,7 @@ correctly rounded exact sum for every order and launch shape.</p>
 import metalsci
 
 values = np.array([1e8, 1, -1e8], dtype=np.float32)
-print(metalsci.repro.sum(values))           # exact: 1.0, in any order</code></pre>
+print(metalsci.repro.sum(values))</code></pre>
 <pre><code class="language-text">1.0</code></pre>
 
 <h2 id="refined-solve">A dense solve, refined on the GPU</h2>

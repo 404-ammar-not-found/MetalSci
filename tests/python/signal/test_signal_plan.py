@@ -38,6 +38,26 @@ def test_fused_resident_irregular(n, w, p, degree):
     assert not np.asarray(mask)[..., [0, -1]].any()
 
 
+@pytest.mark.parametrize('spectral', [False, True])
+def test_host_grid_fixes_placement_and_preserves_output_type(spectral):
+    mx = pytest.importorskip('mlx.core')
+    grid = np.linspace(-1, 1, 65)
+    y = np.sin(11 * grid).astype(np.float32)
+    factory, args = (signal.SpectralPlan, (7, 2)) if spectral else (signal.BaselinePlan, ())
+    kwargs = {'height': .2} if spectral else {}
+    auto = factory(grid, *args)
+    metal = factory(grid, *args, device='metal')
+    with pytest.raises(ValueError, match='explicitly'):
+        auto(mx.array(y), **kwargs)
+    with pytest.raises(ValueError, match='sample count'):
+        metal(mx.array(y[:-1]), **kwargs)
+    host = metal(y, **kwargs)
+    resident = metal(mx.array(y), **kwargs)
+    for a, b in (zip(host, resident) if spectral else [(host, resident)]):
+        assert isinstance(a, np.ndarray) and isinstance(b, mx.array)
+        np.testing.assert_array_equal(a, np.asarray(b))
+
+
 def test_reuse_resident(monkeypatch):
     mx = pytest.importorskip('mlx.core')
     grid = mx.linspace(-1, 1, 127)

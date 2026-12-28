@@ -1,10 +1,12 @@
 """Read-only element-strided layouts over a retained contiguous owner."""
+
 from __future__ import annotations
 
 from operator import index
 
 import numpy as np
 
+from ._contracts import GraphOp
 from ..dtypes import float32, weak_scalar
 from . import specs
 
@@ -19,7 +21,7 @@ def slice_layout(dims, steps, offset, key):
     keys = key if isinstance(key, tuple) else (key,)
     missing = len(dims) - sum(k is not None and k is not Ellipsis for k in keys)
     if missing < 0 or sum(k is Ellipsis for k in keys) > 1:
-        raise IndexError('too many indices or ellipses')
+        raise IndexError("too many indices or ellipses")
     if not any(k is Ellipsis for k in keys):
         keys += (Ellipsis,)
     shape, strides = [], []
@@ -40,32 +42,32 @@ def slice_layout(dims, steps, offset, key):
             start, stop, step = k.indices(n)
             count = len(range(start, stop, step))
             if count == 0:
-                raise ShapeError('empty views are unsupported')
+                raise ShapeError("empty views are unsupported")
             shape.append(count)
             strides.append(stride * step if count > 1 else 0)
             offset += start * stride
         else:
             if isinstance(k, (bool, np.bool_)):
-                raise TypeError('boolean indexing is not supported')
+                raise TypeError("boolean indexing is not supported")
             i = index(k)
             if not -n <= i < n:
-                raise IndexError('index out of bounds')
-            offset += (i % n)*stride
+                raise IndexError("index out of bounds")
+            offset += (i % n) * stride
     if len(shape) > 16:
-        raise ShapeError('view rank exceeds 16')
+        raise ShapeError("view rank exceeds 16")
     return tuple(shape or [1]), tuple(strides or [0]), offset
 
 
 class StridedView:
     """Basic slices and permutations share storage. Materialization is explicit."""
 
-    device = 'gpu'
+    device = "gpu"
     dtype = float32
     __array_priority__ = 1000
 
     def __init__(self, x: Tensor):
         if x.ndim > 16 or x.size >= 2**32:
-            raise ShapeError('views require rank <= 16 and uint32 counts')
+            raise ShapeError("views require rank <= 16 and uint32 counts")
         # A distinct closeable Python lease can share the immutable native layout.
         owner = object.__new__(Tensor)
         owner._storage = x._buffer()
@@ -109,16 +111,23 @@ class StridedView:
         """Return a zero-copy permutation of all axes."""
         rank = len(self.shape)
         order = tuple(index(i) for i in axes)
-        if (len(order) != rank or any(not -rank <= i < rank for i in order)
-                or len({i % rank for i in order}) != rank):
-            raise ShapeError('expected a permutation')
-        return self._derive([self.shape[i] for i in order], [self.strides[i] for i in order], self._offset)
+        if (
+            len(order) != rank
+            or any(not -rank <= i < rank for i in order)
+            or len({i % rank for i in order}) != rank
+        ):
+            raise ShapeError("expected a permutation")
+        return self._derive(
+            [self.shape[i] for i in order], [self.strides[i] for i in order], self._offset
+        )
 
     @property
     def T(self) -> StridedView:
         return self.permute(*reversed(range(len(self.shape))))
 
-    def _compute(self, op: int, rhs=None, *, axis=None, keepdims=False, out=None, first=False) -> Tensor:
+    def _compute(
+        self, op: int, rhs=None, *, axis=None, keepdims=False, out=None, first=False
+    ) -> Tensor:
         view = self
         shape = self.shape
         if axis is not None:
@@ -132,10 +141,26 @@ class StridedView:
             result, target = prepare_output(shape, out, source, right)
             binary(op, view._layout, other._layout, target)
             return result
-        value = weak_scalar(rhs) if op < 6 else 0.
+        value = weak_scalar(rhs) if op < 6 else 0.0
         result, target = prepare_output(shape, out, source)
-        native.arrays([(op, source, None, target, dict(left=view.shape, right=view.strides,
-                       offset=view._offset, rank=len(view.shape), scalar=value, flags=first))])
+        native.arrays(
+            [
+                (
+                    op,
+                    source,
+                    None,
+                    target,
+                    dict(
+                        left=view.shape,
+                        right=view.strides,
+                        offset=view._offset,
+                        rank=len(view.shape),
+                        scalar=value,
+                        flags=first,
+                    ),
+                )
+            ]
+        )
         return result
 
     def __matmul__(self, rhs):
@@ -144,7 +169,7 @@ class StridedView:
         return matmul(self, rhs)
 
     def __add__(self, rhs):
-        return self._compute(specs.POINTWISE['add'].opcode, rhs)
+        return self._compute(specs.POINTWISE["add"].opcode, rhs)
 
     def __radd__(self, lhs):
         from .pointwise import add
@@ -152,7 +177,7 @@ class StridedView:
         return add(lhs, self)
 
     def __sub__(self, rhs):
-        return self._compute(specs.POINTWISE['sub'].opcode, rhs)
+        return self._compute(specs.POINTWISE["sub"].opcode, rhs)
 
     def __rsub__(self, lhs):
         from .pointwise import sub
@@ -160,7 +185,7 @@ class StridedView:
         return sub(lhs, self)
 
     def __mul__(self, rhs):
-        return self._compute(specs.POINTWISE['mul'].opcode, rhs)
+        return self._compute(specs.POINTWISE["mul"].opcode, rhs)
 
     def __rmul__(self, lhs):
         from .pointwise import mul
@@ -168,7 +193,7 @@ class StridedView:
         return mul(lhs, self)
 
     def __truediv__(self, rhs):
-        return self._compute(specs.POINTWISE['div'].opcode, rhs)
+        return self._compute(specs.POINTWISE["div"].opcode, rhs)
 
     def __rtruediv__(self, lhs):
         from .pointwise import div
@@ -176,7 +201,7 @@ class StridedView:
         return div(lhs, self)
 
     def __neg__(self):
-        return self._compute(specs.POINTWISE['neg'].opcode)
+        return self._compute(specs.POINTWISE["neg"].opcode)
 
     def sum(self, axis: int, *, keepdims: bool = False, out: Tensor | None = None) -> Tensor:
         """Compensated axis sum directly over this layout."""
@@ -190,8 +215,16 @@ class StridedView:
         """Gather this layout into a distinct dense GPU buffer."""
         source = self._owner._buffer()
         result, target = prepare_output(self.shape, out, source)
-        native.single(13, source, None, target, rank=len(self.shape), left=self.shape,
-                      right=self.strides, offset=self._offset)
+        native.single(
+            GraphOp.GATHER,
+            source,
+            None,
+            target,
+            rank=len(self.shape),
+            left=self.shape,
+            right=self.strides,
+            offset=self._offset,
+        )
         return result
 
     def numpy(self):
@@ -203,4 +236,4 @@ class StridedView:
         self._owner.close()
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('use contiguous() or numpy() explicitly')
+        raise TypeError("use contiguous() or numpy() explicitly")

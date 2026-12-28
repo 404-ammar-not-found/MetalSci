@@ -72,7 +72,7 @@ def main():
 
     print(f"device: {metalsci.device_name()}   jax {jax.__version__}   "
           f"times in ms per call (p50 / p99)")
-    gfwd = jax.jit(lambda A, b: bsolve.solve(A, b))
+    gfwd = jax.jit(bsolve.solve)
     jfwd = jax.jit(lambda A, b: jnp.linalg.solve(A, b[..., None])[..., 0])
 
     def vg(solve):

@@ -312,7 +312,7 @@ kernel void repro_rows(device const uint* A    [[buffer(0)]],
         RAcc a;
         racc_init(a);
         for (ulong c = lid; c < d.cols; c += tg) {
-            ulong idx = ulong(r) * d.rs + ulong(c) * d.cs;
+            ulong idx = r * d.rs + c * d.cs;
             if (d.mode == 1) racc_add_prod(a, A[idx], x[c], false);
             else             racc_add(a, A[idx]);
         }

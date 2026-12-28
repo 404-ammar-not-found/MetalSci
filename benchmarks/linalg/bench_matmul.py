@@ -15,7 +15,7 @@ from metalsci import _capi
 
 
 def timeit(fn, iters):
-    fn()  # warmup (also triggers MSL compile / XLA compile)
+    fn()  # Warm up before timing shader execution.
     t0 = time.perf_counter()
     out = None
     for _ in range(iters):

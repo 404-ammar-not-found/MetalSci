@@ -144,7 +144,7 @@ def fit(data, m_init=0.5, iters=500, lr=0.05, lr_final=2e-4, solver=None):
 def main():
     data = make_data(M_TRUE)
     t = time.perf_counter()
-    m, hist = fit(data)
+    m, _ = fit(data)
     print(f"single system: m = {m[0]:.6f} (true {M_TRUE}), |err| = {abs(m[0] - M_TRUE):.2e}, "
           f"{time.perf_counter() - t:.1f} s for 500 Adam steps")
     rng = np.random.default_rng(1)

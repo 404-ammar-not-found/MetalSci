@@ -15,6 +15,7 @@ The backward pass is pure JAX in the input precision (float32 by default) and do
 not call Metal. A singular H or failed row yields NaN cotangents. Forward-mode
 (jvp/jacfwd) is not defined. See docs/features/optimize/FIT_GRAD.md.
 """
+
 from __future__ import annotations
 
 from functools import partial
@@ -34,14 +35,14 @@ _NPARAMS = {"gaussian": 4, "exponential": 3}
 def _model(model, x, p):
     if model == "gaussian":
         a, c, s, b = p
-        return a*jnp.exp(-0.5*((x - c)/s)**2) + b
+        return a * jnp.exp(-0.5 * ((x - c) / s) ** 2) + b
     a, tau, b = p
-    return a*jnp.exp(-x/tau) + b
+    return a * jnp.exp(-x / tau) + b
 
 
 def _stationarity(model, p, x, y):
     """g(p, x, y) = grad_p ½‖f(x, p) − y‖² for one curve."""
-    return jax.grad(lambda q: 0.5*jnp.sum((_model(model, x, q) - y)**2))(p)
+    return jax.grad(lambda q: 0.5 * jnp.sum((_model(model, x, q) - y) ** 2))(p)
 
 
 def _host_fit(model, max_iter, x, y, initial):
@@ -58,8 +59,8 @@ def _host_fit(model, max_iter, x, y, initial):
         xs = np.broadcast_to(x, lead + (s,)).reshape(-1, s)
         ys, ins = y.reshape(-1, s), initial.reshape(-1, n)
         params, ok = np.empty_like(ins), np.empty(len(ins), bool)
-        for i in range(len(ins)):
-            r = curve_fit(model, xs[i], ys[i], ins[i], max_iter=max_iter, backend="metal")
+        for i, start in enumerate(ins):
+            r = curve_fit(model, xs[i], ys[i], start, max_iter=max_iter, backend="metal")
             params[i], ok[i] = r.params, r.converged
         params, ok = params.reshape(lead + (n,)), ok.reshape(lead)
     return np.where(ok[..., None], params, np.float32(np.nan)).astype(np.float32)
@@ -67,8 +68,9 @@ def _host_fit(model, max_iter, x, y, initial):
 
 def _forward(model, x, y, initial, max_iter):
     out = jax.ShapeDtypeStruct(y.shape[:-1] + (_NPARAMS[model],), jnp.float32)
-    return jax.pure_callback(partial(_host_fit, model, max_iter), out, x, y, initial,
-                             vmap_method="expand_dims")
+    return jax.pure_callback(
+        partial(_host_fit, model, max_iter), out, x, y, initial, vmap_method="expand_dims"
+    )
 
 
 @partial(jax.custom_vjp, nondiff_argnums=(0, 4))

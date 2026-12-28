@@ -13,13 +13,10 @@ inline constexpr Contract neg{"neg", 6, 1, "pointwise", "none", "metal", 0, "gra
 inline constexpr Contract abs{"abs", 7, 1, "pointwise", "none", "metal", 0, "graph", "same", "float32", "float32", "disjoint", "float32"};
 inline constexpr Contract exp{"exp", 8, 1, "pointwise", "none", "metal", 0, "graph", "same", "float32", "float32", "disjoint", "float32"};
 inline constexpr Contract sqrt{"sqrt", 9, 1, "pointwise", "none", "metal", 0, "graph", "same", "float32", "float32", "disjoint", "float32"};
-inline constexpr Contract linalg_matmul{"linalg.matmul", 10, 2, "matrix", "backend", "mps", 0, "graph", "matmul", "float32", "float32", "disjoint", "backend"};
-inline constexpr Contract linalg_bmm{"linalg.bmm", 10, 2, "matrix", "backend", "mps", 4, "graph", "equal-batch", "float32", "float32", "disjoint", "backend"};
+inline constexpr Contract transpose{"transpose", -1, 1, "layout", "none", "metal", 0, "transpose", "transpose", "float32", "float32", "disjoint", "float32"};
 inline constexpr Contract sum_axis{"sum_axis", 11, 1, "axis", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract mean{"mean", 11, 1, "axis", "compensated-f32", "metal", 1, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract squared_sum{"squared_sum", 12, 1, "axis", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "compensated-f32"};
-inline constexpr Contract linalg_solve_triangular{"linalg.solve_triangular", 14, 2, "matrix", "f32-fma", "metal", 0, "single", "rhs", "float32", "float32", "disjoint", "f32-fma"};
-inline constexpr Contract linalg_norm{"linalg.norm", 15, 1, "reduction", "scaled-compensated-f32", "metal", 0, "single", "scalar", "float32", "float32", "disjoint", "scaled-compensated-f32"};
 inline constexpr Contract interp{"interp", 16, 2, "interpolation", "none", "metal", 0, "graph", "queries", "float32", "float32", "disjoint", "clamp"};
 inline constexpr Contract variance{"variance", 17, 1, "statistics", "compensated-f32", "metal", 0, "graph", "axis", "float32", "float32", "disjoint", "centered"};
 inline constexpr Contract std{"std", 17, 1, "statistics", "compensated-f32", "metal", 1, "graph", "axis", "float32", "float32", "disjoint", "centered-sqrt"};
@@ -30,7 +27,23 @@ inline constexpr Contract argmax{"argmax", 20, 1, "index", "none", "metal", 0, "
 inline constexpr Contract histogram{"histogram", 23, 1, "group", "compensated-f32", "metal", 0, "single", "groups", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract segment_sum{"segment_sum", 23, 2, "group", "compensated-f32", "metal", 1, "single", "groups", "float32", "float32", "disjoint", "compensated-f32"};
 inline constexpr Contract scatter_add{"scatter_add", 23, 2, "group", "compensated-f32", "metal", 2, "single", "groups", "float32", "float32", "disjoint", "compensated-f32"};
-inline constexpr Contract transpose{"transpose", -1, 1, "layout", "none", "metal", 0, "transpose", "transpose", "float32", "float32", "disjoint", "float32"};
+inline constexpr Contract linalg_norm{"linalg.norm", 15, 1, "reduction", "scaled-compensated-f32", "metal", 0, "single", "scalar", "float32", "float32", "disjoint", "scaled-compensated-f32"};
+inline constexpr Contract linalg_solve_triangular{"linalg.solve_triangular", 14, 2, "matrix", "f32-fma", "metal", 0, "single", "rhs", "float32", "float32", "disjoint", "f32-fma"};
 inline constexpr Contract linalg_cholesky{"linalg.cholesky", -1, 1, "matrix", "backend", "metal", 0, "cholesky", "same", "float32", "float32", "disjoint", "lower-spd"};
 inline constexpr Contract linalg_batched_solve{"linalg.batched_solve", -1, 2, "matrix", "backend", "metal", 0, "batched_solve", "rhs", "float32", "float32", "disjoint", "pivot-health"};
+inline constexpr Contract linalg_bmm{"linalg.bmm", 10, 2, "matrix", "backend", "mps", 4, "graph", "equal-batch", "float32", "float32", "disjoint", "backend"};
+inline constexpr Contract linalg_matmul{"linalg.matmul", 10, 2, "matrix", "backend", "mps", 0, "graph", "matmul", "float32", "float32", "disjoint", "backend"};
+namespace graph_code {
+inline constexpr int gather = 13;
+inline constexpr int grid_pack = 21;
+inline constexpr int grid_interp = 22;
+inline constexpr int scalar_chain = 24;
+inline constexpr int convert = 25;
+inline constexpr int integer_sum = 26;
+inline constexpr int binary_map = 28;
+inline constexpr int integer_gather = 29;
+inline constexpr int biquad = 30;
+inline constexpr int simpson = 31;
+inline constexpr int complex_binary = 32;
+}  // namespace graph_code
 }  // namespace metalsci::ops

@@ -16,11 +16,11 @@ import metalsci as ms
 from metalsci._capi.pool import accelerator
 
 if __package__:
-    from .fleet import regressions, histories
+    from .fleet import compare, histories, matching, regressions as regressions, summary, validate_results
     from .bench_framework import run, measure
     from .bench_science import workloads as science
 else:
-    from fleet import regressions, histories
+    from fleet import compare, histories, matching, regressions as regressions, summary, validate_results
     from bench_framework import run, measure
     from bench_science import workloads as science
 
@@ -103,7 +103,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--path', type=Path, default=Path.home()/'.metalsci'/'history.jsonl')
     parser.add_argument('--reps', type=int, default=31)
-    parser.add_argument('--fail', action='store_true')
+    parser.add_argument('--fail', action='store_true', help='fail on regressions or missing workloads')
+    parser.add_argument('--summary', type=Path, help='append Markdown comparison table')
     parser.add_argument('--baseline', type=Path, action='append', default=[],
                         help='additional read-only fleet history (repeatable)')
     parser.add_argument('--machine', default=os.getenv('METALSCI_MACHINE', ''),
@@ -118,14 +119,25 @@ def main():
                    results=workloads(args.reps))
     if args.machine:
         current['environment']['machine'] = args.machine
-    alerts = regressions(current, records)
+    validate_results(current['results'])
+    rows = compare(current, records)
+    alerts = {name: row for name, row in rows.items() if row.status in ('missing', 'regression')}
     current['accepted'] = not alerts
     args.path.parent.mkdir(parents=True, exist_ok=True)
     with args.path.open('a') as f:
-        f.write(json.dumps(current)+'\n')
-    print(args.path, 'matching runs:', sum(r.get('accepted', True) and r['environment'] == current['environment'] for r in records))
-    for key, change in alerts.items():
-        print(f'possible regression: {key} {change:+.1%}')
+        f.write(json.dumps(current, allow_nan=False)+'\n')
+    count = len(matching(current, records))
+    print(args.path, 'matching runs:', count)
+    if not count:
+        print('Cold start: no matching baseline; seeding history.')
+    if args.summary:
+        with args.summary.open('a') as output:
+            print(*summary(rows, count), sep='\n', file=output)
+    for key, row in alerts.items():
+        if row.status == 'missing':
+            print(f'missing workload: {key}')
+        else:
+            print(f'possible regression: {key} {row.change:+.1%}')
     if alerts and args.fail:
         sys.exit(1)
 

@@ -38,6 +38,7 @@ The constants below are M4 Pro measurements. Re-fit on other hardware with
 `examples/scientific/train_mnist.py --calibrate`, or force an arm with
 METALSCI_MLP_DEVICE=gpu|cpu.
 """
+
 from __future__ import annotations
 
 import math
@@ -77,8 +78,7 @@ def crossover_work(chunk_steps: int = 1) -> float:
     return base * inflate
 
 
-def prefer_gpu(in_dim: int, hidden: int, out_dim: int, batch: int,
-               chunk_steps: int = 1) -> bool:
+def prefer_gpu(in_dim: int, hidden: int, out_dim: int, batch: int, chunk_steps: int = 1) -> bool:
     """Whether the GPU arm is predicted to be faster for this shape."""
     env = os.environ.get("METALSCI_MLP_DEVICE")
     if env in ("gpu", "cpu"):
@@ -97,7 +97,8 @@ class CpuMlp:
 
     def __init__(self, in_dim, hidden, out_dim, max_batch, chunk_steps=1):
         self.in_dim, self.hidden, self.out_dim, self.max_batch, self.chunk_steps = mlp_dimensions(
-            in_dim, hidden, out_dim, max_batch, chunk_steps)
+            in_dim, hidden, out_dim, max_batch, chunk_steps
+        )
         self._ready = False
         self._p = None
         self._X = self._y = None
@@ -105,7 +106,7 @@ class CpuMlp:
 
     def set_params(self, W1, b1, W2, b2):
         arrays = mlp_params(self, W1, b1, W2, b2)
-        self._p = dict(zip(('W1', 'b1', 'W2', 'b2'), (a.copy() for a in arrays)))
+        self._p = dict(zip(("W1", "b1", "W2", "b2"), (a.copy() for a in arrays)))
         self._ready = True
 
     def get_params(self):
@@ -148,8 +149,7 @@ class CpuMlp:
         return self._loss
 
 
-def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto",
-             batch=None):
+def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=None):
     """Build the GPU or CPU MLP trainer.
 
     device: "auto" picks with `prefer_gpu`, "gpu" and "cpu" force an arm. `batch` is
@@ -166,6 +166,7 @@ def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto",
         return CpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps), "cpu"
 
     from ._capi import Mlp as _GpuMlp
+
     return _GpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps), "gpu"
 
 
@@ -176,11 +177,9 @@ def Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=
     forces the Metal path, "cpu" forces the NumPy/Accelerate reference path. The
     returned object carries `.device` naming the arm actually chosen.
 
-    The GPU is NOT always faster — it carries a ~0.115 ms per-step floor against the
-    CPU's ~0.02 ms, so it loses below batch ~110 at hidden=128. `batch` tells "auto"
-    which batch size to predict for (defaults to max_batch); `chunk_steps` lets
-    train_steps() amortise the command-buffer round trip and shifts the crossover
-    down. See metalsci/mlp.py for the model and the measurements behind it.
+    `batch` tells "auto" which batch size to predict for (defaults to max_batch).
+    `chunk_steps` lets train_steps() amortise the command-buffer round trip
+    and shifts the crossover down. See metalsci/mlp.py for the measurements.
     """
     trainer, chosen = make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps, device, batch)
     trainer.device = chosen

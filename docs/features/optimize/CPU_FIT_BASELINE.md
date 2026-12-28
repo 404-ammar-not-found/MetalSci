@@ -20,7 +20,7 @@ CPU is 7% faster at 1M and 8% faster at 100k.
 | CPU f64 | The same code templated on `double` (`vvexp`). It is the quality reference. |
 
 Inputs are identical: one set of float32 `x`, `y` and starting arrays from
-`examples/fit_curves.demo` (seed 42, 64 samples, noise σ=0.01). Both arms use the
+`examples.scientific.fit_curves.demo` (seed 42, 64 samples, noise σ=0.01). Both arms use the
 start `[1,0,1,0]` or `[1,1,0]` and `max_iter=40`. The CPU code ports
 `kernels/optimize/curve_fit.metal` row by row. It uses the same Jacobian, the column-scaled
 normal equations, Cholesky with the 1e-6 rank check before damping, λ schedule

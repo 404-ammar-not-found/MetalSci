@@ -5,6 +5,63 @@ import pytest
 import metalsci as ms
 
 
+@pytest.mark.parametrize('adapter', ['host', 'mlx'])
+@pytest.mark.parametrize('kind', ['curve', 'peaks'])
+@pytest.mark.parametrize('limit, error', [
+    (0, ValueError), (1, None), (256, None), (257, ValueError),
+    (1.5, TypeError), (np.int64(5), None),
+])
+def test_fit_iteration_limits(adapter, kind, limit, error):
+    fits = ms.optimize if adapter == 'host' else pytest.importorskip('metalsci.mlx')
+    x = np.linspace(-4, 4, 65)
+    y = np.exp(-.5*x*x)
+    if kind == 'curve':
+        fit, args = fits.curve_fit, ('gaussian', x, y, [1, 0, 1, 0])
+    else:
+        fit, args = fits.fit_peaks, (x, y, 1)
+    if error:
+        with pytest.raises(error):
+            fit(*args, max_iter=limit)
+    else:
+        result = fit(*args, max_iter=limit)
+        assert np.all(np.asarray(result.iterations) <= limit)
+
+
+@pytest.mark.parametrize('backend', [None, 'auto', 'metal', 'scipy'])
+@pytest.mark.parametrize('loss', ['linear', 'huber', 'soft_l1', 'cauchy', 'arctan'])
+def test_loss_routes(loss, backend):
+    x = np.linspace(-4, 4, 65)
+    y = np.exp(-.5*x*x)
+    options = {} if backend is None else {'backend': backend}
+    # Weights select the extended kernel even for linear loss, excluding CPU calibration.
+    options.update(loss=loss, weights=1.)
+    if backend == 'metal' and loss in ('cauchy', 'arctan'):
+        with pytest.raises(ValueError, match='requires backend="scipy"'):
+            ms.optimize.curve_fit('gaussian', x, y, **options)
+        return
+    result = ms.optimize.curve_fit('gaussian', x, y, **options)
+    expected = 'metal' if loss == 'linear' else 'scipy'
+    assert result.backend == (backend if backend in ('metal', 'scipy') else expected)
+    assert result.converged
+
+
+@pytest.mark.parametrize('options', [dict(loss='huber'), dict(weights=1.), dict(covariance=True)])
+def test_extended_metal_failure_does_not_retry(monkeypatch, options):
+    from metalsci.optimize import _metal
+
+    x = np.linspace(0, 5, 64)
+    monkeypatch.setattr(_metal, '_native_loss', lambda: lambda *args: 7)
+    with pytest.raises(RuntimeError, match='Metal curve fitting failed'):
+        ms.optimize.curve_fit('exponential', x, np.exp(-x), backend='metal', **options)
+
+
+def test_metal_rejects_bounds_that_collapse_in_float32():
+    x = np.linspace(0, 5, 64)
+    with pytest.raises(ValueError, match='bounds collapse at float32 precision'):
+        ms.optimize.curve_fit('exponential', x, np.exp(-x), backend='auto',
+                              bounds=(1., np.nextafter(1., 2.)))
+
+
 def test_preprocessing_preserves_readonly_strided_inputs():
     x = np.linspace(-4, 4, 65)
     traces = np.column_stack([np.exp(-x**2), np.exp(-2*x**2)]).T

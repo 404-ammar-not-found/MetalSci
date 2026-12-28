@@ -433,7 +433,6 @@ TEST(ReproDotAccuracy) {
     }
     const float r = gpu_dot(x, y, kLaunches[t]);
     int e;
-    std::frexp(r, &e);
     const double rr = static_cast<double>(r);
     // exact - r in units of 2^-70, then in ulps of r
     double m = std::frexp(rr, &e);

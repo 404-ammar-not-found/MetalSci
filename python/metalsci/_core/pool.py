@@ -1,4 +1,5 @@
 """Context-local policy for the native exact-size lease cache."""
+
 from __future__ import annotations
 
 from contextvars import ContextVar, Token
@@ -7,7 +8,7 @@ from threading import Lock
 
 from .._capi import DeviceBuffer, pool as native
 
-_active: ContextVar[MemoryPool | None] = ContextVar('metalsci_pool', default=None)
+_active: ContextVar[MemoryPool | None] = ContextVar("metalsci_pool", default=None)
 
 
 class MemoryPool:
@@ -16,7 +17,7 @@ class MemoryPool:
     def __init__(self, max_bytes: int):
         self._limit = index(max_bytes)
         if not 0 <= self._limit < 2**64:
-            raise ValueError('cache limit must fit uint64')
+            raise ValueError("cache limit must fit uint64")
         self._lock = Lock()
         self._token: Token | None = None
         self._pool: native._Pool | None = None
@@ -35,7 +36,7 @@ class MemoryPool:
     def __enter__(self) -> MemoryPool:
         with self._lock:
             if self._token is not None:
-                raise RuntimeError('pool already active')
+                raise RuntimeError("pool already active")
             self._pool = native.create(self._limit)
             self._token = _active.set(self)
         return self
@@ -54,12 +55,7 @@ class MemoryPool:
         with self._lock:
             if self._pool is None:
                 return DeviceBuffer(size)
-            buf = object.__new__(DeviceBuffer)
-            buf.nelem = size
-            buf._h = self._pool.allocate(size)
-            if not buf._h:
-                raise MemoryError('native pool allocation failed')
-            return buf
+            return DeviceBuffer._from_pool(self._pool, size)
 
 
 def allocate(size: int) -> DeviceBuffer:

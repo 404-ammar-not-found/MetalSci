@@ -7,8 +7,8 @@ class MetalContext;
 class KernelLibrary;
 class MetalBuffer;
 
-// Compile + register kernels/linalg/cholesky.metal into `lib`. Call once.
 KernelLibrary& cholesky_lib();
+// Compile + register kernels/linalg/cholesky.metal into `lib`. Call once.
 void register_cholesky_kernels(KernelLibrary& lib);
 
 // Blocked right-looking Cholesky: A = L·Lᵀ, in place, f32, row-major [N,N] resident.

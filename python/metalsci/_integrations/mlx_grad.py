@@ -10,6 +10,7 @@ zero cotangent. The small H solve runs on MLX's CPU stream (mx.linalg.solve has
 no GPU kernel); everything else stays lazy. Forward mode is not defined.
 See docs/features/optimize/FIT_GRAD.md.
 """
+
 from functools import cache
 
 import mlx.core as mx
@@ -18,24 +19,22 @@ from ..optimize._policy import _dimensions
 
 __all__ = ["fit_params"]
 
-_NPARAMS = {"gaussian": 4, "exponential": 3}
-
 
 def _stationarity(model, p, x, y):
     """g = Jᵀ(f − y) per curve with analytic first derivatives; p [..., n], x [S]."""
-    cols = [p[..., k:k+1] for k in range(p.shape[-1])]
+    cols = [p[..., k : k + 1] for k in range(p.shape[-1])]
     if model == "gaussian":
         a, c, s, b = cols
-        z = (x - c)/s
-        e = mx.exp(-0.5*z*z)
-        r = a*e + b - y
-        jac = [e, a*e*z/s, a*e*z*z/s, mx.ones_like(e)]
+        z = (x - c) / s
+        e = mx.exp(-0.5 * z * z)
+        r = a * e + b - y
+        jac = [e, a * e * z / s, a * e * z * z / s, mx.ones_like(e)]
     else:
         a, tau, b = cols
-        e = mx.exp(-x/tau)
-        r = a*e + b - y
-        jac = [e, a*e*x/(tau*tau), mx.ones_like(e)]
-    return mx.stack([mx.sum(j*r, axis=-1) for j in jac], axis=-1)
+        e = mx.exp(-x / tau)
+        r = a * e + b - y
+        jac = [e, a * e * x / (tau * tau), mx.ones_like(e)]
+    return mx.stack([mx.sum(j * r, axis=-1) for j in jac], axis=-1)
 
 
 @cache
@@ -43,6 +42,7 @@ def _fit(model, max_iter):
     @mx.custom_function
     def fit(x, y, initial):
         from ..mlx import curve_fit  # local import: metalsci.mlx re-exports this module
+
         r = curve_fit(model, x, y, initial, max_iter=max_iter)
         return mx.where(r.converged[..., None], r.params, mx.array(float("nan")))
 
@@ -55,8 +55,7 @@ def _fit(model, max_iter):
         cols = [mx.jvp(g, [p], [mx.broadcast_to(eye[k], p.shape)])[1][0] for k in range(n)]
         h = mx.stack(cols, axis=-1)  # h[..., i, k] = dg_i/dp_k
         v = mx.linalg.solve(h, p_bar[..., None], stream=mx.cpu)[..., 0]
-        _, (x_bar, y_bar) = mx.vjp(lambda xx, yy: [_stationarity(model, p, xx, yy)],
-                                   [x, y], [-v])
+        _, (x_bar, y_bar) = mx.vjp(lambda xx, yy: [_stationarity(model, p, xx, yy)], [x, y], [-v])
         return x_bar, y_bar, mx.zeros_like(initial)
 
     return fit

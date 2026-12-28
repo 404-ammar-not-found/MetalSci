@@ -9,8 +9,17 @@ from ..errors import ExecutionError
 from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
 _bind("metal_batched_solve_f32", c_int, _f32, _f32, _f32, _f32, c_int64, c_int64, c_int)
-_bind("metal_batched_solve_resident", c_int, c_void_p, c_void_p, c_void_p, c_void_p,
-      c_int64, c_int64, c_int)
+_bind(
+    "metal_batched_solve_resident",
+    c_int,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_int64,
+    c_int64,
+    c_int,
+)
 _bind("metal_batched_solve_cpu_ex", c_int, _f32, _f32, _f32, _f32, c_int64, c_int64, c_int)
 _bind("metal_batched_solve_cpu_f32", None, _f32, _f32, _f32, c_int64, c_int64)
 
@@ -26,8 +35,7 @@ def _systems(A, rhs):
     return A, rhs
 
 
-def batched_solve(A, rhs, return_pivmin: bool = False, spd: bool = False,
-                  device: str = "auto"):
+def batched_solve(A, rhs, return_pivmin: bool = False, spd: bool = False, device: str = "auto"):
     """Solve `batch` independent tiny systems A[b] @ x[b] = rhs[b] on the selected backend.
 
     A is [batch, n, n] and rhs is [batch, n], n in [2, 8]. Uses LU with partial
@@ -44,29 +52,41 @@ def batched_solve(A, rhs, return_pivmin: bool = False, spd: bool = False,
     # These are HOST operands, so the crossover is the host one (~5,000 systems):
     # copying A and rhs in and out costs about as much as solving them.
     chosen = _routing.resolve(
-        device, lambda: _routing.prefer_gpu_batched_solve(batch, n, resident=False))
+        device, lambda: _routing.prefer_gpu_batched_solve(batch, n, resident=False)
+    )
     x = np.empty((batch, n), np.float32)
     piv = np.empty(batch, np.float32) if return_pivmin else None
-    solve = lib.metal_batched_solve_cpu_ex if chosen == 'cpu' else lib.metal_batched_solve_f32
-    rc = solve(_ptr(A), _ptr(rhs), _ptr(x), _ptr(piv) if piv is not None else None,
-               c_int64(batch), c_int64(n), c_int(bool(spd)))
+    solve = lib.metal_batched_solve_cpu_ex if chosen == "cpu" else lib.metal_batched_solve_f32
+    rc = solve(
+        _ptr(A),
+        _ptr(rhs),
+        _ptr(x),
+        _ptr(piv) if piv is not None else None,
+        c_int64(batch),
+        c_int64(n),
+        c_int(bool(spd)),
+    )
     if rc:
         raise ExecutionError(f"{chosen} batched solve failed (rc={rc})")
     return (x, piv) if return_pivmin else x
 
 
-def batched_solve_resident(bufA, bufR, bufX, batch: int, n: int, bufP=None,
-                           spd: bool = False):
+def batched_solve_resident(bufA, bufR, bufX, batch: int, n: int, bufP=None, spd: bool = False):
     """Batched solve on already-resident DeviceBuffers: no host copies.
 
     These kernels do well under one FLOP per byte moved, so the copies in
     `batched_solve` cost about as much as the solve. Use this when the data is
     already on the GPU or is reused across calls.
     """
-    rc = lib.metal_batched_solve_resident(bufA.handle, bufR.handle, bufX.handle,
-                                          bufP.handle if bufP is not None else None,
-                                          c_int64(batch), c_int64(n),
-                                          c_int(1 if spd else 0))
+    rc = lib.metal_batched_solve_resident(
+        bufA.handle,
+        bufR.handle,
+        bufX.handle,
+        bufP.handle if bufP is not None else None,
+        c_int64(batch),
+        c_int64(n),
+        c_int(1 if spd else 0),
+    )
     if rc:
         raise ExecutionError(f"metal_batched_solve_resident rc={rc}")
 

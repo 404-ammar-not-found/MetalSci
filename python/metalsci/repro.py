@@ -16,6 +16,7 @@ show they do not matter. Design: docs/features/numerics/REPRODUCIBLE_REDUCTIONS.
 
 The native library is loaded on first use, not at import.
 """
+
 from __future__ import annotations
 
 import ctypes
@@ -67,8 +68,10 @@ def _f32(x, ndim=None):
     a = np.asarray(x)
     if a.dtype != np.float32:
         if a.dtype.kind == "f" and a.size and np.any(np.isfinite(a) & (a.astype(np.float32) != a)):
-            raise TypeError(f"metalsci.repro expects float32 data; {a.dtype} would be rounded "
-                            "(cast explicitly with x.astype(np.float32))")
+            raise TypeError(
+                f"metalsci.repro expects float32 data; {a.dtype} would be rounded "
+                "(cast explicitly with x.astype(np.float32))"
+            )
         a = a.astype(np.float32)
     a = np.ascontiguousarray(a)
     if ndim is not None and a.ndim != ndim:
@@ -136,8 +139,9 @@ def sum_axis0(a, *, groups: int = 0, tg: int = 0) -> np.ndarray:
     a = _f32(a, 2)
     M, N = a.shape
     out = np.empty(N, np.float32)
-    _check(lib.metal_repro_sum_axis0_f32(_p(a), _p(out), M, N, int(groups), int(tg)),
-           "repro.sum_axis0")
+    _check(
+        lib.metal_repro_sum_axis0_f32(_p(a), _p(out), M, N, int(groups), int(tg)), "repro.sum_axis0"
+    )
     return out
 
 
@@ -155,15 +159,25 @@ def residual(A, x, b, *, device: str = "gpu", groups: int = 0, tg: int = 0) -> n
     x = np.ascontiguousarray(x, dtype=np.float64).ravel()
     b = np.ascontiguousarray(b, dtype=np.float64).ravel()
     if A.ndim != 2 or A.shape[0] != A.shape[1] or x.size != A.shape[0] or b.size != A.shape[0]:
-        raise ValueError(f"expected square A [n,n], x [n], b [n]; got {A.shape}, {x.shape}, {b.shape}")
+        raise ValueError(
+            f"expected square A [n,n], x [n], b [n]; got {A.shape}, {x.shape}, {b.shape}"
+        )
     n = A.shape[0]
     out = np.empty(n, np.float64)
     if _dev(device) == "cpu":
-        rc = lib.metal_repro_residual_cpu_f64(_p(A, c_double), _p(x, c_double), _p(b, c_double),
-                                              _p(out, c_double), n)
+        rc = lib.metal_repro_residual_cpu_f64(
+            _p(A, c_double), _p(x, c_double), _p(b, c_double), _p(out, c_double), n
+        )
     else:
-        rc = lib.metal_repro_residual_f64(_p(A, c_double), _p(x, c_double), _p(b, c_double),
-                                          _p(out, c_double), n, int(groups), int(tg))
+        rc = lib.metal_repro_residual_f64(
+            _p(A, c_double),
+            _p(x, c_double),
+            _p(b, c_double),
+            _p(out, c_double),
+            n,
+            int(groups),
+            int(tg),
+        )
     _check(rc, "repro.residual")
     return out
 
@@ -171,14 +185,22 @@ def residual(A, x, b, *, device: str = "gpu", groups: int = 0, tg: int = 0) -> n
 def sum_resident(buf, n: int, *, groups: int = 0, tg: int = 0) -> np.float32:
     """repro sum of an already-resident metalsci.DeviceBuffer (no host copy)."""
     out = c_float()
-    _check(_lib().metal_repro_sum_resident(buf.handle, int(n), int(groups), int(tg),
-                                           ctypes.byref(out)), "repro.sum_resident")
+    _check(
+        _lib().metal_repro_sum_resident(
+            buf.handle, int(n), int(groups), int(tg), ctypes.byref(out)
+        ),
+        "repro.sum_resident",
+    )
     return np.float32(out.value)
 
 
 def dot_resident(xbuf, ybuf, n: int, *, groups: int = 0, tg: int = 0) -> np.float32:
     """repro dot of two resident DeviceBuffers."""
     out = c_float()
-    _check(_lib().metal_repro_dot_resident(xbuf.handle, ybuf.handle, int(n), int(groups), int(tg),
-                                           ctypes.byref(out)), "repro.dot_resident")
+    _check(
+        _lib().metal_repro_dot_resident(
+            xbuf.handle, ybuf.handle, int(n), int(groups), int(tg), ctypes.byref(out)
+        ),
+        "repro.dot_resident",
+    )
     return np.float32(out.value)

@@ -88,10 +88,7 @@ def test_jax_x_gradient_and_zero_initial_gradient():
     loss = lambda xx, p0: jnp.sum(w*mj.fit_params(name, xx, y, p0))
     gx, gp = jax.grad(loss, argnums=(0, 1))(x, jnp.asarray(P0[name]))
     h = 1e-5
-    ref = sum(w[i] @ (least_squares(lambda p: model(name, x + h*dx, p) - y[i], P0[name],
-                                    method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15).x
-                      - least_squares(lambda p: model(name, x - h*dx, p) - y[i], P0[name],
-                                      method="lm", xtol=1e-15, ftol=1e-15, gtol=1e-15).x)
+    ref = sum(w[i] @ (ref_fit(name, x + h*dx, y[i]) - ref_fit(name, x - h*dx, y[i]))
               for i in range(len(y)))/(2*h)
     np.testing.assert_allclose(float(np.asarray(gx) @ dx), ref, rtol=3e-3)
     assert not np.any(np.asarray(gp))

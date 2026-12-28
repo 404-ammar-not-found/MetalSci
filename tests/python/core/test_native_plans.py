@@ -26,6 +26,27 @@ def test_axis_programs(axis):
         np.testing.assert_array_equal(out.numpy(), target)
 
 
+def test_interp_table_limits_and_operand_order():
+    q = ms.tensor([[-3., 0.5], [1.25, 9.]])
+    out = ms.empty(q.shape)
+    with ms.Graph() as graph:
+        for shape in ((1, 3), (2**24 + 1,)):
+            with ms.empty(shape) as invalid:
+                with pytest.raises(ShapeError, match='expected a vector with at most'):
+                    ms.interp(q, invalid)
+                with pytest.raises(ShapeError, match='expected a vector with at most'):
+                    graph.interp(q, invalid, out=out)
+            assert graph.node_count == 0
+        table = ms.tensor([1., 3., 11.])
+        expected = np.array([[1., 2.], [5., 11.]], dtype='f')
+        ms.testing.assert_same_bits(ms.interp(q, table), expected)
+        graph.interp(q, table, out=out)
+        ms.testing.assert_same_bits(graph.execute(), expected)
+    with ms.zeros(2**24) as largest, ms.Graph() as graph:
+        graph.interp(q, largest, out=out)
+        ms.testing.assert_same_bits(graph.execute(), ms.interp(q, largest))
+
+
 def test_unsorted_groups():
     ids = ms.tensor([2, 1, 2, -1, 2, 3, 1.5, np.nan])
     a = ms.tensor([2**25, 4, 1, 9, -2**25, 5, 99, 32])

@@ -80,7 +80,7 @@ void encode_mps_matmul(id<MTLCommandBuffer> cmd, MetalBuffer& a, MetalBuffer& b,
 
   // The ordinary (retaining) command buffer keeps all encoded MTLBuffers alive
   // through completion even if both the caller and the job release them early.
-  if (!cmd || !mm || !am || !bm || !cm) throw std::runtime_error("MPS setup failed");
+  if (!mm || !am || !bm || !cm) throw std::runtime_error("MPS setup failed");
   if (batch != 1) mm.batchSize = batch;
   [mm encodeToCommandBuffer:cmd leftMatrix:am rightMatrix:bm resultMatrix:cm];
 }

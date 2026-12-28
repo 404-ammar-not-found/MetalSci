@@ -123,7 +123,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
     // Every block with a trailing panel has width kNB. Prepare only the
     // selected path, and no TRSM resources for a single-block factorization.
     const bool solve_panel = N > kNB;
-    const bool use_gemm = solve_panel && kGemmTrsm && kNB == kCholNB;
+    const bool use_gemm = solve_panel && kGemmTrsm;
     id<MTLComputePipelineState> pso_trsm = nil, pso_inv = nil, pso_copy = nil;
     std::shared_ptr<MetalBuffer> linv, panel;
     id<MTLBuffer> bl = nil, bp = nil;
@@ -155,7 +155,6 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
       CholDims d{(uint32_t)N, (uint32_t)k, (uint32_t)nb, (uint32_t)m};
 
       // (1) factor the diagonal block, one threadgroup.
-      {
       begin();
       [enc setComputePipelineState:pso_panel];
       [enc setBuffer:a offset:0 atIndex:0];
@@ -163,11 +162,9 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
       [enc setBuffer:st offset:0 atIndex:2];
       [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1)
           threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
-      }
       phase_end(&g_panel);
 
       if (m > 0) {
-        {
         if (use_gemm) {
           // GEMM panel solve: invert L11 once, then L21 = A21 * (L11^-1)^T.
           begin();
@@ -220,16 +217,13 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
           [ts encodeToCommandBuffer:cmd sourceMatrix:l11 rightHandSideMatrix:a21
                      solutionMatrix:a21];
         } else {
-        begin();
-        // (2) L21 = A21 · L11⁻ᵀ. Each thread handles one independent row.
-        [enc setComputePipelineState:pso_trsm];
-        [enc setBuffer:a offset:0 atIndex:0];
-        [enc setBytes:&d length:sizeof(d) atIndex:1];
-        const NSUInteger tg = std::min<NSUInteger>(kCholTG, (NSUInteger)m);
-        [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)((m + kCholTG - 1) / kCholTG), 1, 1)
-            threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
-        (void)tg;
-        }
+          begin();
+          // (2) L21 = A21 · L11⁻ᵀ. Each thread handles one independent row.
+          [enc setComputePipelineState:pso_trsm];
+          [enc setBuffer:a offset:0 atIndex:0];
+          [enc setBytes:&d length:sizeof(d) atIndex:1];
+          [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)((m + kCholTG - 1) / kCholTG), 1, 1)
+              threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
         }
 
         // (3) trailing update A22 -= L21 · L21ᵀ, via MPS. This is where all the FLOPs
@@ -237,7 +231,6 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
         // MPS documents in-place only for the decomposition kernels and is silent
         // about GEMM aliasing, so CholeskyMatchesLapack is what establishes that
         // disjoint windows are safe here.
-        //
         phase_end(&g_trsm);
 
         // A22 is symmetric, so only its lower triangle is needed — but MPS has no
@@ -254,8 +247,7 @@ int cholesky_f32(MetalContext& ctx, KernelLibrary& lib, MetalBuffer& A, int64_t 
         // safe because every later step reads only the lower triangle, and
         // chol_zero_upper clears it at the end.
         flush();
-        constexpr int64_t kStrips = kCholStrips;
-        const int64_t strips = std::min<int64_t>(kStrips, std::max<int64_t>(1, m / nb));
+        const int64_t strips = std::min<int64_t>(kCholStrips, std::max<int64_t>(1, m / nb));
         const int64_t w = (m + strips - 1) / strips;
         for (int64_t c0 = 0; c0 < m; c0 += w) {
           const int64_t cw = std::min<int64_t>(w, m - c0);

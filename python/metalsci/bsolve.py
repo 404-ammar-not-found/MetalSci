@@ -36,6 +36,7 @@ returned for A is the general-matrix gradient ``-b_bar x^T`` (the same thing
 ``jax.grad`` through ``jnp.linalg.solve`` returns), not a symmetrised one. Only
 reverse mode is defined (``custom_vjp``); ``jax.jvp``/``jacfwd`` are not supported.
 """
+
 from __future__ import annotations
 
 from functools import cache, partial
@@ -45,6 +46,7 @@ __all__ = ["solve", "solve_with_pivmin", "available", "MAX_N", "FFI_TARGET"]
 MAX_N = 8
 FFI_TARGET = "metalsci_batched_solve"
 
+
 def _import_jax():
     try:
         import jax  # noqa: F401
@@ -52,7 +54,8 @@ def _import_jax():
     except ImportError as e:  # pragma: no cover - exercised in a subprocess test
         raise ImportError(
             "metalsci.bsolve needs JAX at call time (it is not needed to import the "
-            "module). Install it with: uv pip install 'jax[cpu]'") from e
+            "module). Install it with: uv pip install 'jax[cpu]'"
+        ) from e
     return jax
 
 
@@ -60,6 +63,7 @@ def _register() -> None:
     """Load libmetalsci and register the FFI target, once."""
     _import_jax()
     from .ffi import _register_target
+
     _register_target(FFI_TARGET, "metal_ffi_batched_solve_handler")
 
 
@@ -68,7 +72,7 @@ def available() -> bool:
     try:
         _register()
         return True
-    except (ImportError, OSError, RuntimeError, FileNotFoundError):
+    except (ImportError, OSError, RuntimeError):
         return False
 
 
@@ -84,8 +88,10 @@ def _ffi_solve(A, b, *, spd: bool, transpose: bool):
     import jax
     import jax.numpy as jnp
 
-    out_types = (jax.ShapeDtypeStruct(b.shape, jnp.float32),
-                 jax.ShapeDtypeStruct(b.shape[:-1], jnp.float32))
+    out_types = (
+        jax.ShapeDtypeStruct(b.shape, jnp.float32),
+        jax.ShapeDtypeStruct(b.shape[:-1], jnp.float32),
+    )
     call = jax.ffi.ffi_call(FFI_TARGET, out_types, vmap_method="broadcast_all")
     return call(A, b, spd=np.bool_(spd), transpose=np.bool_(transpose))
 
@@ -105,8 +111,8 @@ def _core():
 
     def bwd(spd, res, cts):
         A, x = res
-        x_bar, _piv_bar = cts          # pivmin is a flag: no gradient flows through it
-        b_bar, _ = _ffi_solve(A, x_bar, spd=spd, transpose=True)   # A^-T x_bar on the GPU
+        x_bar, _piv_bar = cts  # pivmin is a flag: no gradient flows through it
+        b_bar, _ = _ffi_solve(A, x_bar, spd=spd, transpose=True)  # A^-T x_bar on the GPU
         A_bar = -b_bar[..., :, None] * x[..., None, :]
         return A_bar, b_bar
 
@@ -128,23 +134,25 @@ def _prepare(A, b):
         raise ValueError(
             f"metalsci.bsolve supports 1 <= n <= {MAX_N}, got n={n}. Above n=8 Apple's "
             "batched MPS LU is faster than a thread-per-system kernel; use "
-            "jnp.linalg.solve (CPU) or metalsci.refine for larger systems.")
+            "jnp.linalg.solve (CPU) or metalsci.refine for larger systems."
+        )
 
-    if b.ndim == A.ndim:                       # matrix RHS [..., n, k]
+    if b.ndim == A.ndim:  # matrix RHS [..., n, k]
         if b.shape[-2] != n:
             raise ValueError(f"B must be [..., {n}, k], got {b.shape}")
         lead = jnp.broadcast_shapes(A.shape[:-2], b.shape[:-2])
         k = b.shape[-1]
-        bv = jnp.swapaxes(jnp.broadcast_to(b, lead + (n, k)), -1, -2)        # [..., k, n]
-        Av = jnp.broadcast_to(A[..., None, :, :], lead + (k, n, n))          # [..., k, n, n]
+        bv = jnp.swapaxes(jnp.broadcast_to(b, lead + (n, k)), -1, -2)  # [..., k, n]
+        Av = jnp.broadcast_to(A[..., None, :, :], lead + (k, n, n))  # [..., k, n, n]
         return Av, bv, True
-    if b.ndim == A.ndim - 1:                   # vector RHS [..., n]
+    if b.ndim == A.ndim - 1:  # vector RHS [..., n]
         if b.shape[-1] != n:
             raise ValueError(f"b must be [..., {n}], got {b.shape}")
         lead = jnp.broadcast_shapes(A.shape[:-2], b.shape[:-1])
         return (jnp.broadcast_to(A, lead + (n, n)), jnp.broadcast_to(b, lead + (n,)), False)
-    raise ValueError(f"b must have rank A.ndim-1 (vector) or A.ndim (matrix); "
-                     f"got A {A.shape}, b {b.shape}")
+    raise ValueError(
+        f"b must have rank A.ndim-1 (vector) or A.ndim (matrix); got A {A.shape}, b {b.shape}"
+    )
 
 
 def solve_with_pivmin(A, b, *, spd: bool = False):
@@ -154,8 +162,9 @@ def solve_with_pivmin(A, b, *, spd: bool = False):
     Cholesky equivalent, and **exactly 0.0** for a singular, non-SPD (spd=True), NaN
     or Inf system. It flags failure, not ill-conditioning. It carries no gradient.
     """
-    Av, bv, matrix = _prepare(A, b)          # imports JAX (lazily) or raises
+    Av, bv, matrix = _prepare(A, b)  # imports JAX (lazily) or raises
     import jax.numpy as jnp
+
     x, piv = _core()(Av, bv, bool(spd))
     if matrix:
         x = jnp.swapaxes(x, -1, -2)

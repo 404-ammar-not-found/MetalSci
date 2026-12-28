@@ -17,22 +17,33 @@ used as a negative control (see REPRODUCIBLE_REDUCTIONS.md). It is
 reproducible, but drops everything below its lowest bin, so it is not accurate
 on cancelling data. No dependency on the dylib or JAX.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = ["BIAS", "Acc", "accumulate", "accumulate_products", "merge", "to_f32",
-           "to_df64", "repro_sum", "repro_dot", "binned_sum"]
+__all__ = [
+    "BIAS",
+    "Acc",
+    "accumulate",
+    "accumulate_products",
+    "merge",
+    "to_f32",
+    "to_df64",
+    "repro_sum",
+    "repro_dot",
+    "binned_sum",
+]
 
-BIAS = 298                    # LSB weight 2^-298 (must match repro_cpu.h kBias)
+BIAS = 298  # LSB weight 2^-298 (must match repro_cpu.h kBias)
 F_NAN, F_PINF, F_NINF, F_NOTNEGZERO, F_ANY = 1, 2, 4, 8, 16
 
 
 @dataclass(frozen=True)
 class Acc:
-    value: int = 0            # exact sum = value * 2^-BIAS
+    value: int = 0  # exact sum = value * 2^-BIAS
     flags: int = 0
 
 
@@ -60,7 +71,7 @@ def _sum_shifted(m, p, neg) -> int:
     """Exact sum of (-1)^neg * m * 2^p as a Python int (m < 2^48, p >= 0)."""
     total = 0
     m = np.asarray(m, dtype=np.int64)
-    signed_hi = np.where(neg == 1, -(m >> 24), m >> 24)     # split so int64 sums are exact
+    signed_hi = np.where(neg == 1, -(m >> 24), m >> 24)  # split so int64 sums are exact
     signed_lo = np.where(neg == 1, -(m & 0xFFFFFF), m & 0xFFFFFF)
     for pv in np.unique(p):
         sel = p == pv
@@ -75,7 +86,7 @@ def accumulate(x) -> Acc:
     flags = _flags_for(E, f, neg, u)
     ok = (E != 255) & ((E != 0) | (f != 0))
     m = np.where(E[ok] != 0, f[ok] | 0x800000, f[ok])
-    p = np.maximum(E[ok], 1) + 148                           # e_lsb + 298
+    p = np.maximum(E[ok], 1) + 148  # e_lsb + 298
     return Acc(_sum_shifted(m, p, neg[ok]), flags)
 
 
@@ -91,7 +102,7 @@ def accumulate_products(x, y) -> Acc:
     flags = F_ANY if ux.size else 0
     sp = spx | spy
     nan = (spx & (fx != 0)) | (spy & (fy != 0)) | (sp & (zx | zy))
-    if np.any(sp & nan):
+    if np.any(nan):
         flags |= F_NAN
     if np.any(sp & ~nan & (neg == 0)):
         flags |= F_PINF
@@ -127,7 +138,7 @@ def _round_bits(acc: Acc) -> int:
     msb = a.bit_length() - 1
     if msb - BIAS > 127:
         return sign | 0x7F800000
-    lsb = max(msb - 23, 149)                 # bit index of the f32 quantum
+    lsb = max(msb - 23, 149)  # bit index of the f32 quantum
     M = a >> lsb
     rem = a - (M << lsb)
     half = 1 << (lsb - 1)
@@ -172,6 +183,7 @@ def repro_dot(x, y) -> np.float32:
 
 # ------------------------------------------------------------------ binned accuracy control
 
+
 def binned_sum(x, K: int = 3, W: int = 13) -> float:
     """Simplified ReproBLAS-style binned sum.
 
@@ -188,10 +200,10 @@ def binned_sum(x, K: int = 3, W: int = 13) -> float:
     amax = float(np.max(np.abs(a)))
     if amax == 0:
         return 0.0
-    top = W * int(np.ceil((np.frexp(amax)[1] + 1) / W))   # bin boundary above max|x|
-    low = top - K * W                                      # value of the lowest bin's LSB
+    top = W * int(np.ceil((np.frexp(amax)[1] + 1) / W))  # bin boundary above max|x|
+    low = top - K * W  # value of the lowest bin's LSB
     total = 0
     for v in a:
-        q = int(np.trunc(np.ldexp(v, -low)))               # keep bits >= 2^low (exact)
+        q = int(np.trunc(np.ldexp(v, -low)))  # keep bits >= 2^low (exact)
         total += q
     return float(np.ldexp(float(total), low))

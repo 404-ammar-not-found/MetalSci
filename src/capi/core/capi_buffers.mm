@@ -186,7 +186,7 @@ int metal_i32_apply(int op, void* a, void* b, void* out, int32_t scalar, int fir
   if (!a || !out || (first!=0 && first!=1)) return 2;
   try {
     Dispatcher d(MetalContext::instance());
-    integer_into(d,op,**static_cast<BufferHandle*>(a),b ? static_cast<BufferHandle*>(b)->get() : nullptr,
+    integer_into(d,op,**static_cast<BufferHandle*>(a),operand(b),
                  **static_cast<BufferHandle*>(out),scalar,first);
     d.wait();
     return 0;

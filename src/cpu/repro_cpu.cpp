@@ -101,7 +101,6 @@ uint32_t round_acc(const ReproAcc& in) {
   return round_mag(a.limb) | (neg ? 0x80000000u : 0u);
 }
 
-// Decode f32 bits: returns false for zero; sets (p_lsb_exp_index, mantissa).
 // For x = +/- m 2^e (e >= -149), the bit index is e + kBias.
 inline uint32_t exp_index(uint32_t E) { return (E ? E : 1u) + 148u; }  // e+298
 

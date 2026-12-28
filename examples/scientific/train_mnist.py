@@ -32,7 +32,7 @@ def build_model(params, hidden, max_batch, device="gpu", chunk_steps=1):
     return m
 
 
-def calibrate(params, X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
+def calibrate(X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
     """Sweep both arms and re-fit the metalsci.mlp cost-model constants.
 
     The constants in metalsci/mlp.py are M4 Pro measurements; any other Mac moves
@@ -46,7 +46,7 @@ def calibrate(params, X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
     print(f"{'hidden':>7} {'batch':>6} {'GPU ms':>9} {'CPU ms':>9} {'speedup':>8}")
     for hidden in hiddens:
         p = ref.init_params(0, IN_DIM, hidden, OUT_DIM)
-        jaxmod, step = make_jax_step(hidden)
+        jaxmod, step = make_jax_step()
         for batch in batches:
             k = min(CHUNK_STEPS, len(X) // batch)   # dataset must cover the chunk
             xb = np.ascontiguousarray(X[:k * batch])
@@ -131,7 +131,7 @@ def gate(params, X, y, hidden, lr):
 
 
 # ---- JAX-CPU reference step (the baseline to beat) ----
-def make_jax_step(hidden):
+def make_jax_step():
     import jax, jax.numpy as jnp
     jax.config.update("jax_platform_name", "cpu")
 
@@ -169,7 +169,7 @@ def benchmark(params, X, y, hidden, batch, lr, iters=50):
 
     # JAX CPU
     import jax.numpy as jnp
-    jaxmod, step = make_jax_step(hidden)
+    jaxmod, step = make_jax_step()
     p = {k: jnp.asarray(v) for k, v in params.items()}
     Xj, yj = jnp.asarray(xb), jnp.asarray(yb.astype(np.int32))
     p, l = step(p, Xj, yj, lr); jaxmod.block_until_ready(l)  # warm + compile
@@ -234,7 +234,7 @@ def main():
     if a.gate_only:
         gate(params, Xtr[:a.batch], ytr[:a.batch], a.hidden, a.lr); return
     if a.calibrate:
-        calibrate(params, Xtr, ytr); return
+        calibrate(Xtr, ytr); return
     if a.bench_only:
         benchmark(params, Xtr, ytr, a.hidden, a.batch, a.lr); return
 

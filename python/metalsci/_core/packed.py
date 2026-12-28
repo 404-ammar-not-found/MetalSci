@@ -1,8 +1,10 @@
 """Explicit low-precision storage and opt-in float32 computation."""
+
 from __future__ import annotations
 
 import numpy as np
 
+from ._contracts import GraphOp
 from .._capi import tensor as native
 from .._capi.buffers import PackedStorage
 from ..dtypes import PackedDType, float32
@@ -14,16 +16,19 @@ from .tensor import Tensor
 
 class PackedTensor:
     """Resident 16-bit storage. Use astype to pack; operations widen on the GPU."""
-    device = 'gpu'
-    __slots__ = ('_shape', '_dtype', '_storage')
+
+    device = "gpu"
+    __slots__ = ("_shape", "_dtype", "_storage")
 
     def __init__(self, source: Tensor, dtype: PackedDType):
         if not isinstance(source, Tensor) or not isinstance(dtype, PackedDType):
-            raise TypeError('expected float32 Tensor and packed dtype')
+            raise TypeError("expected float32 Tensor and packed dtype")
         self._shape = source.shape
         self._dtype = dtype
-        self._storage: PackedStorage | None = PackedStorage(source.size, dtype is PackedDType.bfloat16)
-        native.single(25, source._buffer(), None, self._storage)
+        self._storage: PackedStorage | None = PackedStorage(
+            source.size, dtype is PackedDType.bfloat16
+        )
+        native.single(GraphOp.CONVERT, source._buffer(), None, self._storage)
 
     @property
     def shape(self):
@@ -43,16 +48,14 @@ class PackedTensor:
 
     def _live(self):
         if self._storage is None:
-            raise ClosedTensorError('closed packed tensor')
+            raise ClosedTensorError("closed packed tensor")
         return self._storage
 
     def float(self) -> Tensor:
         """Widen the stored values to resident float32."""
-        storage = self._storage
-        if storage is None:
-            raise ClosedTensorError('closed packed tensor')
+        storage = self._live()
         result = Tensor(self.shape)
-        native.single(25, storage, None, result._buffer())
+        native.single(GraphOp.CONVERT, storage, None, result._buffer())
         return result
 
     def sum(self, axis, *, keepdims=False, parallel=False, out=None):
@@ -64,15 +67,14 @@ class PackedTensor:
         return self.float().numpy()
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError('download explicitly with .numpy()')
+        raise TypeError("download explicitly with .numpy()")
 
     def close(self):
         """Release packed storage."""
         self._storage = None
 
     def __enter__(self):
-        if self._storage is None:
-            raise ClosedTensorError('closed packed tensor')
+        self._live()
         return self
 
     def __exit__(self, *exc):
@@ -114,14 +116,14 @@ def astype(x: Tensor | IntTensor | LongTensor | PackedTensor, dtype):
         x = x.float()
     if isinstance(x, (IntTensor, LongTensor)):
         result = Tensor(x.shape)
-        native.single(25, x._live(), None, result._buffer())
+        native.single(GraphOp.CONVERT, x._live(), None, result._buffer())
         x = result
     if not isinstance(x, Tensor):
-        raise TypeError('expected resident numeric tensor')
+        raise TypeError("expected resident numeric tensor")
     if isinstance(dtype, PackedDType):
         return PackedTensor(x, dtype)
     if dtype is None or np.dtype(dtype) != float32:
-        raise TypeError('expected ms.float16, ms.bfloat16 or ms.float32')
+        raise TypeError("expected ms.float16, ms.bfloat16 or ms.float32")
     return x.reshape(x.shape)
 
 

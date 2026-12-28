@@ -25,6 +25,7 @@ systems; there is no SPD variant and no gradient here (use ``metalsci.bsolve``).
 
 The native library is loaded on first use, not at import.
 """
+
 from __future__ import annotations
 
 from ctypes import POINTER, c_double, c_float, c_int, c_int64
@@ -38,7 +39,7 @@ MAX_N = 8
 DEFAULT_ITERS = 5
 # A correction below ~4 f64 ulps of ||x|| leaves the answer at f64 resolution given the
 # per-step contraction (cond * 2^-24 << 1) that convergence requires.
-CONVERGED_CORR = 2.0 ** -50
+CONVERGED_CORR = 2.0**-50
 
 
 @cache
@@ -46,12 +47,22 @@ def _lib():
     from ._capi._runtime import _bind, _f32
 
     f64p = POINTER(c_double)
-    return _bind("metal_refine_batch_f64", c_int, f64p, f64p, f64p, _f32, _f32,
-                 c_int64, c_int64, c_int, c_int)
+    return _bind(
+        "metal_refine_batch_f64",
+        c_int,
+        f64p,
+        f64p,
+        f64p,
+        _f32,
+        _f32,
+        c_int64,
+        c_int64,
+        c_int,
+        c_int,
+    )
 
 
-def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3,
-                  return_info: bool = False):
+def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3, return_info: bool = False):
     """Solve ``A[i] x[i] = b[i]`` for every leading index ``i``, to f64 accuracy.
 
     A: ``[..., n, n]``, b: ``[..., n]``, any real dtype (computed from its f64 value).
@@ -84,9 +95,17 @@ def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3,
     corr = np.empty(B, np.float32)
     if B:
         f64p, f32p = POINTER(c_double), POINTER(c_float)
-        rc = _lib()(Ab.ctypes.data_as(f64p), bb.ctypes.data_as(f64p), x.ctypes.data_as(f64p),
-                    pivmin.ctypes.data_as(f32p), corr.ctypes.data_as(f32p),
-                    B, n, int(iters), int(limbs))
+        rc = _lib()(
+            Ab.ctypes.data_as(f64p),
+            bb.ctypes.data_as(f64p),
+            x.ctypes.data_as(f64p),
+            pivmin.ctypes.data_as(f32p),
+            corr.ctypes.data_as(f32p),
+            B,
+            n,
+            int(iters),
+            int(limbs),
+        )
         if rc == 2:
             raise ValueError("refine.batched_solve: invalid argument (rc=2)")
         if rc == 3:

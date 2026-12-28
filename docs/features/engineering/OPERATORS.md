@@ -31,11 +31,11 @@ It is not exhaustive over layouts, exceptional values or backend combinations.
 ## Adding an operation
 
 1. Implement and export the function with an explicit signature and docstring.
-2. Register its callable in [operators.py](../../../python/metalsci/operators.py).
+2. Export tensor functions through `_core/ops.py` or use the `linalg` namespace.
    Define contracts in [operators.csv](../../../schema/operators.csv), run
    `python tools/quality/generate_ops.py` and rebuild the native targets.
    [specs.py](../../../python/metalsci/_core/specs.py) consumes the generated Python table.
-   The pointwise and axis entries are derived from these specifications. Derive any
+   Registration follows contract order and binds the canonical exported function. Derive any
    multi-backend list from the dispatch implementation, as for `linalg.matmul`.
 3. Add an independent reference to [the contract suite](../../../tests/python/core/test_operators.py).
    Exercise each backend explicitly. Add dedicated precision, shape, transfer and
