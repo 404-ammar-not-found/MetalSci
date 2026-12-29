@@ -18,7 +18,7 @@ from ._capi._runtime import _bind
 from .oracles import bwd_err
 from ._refine_batch import batched_solve
 
-__all__ = ["RefineInfo", "solve", "batched_solve"]
+__all__ = ("RefineInfo", "solve", "batched_solve")
 
 
 @dataclass(frozen=True)
@@ -72,10 +72,18 @@ def _metal(a, b, steps, reproducible, groups, tg):
     if rc == 4:
         return None, RefineInfo(0, False, np.inf, "gpu", ms.value)
     if rc == 2:
-        raise ValueError("invalid Metal refinement arguments or f32 exponent range")
+        raise ValueError(
+            "invalid Metal refinement arguments or f32 exponent range"
+        )
     if rc:
-        raise RuntimeError("Metal unavailable" if rc == 3 else f"Metal refinement failed ({rc})")
-    return x, RefineInfo(iters.value, bool(ok.value) or not steps, error.value, "gpu", ms.value)
+        raise RuntimeError(
+            "Metal unavailable"
+            if rc == 3
+            else f"Metal refinement failed ({rc})"
+        )
+    return x, RefineInfo(
+        iters.value, bool(ok.value) or not steps, error.value, "gpu", ms.value
+    )
 
 
 def _cpu(a, b, single):
@@ -85,7 +93,9 @@ def _cpu(a, b, single):
     except ImportError:
         # NumPy does not expose POSV. Validate positive definiteness explicitly.
         np.linalg.cholesky(a.astype(dtype, copy=False))
-        x = np.linalg.solve(a.astype(dtype, copy=False), b.astype(dtype, copy=False))
+        x = np.linalg.solve(
+            a.astype(dtype, copy=False), b.astype(dtype, copy=False)
+        )
         return x, bwd_err(a, x, b), 0
     # Symmetry makes a.T a Fortran-contiguous view of the same system. The
     # upper-triangle LAPACK path matches scipy.linalg.solve(assume_a='pos').
@@ -143,7 +153,9 @@ def solve(
     if precision not in ("f32", "f64") or assume != "spd":
         raise ValueError("expected precision='f32' or 'f64' and assume='spd'")
     max_iter, groups, tg = map(operator.index, (max_iter, groups, tg))
-    if not (1 <= max_iter <= 1000 and 0 <= groups <= 2**31 - 1 and 1 <= tg <= 1024):
+    if not (
+        1 <= max_iter <= 1000 and 0 <= groups <= 2**31 - 1 and 1 <= tg <= 1024
+    ):
         raise ValueError("invalid iteration count or launch dimensions")
     if np.iscomplexobj(A) or np.iscomplexobj(b):
         raise ValueError("expected real A and b")
@@ -151,22 +163,36 @@ def solve(
     if a.ndim != 2 or not a.size or a.shape[0] != a.shape[1]:
         raise ValueError("A must be a nonempty square matrix")
     if rhs.ndim == 2:
-        raise NotImplementedError("multiple right-hand sides are not supported")
-    if rhs.shape != (len(a),) or not np.isfinite(a).all() or not np.isfinite(rhs).all():
+        raise NotImplementedError(
+            "multiple right-hand sides are not supported"
+        )
+    if (
+        rhs.shape != (len(a),)
+        or not np.isfinite(a).all()
+        or not np.isfinite(rhs).all()
+    ):
         raise ValueError("expected finite inputs and b of shape (n,)")
-    if not np.array_equal(a, a.T) and not np.allclose(a, a.T, rtol=1e-14, atol=0):
+    if not np.array_equal(a, a.T) and not np.allclose(
+        a, a.T, rtol=1e-14, atol=0
+    ):
         raise ValueError("A must be symmetric")
-    arm = routing.resolve(device, lambda: reproducible or routing.prefer_gpu_refine(len(a)))
+    arm = routing.resolve(
+        device, lambda: reproducible or routing.prefer_gpu_refine(len(a))
+    )
     single = precision == "f32"
     if reproducible and (single or arm != "gpu"):
-        raise ValueError("reproducible residual requires GPU refinement in f64 mode")
+        raise ValueError(
+            "reproducible residual requires GPU refinement in f64 mode"
+        )
     shift = 0
     if arm == "gpu" or single:
         a, ae = _normalize(a)
         rhs, be = _normalize(rhs)
         shift = be - ae
     if arm == "gpu":
-        x, info = _metal(a, rhs, 0 if single else max_iter, reproducible, groups, tg)
+        x, info = _metal(
+            a, rhs, 0 if single else max_iter, reproducible, groups, tg
+        )
     else:
         try:
             x, err, iters = _cpu(a, rhs, single)
@@ -174,7 +200,9 @@ def solve(
             if not return_info:
                 raise
             return None, RefineInfo(0, False, np.inf, "cpu")
-        info = RefineInfo(iters, bool(err <= (1e-5 if single else 1e-13)), err, "cpu")
+        info = RefineInfo(
+            iters, bool(err <= (1e-5 if single else 1e-13)), err, "cpu"
+        )
     if x is not None:
         with np.errstate(over="ignore", under="ignore"):
             result = np.ldexp(np.asarray(x, dtype=np.float64), shift)

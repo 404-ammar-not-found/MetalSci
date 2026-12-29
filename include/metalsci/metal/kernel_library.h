@@ -10,21 +10,24 @@ class MetalContext;
 // resulting compute pipeline states by function name. Look up a kernel with
 // pipeline("fn_name"); the returned void* is an id<MTLComputePipelineState>.
 class KernelLibrary {
- public:
-  explicit KernelLibrary(MetalContext& ctx);
+public:
+  explicit KernelLibrary(MetalContext &ctx);
+  KernelLibrary(MetalContext &ctx, const std::string &name,
+                const std::string &msl);
+  KernelLibrary(MetalContext &ctx, void (&register_kernels)(KernelLibrary &));
   ~KernelLibrary();
 
   // Compile an MSL module. `name` is only used in error messages. All functions
   // in the module become discoverable via pipeline().
-  void add_source(const std::string& name, const std::string& msl);
+  void add_source(const std::string &name, const std::string &msl);
 
   // Return (and cache) the compute pipeline state for a kernel function.
   // Throws std::runtime_error if the function is not found in any module.
-  void* pipeline(const std::string& fn_name);
+  void *pipeline(const std::string &fn_name);
 
- private:
+private:
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace metalsci
+} // namespace metalsci

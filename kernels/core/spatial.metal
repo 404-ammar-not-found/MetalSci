@@ -71,6 +71,103 @@ struct Winners {
   }
 };
 
+inline void write_tile(thread float* scores, uint begin, uint lane, uint k,
+                       device float* out, device uint* ids) {
+  for (uint rank=0; rank<k; ++rank) {
+    float v = scores[0];
+    #pragma unroll
+    for (uint i=1; i<8; ++i) v=min(v,scores[i]);
+    float best=simd_min(v);
+    uint j=UINT_MAX;
+    #pragma unroll
+    for (uint i=0; i<8; ++i) {
+      if (scores[i]==best && isfinite(best)) j=min(j,begin+32*i);
+    }
+    uint winner=simd_min(j);
+    if (!lane) { out[rank]=best; ids[rank]=winner; }
+    #pragma unroll
+    for (uint i=0; i<8; ++i) if (begin+32*i==winner) scores[i]=INFINITY;
+  }
+}
+
+kernel void l2_single(device const float* q [[buffer(0)]], device const float* db [[buffer(1)]],
+                      device float* out [[buffer(2)]], device uint* ids [[buffer(3)]],
+                      device atomic_uint* bad [[buffer(4)]], constant Spatial& p [[buffer(5)]],
+                      uint tile [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
+  uint begin = tile*256+lane;
+  float scores[8];
+  for (uint i=0; i<8; ++i) {
+    uint j = begin+32*i;
+    scores[i] = INFINITY;
+    if (j>=p.count) continue;
+    scores[i] = score(q,db+j*p.width,p);
+    if (!isfinite(scores[i])) atomic_store_explicit(bad,1u,memory_order_relaxed);
+  }
+  write_tile(scores,begin,lane,p.k,out+tile*p.k,ids+tile*p.k);
+}
+
+kernel void query_norms(device const float* q [[buffer(0)]], device float* norms [[buffer(1)]],
+                        constant Spatial& p [[buffer(2)]], uint row [[threadgroup_position_in_grid]],
+                        uint lane [[thread_index_in_simdgroup]]) {
+  float v = 0;
+  for (uint i=lane; i<p.width; i+=32) {
+    float x = q[row*p.width+i];
+    v = fma(x,x,v);
+  }
+  float sum = simd_sum(v);
+  if (!lane) norms[row]=sum;
+}
+
+kernel void l2_screen(device const float* q [[buffer(0)]], device const float* db [[buffer(1)]],
+                      device const float* norms [[buffer(2)]], device const float* query [[buffer(3)]],
+                      device const float* dots [[buffer(4)]], device float* out [[buffer(5)]],
+                      device uint* ids [[buffer(6)]], device atomic_uint* bad [[buffer(7)]],
+                      constant Spatial& p [[buffer(8)]], uint2 g [[threadgroup_position_in_grid]],
+                      uint2 grid [[threadgroups_per_grid]], uint lane [[thread_index_in_simdgroup]]) {
+  uint begin = g.x*256+lane, row = g.y;
+  float lower[8], upper[8];
+  for (uint i=0; i<8; ++i) {
+    uint j = begin+32*i;
+    lower[i] = upper[i] = INFINITY;
+    if (j>=p.count) continue;
+    float scale = norms[j]+query[row];
+    float dist = fma(-2.f,dots[row*p.count+j],scale);
+    // Bound both dot-product and direct summation error by a multiple of width*eps.
+    float error = 8.f*FLT_EPSILON*p.width*scale + 16.f*p.width*FLT_MIN;
+    bool safe = isfinite(dist) && scale < FLT_MAX*0.25f;
+    lower[i] = safe ? dist-error : -INFINITY;
+    upper[i] = safe ? dist+error : INFINITY;
+  }
+  float cutoff = INFINITY;
+  for (uint rank=0; rank<p.k; ++rank) {
+    float best = upper[0];
+    for (uint i=1; i<8; ++i) best=min(best,upper[i]);
+    cutoff=simd_min(best);
+    // Removing all ties at once can only widen the screen.
+    for (uint i=0; i<8; ++i) if (upper[i]==cutoff) upper[i]=INFINITY;
+  }
+  threadgroup uint selected[256];
+  uint count = 0;
+  for (uint i=0; i<8; ++i) {
+    uint j = begin+32*i;
+    uint keep = j<p.count && lower[i]<=cutoff;
+    uint slot = count+simd_prefix_exclusive_sum(keep);
+    if (keep) selected[slot] = j;
+    count += simd_sum(keep);
+  }
+  simdgroup_barrier(mem_flags::mem_threadgroup);
+  Winners candidates;
+  candidates.size = 0;
+  for (uint i=lane; i<count; i+=32) {
+    uint j = selected[i];
+    float v = score(q+row*p.width,db+j*p.width,p);
+    if (!isfinite(v)) atomic_store_explicit(bad,1u,memory_order_relaxed);
+    candidates.insert(v,j,p.k);
+  }
+  uint offset = (row*grid.x+g.x)*p.k;
+  candidates.write(out+offset,ids+offset,p.k,lane,false);
+}
+
 // A tile reuses each database load across four queries. At most eight rows per lane.
 kernel void l2_tile(device const float* q [[buffer(0)]], device const float* db [[buffer(1)]],
                     device float* out [[buffer(2)]], device uint* ids [[buffer(3)]],
@@ -107,21 +204,7 @@ kernel void l2_tile(device const float* q [[buffer(0)]], device const float* db 
     uint offset = ((row+r)*grid.x+group.x)*p.k;
     float scores[8];
     for (uint i=0; i<8; ++i) scores[i]=values[i][r];
-    for (uint rank=0; rank<p.k; ++rank) {
-      float v = scores[0];
-      #pragma unroll
-      for (uint i=1; i<8; ++i) v=min(v,scores[i]);
-      float best=simd_min(v);
-      uint j=UINT_MAX;
-      #pragma unroll
-      for (uint i=0; i<8; ++i) {
-        if (scores[i]==best && isfinite(best)) j=min(j,begin+32*i);
-      }
-      uint winner=simd_min(j);
-      if (!lane) { out[offset+rank]=best; ids[offset+rank]=winner; }
-      #pragma unroll
-      for (uint i=0; i<8; ++i) if (begin+32*i==winner) scores[i]=INFINITY;
-    }
+    write_tile(scores, begin, lane, p.k, out+offset, ids+offset);
   }
 }
 
@@ -243,9 +326,9 @@ kernel void merge_rows_k(device const float* values [[buffer(0)]], device const 
                          device float* out [[buffer(2)]], device uint* ids [[buffer(3)]],
                          constant Spatial& p [[buffer(4)]], uint row [[threadgroup_position_in_grid]],
                          uint lane [[thread_index_in_simdgroup]]) {
+  uint base = row * p.count * p.k;
   Winners candidates;
   candidates.size = 0;
-  uint base = row * p.count * p.k;
   for (uint i = lane; i < p.count * p.k; i += 32)
     candidates.insert(values[base+i], indices[base+i], p.k);
   candidates.write(out + row*p.k, ids + row*p.k, p.k, lane, p.metric == 3 || p.metric == 5);

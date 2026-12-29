@@ -28,24 +28,38 @@ def _axis(axis: int, rank: int) -> int:
     return axis % rank
 
 
-def _copy(x: Tensor, out: Tensor, dim: int, start: int, target: int, width: int):
+def _copy(
+    x: Tensor, out: Tensor, dim: int, start: int, target: int, width: int
+):
     stride = math.prod(x.shape[dim + 1 :])
     region = (x.shape[dim], out.shape[dim], width, start, target)
-    return (12, x._buffer(), None, out._buffer(), dict(left=tuple(i * stride for i in region)))
+    return (
+        12,
+        x._buffer(),
+        None,
+        out._buffer(),
+        dict(left=tuple(i * stride for i in region)),
+    )
 
 
 @overload
 def concatenate(xs: Sequence[Tensor], axis: int = 0) -> Tensor: ...
 @overload
-def concatenate(xs: Sequence[Tensor | EmptyTensor], axis: int = 0) -> Tensor | EmptyTensor: ...
-def concatenate(xs: Sequence[Tensor | EmptyTensor], axis: int = 0) -> Tensor | EmptyTensor:
+def concatenate(
+    xs: Sequence[Tensor | EmptyTensor], axis: int = 0
+) -> Tensor | EmptyTensor: ...
+def concatenate(
+    xs: Sequence[Tensor | EmptyTensor], axis: int = 0
+) -> Tensor | EmptyTensor:
     """Join dense tensors along an existing axis without downloading data."""
     if not xs:
         raise ShapeError("no tensors")
     shape = list(xs[0].shape)
     dim = _axis(axis, len(shape))
     for x in xs:
-        if x.ndim != len(shape) or any(d != shape[i] for i, d in enumerate(x.shape) if i != dim):
+        if x.ndim != len(shape) or any(
+            d != shape[i] for i, d in enumerate(x.shape) if i != dim
+        ):
             raise ShapeError("non-concatenated dimensions must agree")
         if isinstance(x, EmptyTensor):
             x._check()
@@ -73,7 +87,9 @@ def stack(xs: Sequence[Tensor], axis: int = 0) -> Tensor:
     if not xs or any(x.shape != xs[0].shape for x in xs):
         raise ShapeError("expected equal shapes")
     dim = _axis(axis, xs[0].ndim + 1)
-    return concatenate([x.reshape(x.shape[:dim] + (1,) + x.shape[dim:]) for x in xs], dim)
+    return concatenate(
+        [x.reshape(x.shape[:dim] + (1,) + x.shape[dim:]) for x in xs], dim
+    )
 
 
 def split(x: Tensor, sections: int, axis: int = 0) -> tuple[StridedView, ...]:
@@ -86,7 +102,8 @@ def split(x: Tensor, sections: int, axis: int = 0) -> tuple[StridedView, ...]:
         return tuple(x.reshape(x.shape) for _ in range(sections))
     width = x.shape[dim] // sections
     return tuple(
-        x[(slice(None),) * dim + (slice(i, i + width),)] for i in range(0, x.shape[dim], width)
+        x[(slice(None),) * dim + (slice(i, i + width),)]
+        for i in range(0, x.shape[dim], width)
     )
 
 
@@ -95,7 +112,9 @@ _INDEX_ARRAY = (IntTensor, list, np.ndarray)
 
 def select(x, key):
     """Route reads and assignment positions through the same key interpretation."""
-    if isinstance(key, tuple) and any(isinstance(k, _INDEX_ARRAY) for k in key):
+    if isinstance(key, tuple) and any(
+        isinstance(k, _INDEX_ARRAY) for k in key
+    ):
         return mixed(x, key)
     if isinstance(key, (BoolTensor, *_INDEX_ARRAY)):
         return advanced(x, key)
@@ -124,7 +143,11 @@ def mixed(x, key):
     adjacent = positions[-1] - positions[0] + 1 == len(positions)
     if not any(k is Ellipsis for k in key):
         key += (Ellipsis,)
-    keys = [v for k in key for v in ((slice(None),) * missing if k is Ellipsis else (k,))]
+    keys = [
+        v
+        for k in key
+        for v in ((slice(None),) * missing if k is Ellipsis else (k,))
+    ]
     axis = offset = 0
     basic, ranges, arrays = [], [], []
     insert = None
@@ -146,7 +169,11 @@ def mixed(x, key):
         if insert is None:
             insert = len(basic) if adjacent else 0
         if isinstance(k, _INDEX_ARRAY):
-            ids = k if isinstance(k, IntTensor) else IntTensor.upload(k, device="gpu")
+            ids = (
+                k
+                if isinstance(k, IntTensor)
+                else IntTensor.upload(k, device="gpu")
+            )
             block = broadcast(block, ids.shape)
             arrays.append((ids, width, stride))
         else:
@@ -164,13 +191,20 @@ def mixed(x, key):
     for ids, width, stride in arrays:
         normal = IntTensor(ids.shape)
         normalise_indices(ids._live(), normal._live(), width)
-        view = (1,) * (pos + len(block) - ids.ndim) + ids.shape + (1,) * (len(basic) - pos)
+        view = (
+            (1,) * (pos + len(block) - ids.ndim)
+            + ids.shape
+            + (1,) * (len(basic) - pos)
+        )
         flat = flat + normal.reshape(view) * stride
     for dim, r, stride in ranges:
         dim += len(block) if dim >= pos else 0
         layout = (1,) * dim + (len(r),) + (1,) * (rank - dim - 1)
         steps = np.fromiter(r, dtype=np.int32, count=len(r))
-        flat = flat + IntTensor.upload(steps, device="gpu").reshape(layout) * stride
+        flat = (
+            flat
+            + IntTensor.upload(steps, device="gpu").reshape(layout) * stride
+        )
     return advanced(x.reshape((x.size,)), flat)
 
 
@@ -186,7 +220,9 @@ def _positions(shape):
 
 def masked_select(x, mask, *, axis=0):
     """Compact consecutive axes starting at axis, leaving all other dimensions intact."""
-    if not isinstance(x, (Tensor, IntTensor, LongTensor)) or not isinstance(mask, BoolTensor):
+    if not isinstance(x, (Tensor, IntTensor, LongTensor)) or not isinstance(
+        mask, BoolTensor
+    ):
         raise TypeError("expected a dense tensor and resident boolean mask")
     dim = _axis(axis, x.ndim)
     end = dim + len(mask.shape)
@@ -206,7 +242,9 @@ def assign(x, key, value):
     from .._capi.buffers import assign_indices
     from .creation import tensor
 
-    target = x._live() if isinstance(x, (IntTensor, LongTensor)) else x._buffer()
+    target = (
+        x._live() if isinstance(x, (IntTensor, LongTensor)) else x._buffer()
+    )
     grid = _positions(x.shape)
     if isinstance(key, BoolTensor):
         ids = masked_select(grid, key)
@@ -223,7 +261,11 @@ def assign(x, key, value):
         ):
             raise TypeError("assignment requires matching dense dtype")
         value = tensor([value] if np.isscalar(value) else value, dtype=x.dtype)
-    source = value._live() if isinstance(value, (IntTensor, LongTensor)) else value._buffer()
+    source = (
+        value._live()
+        if isinstance(value, (IntTensor, LongTensor))
+        else value._buffer()
+    )
     if value.size != 1 and value.shape != ids.shape:
         from .specs import broadcast
 
@@ -231,11 +273,20 @@ def assign(x, key, value):
             raise ShapeError("assignment must broadcast to selection shape")
         rank = len(ids.shape)
         dims = (1,) * (rank - value.ndim) + value.shape
-        strides = tuple(0 if d == 1 else math.prod(dims[i + 1 :]) for i, d in enumerate(dims))
+        strides = tuple(
+            0 if d == 1 else math.prod(dims[i + 1 :])
+            for i, d in enumerate(dims)
+        )
         expanded = type(x)(ids.shape)
-        dest = expanded._live() if isinstance(x, (IntTensor, LongTensor)) else expanded._buffer()
+        dest = (
+            expanded._live()
+            if isinstance(x, (IntTensor, LongTensor))
+            else expanded._buffer()
+        )
         native.single(
-            GraphOp.INTEGER_GATHER if isinstance(x, (IntTensor, LongTensor)) else GraphOp.GATHER,
+            GraphOp.INTEGER_GATHER
+            if isinstance(x, (IntTensor, LongTensor))
+            else GraphOp.GATHER,
             source,
             None,
             dest,
@@ -246,8 +297,14 @@ def assign(x, key, value):
         value, source = expanded, dest
     if source is target:
         # A gather snapshots all input bits before the first destination write.
-        value = advanced(value.reshape((value.size,)), grid.reshape((grid.size,)))
-        source = value._live() if isinstance(value, (IntTensor, LongTensor)) else value._buffer()
+        value = advanced(
+            value.reshape((value.size,)), grid.reshape((grid.size,))
+        )
+        source = (
+            value._live()
+            if isinstance(value, (IntTensor, LongTensor))
+            else value._buffer()
+        )
     assign_indices(target, ids._live(), source)
 
 
@@ -264,8 +321,12 @@ def advanced(x, key, axis=0):
         shape = x.shape[:dim] + key.shape + x.shape[dim + 1 :]
         if len(shape) > 16 or math.prod(shape) >= 2**32:
             raise ShapeError("selection exceeds layout limits")
-    source = x._live() if isinstance(x, (IntTensor, LongTensor)) else x._buffer()
-    storage, count = select_rows(source, key._live(), x.shape[dim], math.prod(x.shape[dim + 1 :]))
+    source = (
+        x._live() if isinstance(x, (IntTensor, LongTensor)) else x._buffer()
+    )
+    storage, count = select_rows(
+        source, key._live(), x.shape[dim], math.prod(x.shape[dim + 1 :])
+    )
     result = object.__new__(type(x))
     result._shape, result._storage = shape or (count,), storage
     if isinstance(result, Tensor):
@@ -273,7 +334,9 @@ def advanced(x, key, axis=0):
     return result
 
 
-def take(x: Tensor, indices: Sequence[int] | IntTensor, axis: int = 0) -> Tensor:
+def take(
+    x: Tensor, indices: Sequence[int] | IntTensor, axis: int = 0
+) -> Tensor:
     """Gather one axis using host indices or a resident int32 index tensor."""
     if isinstance(indices, IntTensor):
         return advanced(x, indices, axis)
@@ -285,12 +348,16 @@ def take(x: Tensor, indices: Sequence[int] | IntTensor, axis: int = 0) -> Tensor
     shape = list(x.shape)
     shape[dim] = len(ids)
     out = Tensor(shape)
-    native.arrays([_copy(x, out, dim, i % size, j, 1) for j, i in enumerate(ids)])
+    native.arrays(
+        [_copy(x, out, dim, i % size, j, 1) for j, i in enumerate(ids)]
+    )
     return out
 
 
 @overload
-def pad(x: Tensor, widths: Sequence[tuple[int, int]], *, value: float = 0.0) -> Tensor: ...
+def pad(
+    x: Tensor, widths: Sequence[tuple[int, int]], *, value: float = 0.0
+) -> Tensor: ...
 @overload
 def pad(
     x: EmptyTensor, widths: Sequence[tuple[int, int]], *, value: float = 0.0
@@ -304,7 +371,9 @@ def pad(x, widths, *, value=0.0):
         x._check()
         if x.dtype != np.float32:
             raise TypeError("pad requires float32 operands")
-        dims = tuple(n + lo + hi for n, (lo, hi) in zip(x.shape, pairs))
+        dims = tuple(
+            n + lo + hi for n, (lo, hi) in zip(x.shape, pairs, strict=True)
+        )
         return full(dims, value, allow_zero=True)
     result = x
     for dim, (lo, hi) in enumerate(pairs):

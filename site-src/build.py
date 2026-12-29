@@ -36,7 +36,9 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
 REPO_ROOT = SRC.parent
-REPO = "https://github.com/" + os.environ.get("METALSCI_REPO", "404-ammar-not-found/MetalSci")
+REPO = "https://github.com/" + os.environ.get(
+    "METALSCI_REPO", "404-ammar-not-found/MetalSci"
+)
 BRANCH = "main"
 SITE_NAME = "MetalSci"
 
@@ -58,7 +60,10 @@ NAV = [
             ("docs/features/core/TENSORS.html", "Tensor contracts"),
             ("docs/features/core/COMPILATION.html", "Compilation & layouts"),
             ("docs/features/core/GRAPHS.html", "Graphs & asynchronous work"),
-            ("docs/features/engineering/RESIDENT_PIPELINES.html", "Pipelines & calibration"),
+            (
+                "docs/features/engineering/RESIDENT_PIPELINES.html",
+                "Pipelines & calibration",
+            ),
         ],
     ),
     (
@@ -176,7 +181,12 @@ def highlight_python(code: str) -> str:
             cls = "kw"
         out.append(_span(cls, text) if cls else html.escape(text, quote=False))
         pos = e
-        if tok.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.INDENT, tokenize.DEDENT):
+        if tok.type not in (
+            tokenize.NL,
+            tokenize.NEWLINE,
+            tokenize.INDENT,
+            tokenize.DEDENT,
+        ):
             prev = tok
     out.append(html.escape(code[pos:], quote=False))
     return "".join(out)
@@ -188,7 +198,9 @@ def highlight_bash(code: str) -> str:
         m = re.match(r"^(\s*)(#.*)$", line.rstrip("\n"))
         if m:
             out.append(
-                html.escape(m.group(1)) + _span("com", m.group(2)) + line[len(line.rstrip("\n")) :]
+                html.escape(m.group(1))
+                + _span("com", m.group(2))
+                + line[len(line.rstrip("\n")) :]
             )
             continue
         body, nl = line.rstrip("\n"), line[len(line.rstrip("\n")) :]
@@ -203,12 +215,16 @@ def highlight_bash(code: str) -> str:
             esc,
             count=1,
         )
-        esc = re.sub(r"(\s)(--?[\w-]+)", r'\1<span class="tok-kw">\2</span>', esc)
+        esc = re.sub(
+            r"(\s)(--?[\w-]+)", r'\1<span class="tok-kw">\2</span>', esc
+        )
         out.append(esc + (_span("com", comment) if comment else "") + nl)
     return "".join(out)
 
 
-CODE_RE = re.compile(r'<pre><code class="language-(\w+)">(.*?)</code></pre>', re.S)
+CODE_RE = re.compile(
+    r'<pre><code class="language-(\w+)">(.*?)</code></pre>', re.S
+)
 
 
 def render_code(lang: str, code: str, label: str | None = None) -> str:
@@ -220,7 +236,9 @@ def render_code(lang: str, code: str, label: str | None = None) -> str:
         if lang in ("bash", "sh")
         else html.escape(code, quote=False)
     )
-    lab = label or {"python": "Python", "bash": "Shell", "text": "Output"}.get(lang, lang)
+    lab = label or {"python": "Python", "bash": "Shell", "text": "Output"}.get(
+        lang, lang
+    )
     return (
         f'<div class="code" data-lang="{lang}"><div class="code-head"><span>{html.escape(lab)}</span>'
         f'</div><pre tabindex="0"><code class="language-{lang}">{body}</code></pre></div>'
@@ -228,7 +246,9 @@ def render_code(lang: str, code: str, label: str | None = None) -> str:
 
 
 def highlight_blocks(content: str) -> str:
-    return CODE_RE.sub(lambda m: render_code(m.group(1), html.unescape(m.group(2))), content)
+    return CODE_RE.sub(
+        lambda m: render_code(m.group(1), html.unescape(m.group(2))), content
+    )
 
 
 # ---------------------------------------------------------------- page model
@@ -246,7 +266,9 @@ def plain(htm: str) -> str:
     htm = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", htm, flags=re.S)
     htm = re.sub(r'<div class="code-head">.*?</div>', " ", htm, flags=re.S)
     # Inline tags join text; block tags separate it.
-    htm = re.sub(r"</?(span|code|a|strong|em|sub|sup|kbd|mark)\b[^>]*>", "", htm)
+    htm = re.sub(
+        r"</?(span|code|a|strong|em|sub|sup|kbd|mark)\b[^>]*>", "", htm
+    )
     return re.sub(r"\s+", " ", html.unescape(TAG_RE.sub(" ", htm))).strip()
 
 
@@ -263,7 +285,9 @@ def page_sections(content: str, url: str, title: str):
 
     for match in HEAD_RE.finditer(content):
         tag, attrs, inner = match.groups()
-        if "no-toc" in attrs:  # Card titles remain part of the surrounding body.
+        if (
+            "no-toc" in attrs
+        ):  # Card titles remain part of the surrounding body.
             continue
         append_body(match.start())
         explicit = re.search(r"""\sid\s*=\s*(["'])(.*?)\1""", attrs)
@@ -293,10 +317,22 @@ def gh(path: str, kind: str = "blob") -> str:
 def expand(content: str, page_path: str) -> str:
     """Template helpers usable inside page fragments."""
     content = content.replace("{{repo}}", REPO)
-    content = re.sub(r"\{\{gh:([^}]+)\}\}", lambda m: gh(m.group(1).strip()), content)
-    content = re.sub(r"\{\{tree:([^}]+)\}\}", lambda m: gh(m.group(1).strip(), "tree"), content)
-    content = re.sub(r"\{\{link:([^}]+)\}\}", lambda m: rel(page_path, m.group(1).strip()), content)
-    return content.replace("{{root}}", rel(page_path, "index.html")[: -len("index.html")] or "./")
+    content = re.sub(
+        r"\{\{gh:([^}]+)\}\}", lambda m: gh(m.group(1).strip()), content
+    )
+    content = re.sub(
+        r"\{\{tree:([^}]+)\}\}",
+        lambda m: gh(m.group(1).strip(), "tree"),
+        content,
+    )
+    content = re.sub(
+        r"\{\{link:([^}]+)\}\}",
+        lambda m: rel(page_path, m.group(1).strip()),
+        content,
+    )
+    return content.replace(
+        "{{root}}", rel(page_path, "index.html")[: -len("index.html")] or "./"
+    )
 
 
 # ---------------------------------------------------------------- examples
@@ -345,7 +381,11 @@ Timings depend on your hardware and load; error figures depend only on the seed 
 <h2 id="how-to-read-it">How to read it</h2>
 <p>{html.escape(ex["read"])}</p>
 """
-    meta = {"title": ex["title"], "description": ex["summary"], "section": "Examples"}
+    meta = {
+        "title": ex["title"],
+        "description": ex["summary"],
+        "section": "Examples",
+    }
     return meta, content
 
 
@@ -394,7 +434,9 @@ def nav_html(page_path: str, nav) -> str:
         out.append(f'<p class="nav-section">{html.escape(section)}</p><ul>')
         for path, label in items:
             cur = ' aria-current="page"' if path == page_path else ""
-            out.append(f'<li><a href="{rel(page_path, path)}"{cur}>{html.escape(label)}</a></li>')
+            out.append(
+                f'<li><a href="{rel(page_path, path)}"{cur}>{html.escape(label)}</a></li>'
+            )
         out.append("</ul>")
     out.append("</nav>")
     return "".join(out)
@@ -404,7 +446,8 @@ def toc_html(toc) -> str:
     if sum(t == "h2" for t, _, _ in toc) < 2:
         return ""
     lis = "".join(
-        f'<li class="toc-{t}"><a href="#{i}">{html.escape(x)}</a></li>' for t, i, x in toc
+        f'<li class="toc-{t}"><a href="#{i}">{html.escape(x)}</a></li>'
+        for t, i, x in toc
     )
     return f'<nav class="toc" aria-labelledby="toc-title"><p id="toc-title">On this page</p><ul>{lis}</ul></nav>'
 
@@ -431,7 +474,13 @@ def prevnext_html(page_path: str, order: list[tuple[str, str]]) -> str:
 
 
 def render(
-    layout: str, page_path: str, meta: dict, content: str, nav, order, source: str
+    layout: str,
+    page_path: str,
+    meta: dict,
+    content: str,
+    nav,
+    order,
+    source: str,
 ) -> tuple[str, list]:
     if source.startswith("site-src/"):
         content = expand(content, page_path)
@@ -444,7 +493,9 @@ def render(
     root = rel(page_path, "index.html")[: -len("index.html")] or "./"
     title = meta["title"]
     outline = toc_html(toc)
-    full_title = title if page_path == "index.html" else f"{title} | {SITE_NAME}"
+    full_title = (
+        title if page_path == "index.html" else f"{title} | {SITE_NAME}"
+    )
     repl = {
         "version": reference.version(),
         "title": html.escape(full_title),
@@ -467,7 +518,9 @@ def render(
         "repo": REPO,
         "source": gh(source),
     }
-    out = re.sub(r"\{\{(\w+)\}\}", lambda m: repl.get(m.group(1), m.group(0)), layout)
+    out = re.sub(
+        r"\{\{(\w+)\}\}", lambda m: repl.get(m.group(1), m.group(0)), layout
+    )
     return out, search
 
 
@@ -482,7 +535,11 @@ def tracked_paths() -> set[str] | None:
 
     try:
         files = subprocess.run(
-            ["git", "ls-files"], cwd=REPO_ROOT, check=True, capture_output=True, text=True
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
         ).stdout.split()
     except (OSError, subprocess.CalledProcessError):
         return None
@@ -508,11 +565,17 @@ def check_links(out_dir: Path) -> list[str]:
         for href in HREF_RE.findall(p.read_text()):
             href = html.unescape(href)
             if href.startswith(gh_prefixes):
-                path = href.split(f"/{BRANCH}/", 1)[1].split("#")[0].rstrip("/")
+                path = (
+                    href.split(f"/{BRANCH}/", 1)[1].split("#")[0].rstrip("/")
+                )
                 if path.startswith("site-src/"):  # ships with the site itself
                     ok = (REPO_ROOT / path).exists()
                 else:
-                    ok = path in tracked if tracked is not None else (REPO_ROOT / path).exists()
+                    ok = (
+                        path in tracked
+                        if tracked is not None
+                        else (REPO_ROOT / path).exists()
+                    )
                 if not ok:
                     errors.append(
                         f"{p.relative_to(out_dir)}: GitHub link to untracked or missing {path}"
@@ -524,32 +587,52 @@ def check_links(out_dir: Path) -> list[str]:
             tp, frag = resolved
             if not tp.exists():
                 errors.append(f"{p.relative_to(out_dir)}: broken link {href}")
-            elif frag and tp.suffix == ".html" and frag not in ids.get(tp, set()):
-                errors.append(f"{p.relative_to(out_dir)}: missing anchor {href}")
+            elif (
+                frag
+                and tp.suffix == ".html"
+                and frag not in ids.get(tp, set())
+            ):
+                errors.append(
+                    f"{p.relative_to(out_dir)}: missing anchor {href}"
+                )
     return errors
 
 
 # ---------------------------------------------------------------- main
 def build(out_dir: Path) -> None:
-    if out_dir.resolve() in (SRC, *SRC.parents) or SRC in out_dir.resolve().parents:
+    if (
+        out_dir.resolve() in (SRC, *SRC.parents)
+        or SRC in out_dir.resolve().parents
+    ):
         raise SystemExit("error: refusing to write output inside site-src/")
     if out_dir.exists():
-        if any(out_dir.iterdir()) and not (out_dir / "search-index.js").is_file():
+        if (
+            any(out_dir.iterdir())
+            and not (out_dir / "search-index.js").is_file()
+        ):
             raise SystemExit("error: refusing to replace a non-site directory")
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
     layout = (SRC / "templates" / "layout.html").read_text()
-    css_hash = hashlib.sha256((SRC / "assets" / "style.css").read_bytes()).hexdigest()[:12]
+    css_hash = hashlib.sha256(
+        (SRC / "assets" / "style.css").read_bytes()
+    ).hexdigest()[:12]
     layout = layout.replace("{{css_hash}}", css_hash)
     exs = load_examples()
 
-    refs, directory, manifest = reference.pages(gh("").rstrip("/"), render_code, exs)
+    refs, directory, manifest = reference.pages(
+        gh("").rstrip("/"), render_code, exs
+    )
     documents = list(guides.guides(rel, gh, render_code))
     pages = refs + documents
     order = [it for _, items in NAV for it in items]
     sections = {}
     for path, meta, _, source in documents:
-        category = source.split("/")[2] if source.startswith("docs/features/") else "Overview"
+        category = (
+            source.split("/")[2]
+            if source.startswith("docs/features/")
+            else "Overview"
+        )
         sections.setdefault(category, []).append(
             f'<li><a href="{path}">{html.escape(meta["title"])}</a></li>'
         )
@@ -561,14 +644,31 @@ def build(out_dir: Path) -> None:
         raw = f.read_text()
         m = META_RE.match(raw)
         if not m:
-            raise SystemExit(f"error: {f.name} has no <!--meta {{...}} --> header")
-        body = raw[m.end() :].replace("{{namespaces}}", directory).replace("{{library}}", library)
-        pages.append((f.name, json.loads(m.group(1)), body, f"site-src/pages/{f.name}"))
+            raise SystemExit(
+                f"error: {f.name} has no <!--meta {{...}} --> header"
+            )
+        body = (
+            raw[m.end() :]
+            .replace("{{namespaces}}", directory)
+            .replace("{{library}}", library)
+        )
+        pages.append(
+            (f.name, json.loads(m.group(1)), body, f"site-src/pages/{f.name}")
+        )
     meta, content = examples_index(exs)
-    pages.append(("examples/index.html", meta, content, "site-src/examples/examples.json"))
+    pages.append(
+        (
+            "examples/index.html",
+            meta,
+            content,
+            "site-src/examples/examples.json",
+        )
+    )
     for ex in exs:
         meta, content = example_page(ex, manifest)
-        pages.append((ex["path"], meta, content, f"site-src/examples/{ex['id']}.py"))
+        pages.append(
+            (ex["path"], meta, content, f"site-src/examples/{ex['id']}.py")
+        )
 
     if len(pages) != len({p[0] for p in pages}):
         raise ValueError("Duplicate page path")
@@ -578,8 +678,14 @@ def build(out_dir: Path) -> None:
         # Guide links stay on the site, including those from curated entry points.
         for target, _, _, origin in documents:
             if origin != source:
-                htm = htm.replace('href="' + gh(origin) + '"', 'href="' + rel(path, target) + '"')
-                htm = htm.replace('href="' + gh(origin) + "#", 'href="' + rel(path, target) + "#")
+                htm = htm.replace(
+                    'href="' + gh(origin) + '"',
+                    'href="' + rel(path, target) + '"',
+                )
+                htm = htm.replace(
+                    'href="' + gh(origin) + "#",
+                    'href="' + rel(path, target) + "#",
+                )
         dest = out_dir / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(htm)
@@ -590,21 +696,32 @@ def build(out_dir: Path) -> None:
         if item["url"] not in indexed:
             raise ValueError(f"Unsearchable API: {name}")
     (out_dir / "api-index.json").write_text(json.dumps(manifest, indent=2))
-    print(f"{len(manifest)} API entries, {len(documents)} guides, {len(exs)} captured scripts")
+    print(
+        f"{len(manifest)} API entries, {len(documents)} guides, {len(exs)} captured scripts"
+    )
     shutil.copytree(REPO_ROOT / "docs/images", out_dir / "docs/images")
     # Static assets, downloadable scripts, and repository images.
     shutil.copytree(SRC / "assets", out_dir / "assets")
     for ex in exs:
-        shutil.copy2(SRC / "examples" / f"{ex['id']}.py", out_dir / "examples" / f"{ex['id']}.py")
+        shutil.copy2(
+            SRC / "examples" / f"{ex['id']}.py",
+            out_dir / "examples" / f"{ex['id']}.py",
+        )
     img_dir = out_dir / "assets" / "img"
     img_dir.mkdir(exist_ok=True)
-    for name in ("curve_fit.png", "refine_accuracy.png", "hyperspectral_peaks.png"):
+    for name in (
+        "curve_fit.png",
+        "refine_accuracy.png",
+        "hyperspectral_peaks.png",
+    ):
         src = REPO_ROOT / "docs" / "images" / name
         if src.exists():
             shutil.copy2(src, img_dir / name)
     # A script rather than JSON so search also works when opened from file://.
     (out_dir / "search-index.js").write_text(
-        "window.__METALSCI_SEARCH__=" + json.dumps(search, separators=(",", ":")) + ";\n"
+        "window.__METALSCI_SEARCH__="
+        + json.dumps(search, separators=(",", ":"))
+        + ";\n"
     )
     (out_dir / ".nojekyll").write_text("")
     # GitHub Pages serves 404.html at any depth, so it must not use relative URLs.
@@ -620,7 +737,8 @@ def build(out_dir: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("--out", default="/tmp/metalsci-site", type=Path)
     a = ap.parse_args()

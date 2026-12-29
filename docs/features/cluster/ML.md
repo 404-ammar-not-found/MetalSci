@@ -26,6 +26,14 @@ The estimators accept finite dense host matrices, one row per sample. They suppo
 - Logistic `fit_metal` uses Metal scores and gradient products, with host log-sum-exp and L-BFGS. Its objective is summed log loss plus `l2 / 2` times squared weights, excluding the intercept. It reads `fit_intercept`, `tol` and `max_iter`, not scikit-learn's penalty or solver options. Use the default class settings for binary or multinomial prediction.
 - `classification_metrics` returns accuracy, precision, recall, F1 and a confusion matrix. `regression_metrics` returns MSE, MAE and R². Splitting and metrics run on the host.
 
+## Direct ridge and repeated fits
+
+Use `ml.fit_resident(X, Y, solver="cholesky", l2=1)` for resident float32 squared loss. X can be (samples, features) or (batch, samples, features); Y shares the sample and optional batch axes, with an optional target axis. Weights end in (features + bias, targets) with the batch axis preserved. The unpenalised intercept is last. Both design width including bias and target count are limited to 256. A failed factorisation raises rather than retrying on CPU. Prefer a float64 host solver for ill-conditioned data.
+
+SIMD-group tiles form the lower Gram triangle and target products together without packing a bias column. Tall designs without an intercept use two MPS products in the same command buffer instead. Both paths solve on Metal and reuse native scratch storage.
+
+For repeated host fits, construct `plan = ml.RidgePlan(train, labels, l2=1)` and call `plan.calibrate(train, labels)` once on representative data. It checks agreement and returns warm median milliseconds including transfers. `plan.fit(train, labels)` then uses the faster measured device for this shape. Calibration is local to the plan; before calibration auto uses CPU. Force `device="metal"` or `device="cpu"` to bypass routing. CPU uses scikit-learn for one problem and vectorised NumPy for batches. Use separate plans for concurrent fits.
+
 ## Resident training and optimisation
 
 Use resident tensors when the next operation also runs on Metal. Unlike the estimator methods above, this path starts from zero, by default performs the requested number of full-batch gradient steps and returns the weight matrix on Metal. No training examples, parameters or per-step losses are downloaded. With an intercept the last row is the unpenalised bias; each output occupies one column.
@@ -57,7 +65,7 @@ np.testing.assert_allclose(solution.numpy(), 1, atol=1e-6)
 
 ### Conjugate gradient and L-BFGS
 
-Use `ml.fit_resident(X, Y, solver="cg", l2=1, steps=30)` for squared loss. CG uses no learning rate. It solves one system per output, starting from zero. For tall problems with up to 256 design columns including bias, each Metal threadgroup keeps one recurrence in shared memory. Other shapes use a compiled matrix product and resident reductions. The relative recursive residual threshold is 1e-5. The result is the last iterate, not a convergence certificate. Use positive regularisation for rank-deficient designs.
+Use `ml.fit_resident(X, Y, solver="cg", l2=1, steps=30)` for squared loss. CG uses no learning rate. It solves one system per output, starting from zero. For tall problems with up to 256 design columns including bias, each Metal threadgroup keeps one Jacobi-preconditioned recurrence in shared memory. Its stopping norm is preconditioned. For general SPD systems, pass a positive resident `inverse_diagonal` matching the right-hand side to `ms.optimize.conjugate_gradient`. Other shapes use a compiled matrix product and resident reductions. The relative recursive residual threshold is 1e-5. The result is the last iterate, not a convergence certificate. Use positive regularisation for rank-deficient designs.
 
 For a matrix-free symmetric positive-definite operator, pass the product and any resident arguments explicitly. Each column of a matrix right-hand side is independent. The generic loop schedules all steps but masks converged columns. Check the final residual independently.
 
@@ -191,3 +199,9 @@ Run `python -m benchmarks.core.bench_learning --mnist` to download and cache the
 | IVF, 16 probes | 5.17 ms | FAISS 1.19 ms | Both recall@10 99.45% |
 
 ARI measures agreement with scikit-learn, not the digit labels. High noise fractions mean these parameters leave most digits unclustered. IVF construction cost 101 ms on Metal versus 24 ms for FAISS. Include that cost for one-off searches. These measurements do not establish speedups for UMAP, simulation or general optimisation.
+
+### Direct ridge and wide search follow-up
+
+On the same M4 Pro, a subsequent seven-repeat run measured 1.35 ms with MPS screening versus 2.28 ms direct and 0.85 ms FAISS CPU for 128 queries against 16,384 random 256-feature vectors (squared L2, k=10, identical Metal IDs). Construction took 3.52 ms versus 0.34 ms FAISS. At 64 features the direct path remained preferable: MNIST exact search was 7.24 ms versus 1.44 ms FAISS in the mixed benchmark. Timings vary with workload order and GPU load.
+
+With reusable buffers, MNIST Cholesky took 1.84 ms versus 3.26 ms preconditioned CG and 2.48 ms scikit-learn, all at 85.82% accuracy. For 128 independent 512 × 16 fits with four targets and no intercept, Metal took 0.38 ms versus 0.37 ms batched NumPy. For the single 16,384 × 128 design with bias, Cholesky took 2.97 ms versus 1.85 ms scikit-learn. These timings exclude plan construction and calibration, not transfers. Remeasure before choosing a backend.

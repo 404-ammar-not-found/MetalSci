@@ -11,11 +11,15 @@ from .._core.tensor import Tensor, prepare_output
 from ..errors import ShapeError
 
 
-def norm(x: Tensor, *, parallel: bool = False, out: Tensor | None = None) -> Tensor:
+def norm(
+    x: Tensor, *, parallel: bool = False, out: Tensor | None = None
+) -> Tensor:
     """Scaled Euclidean (flattened Frobenius) norm in a one-element Tensor."""
     source = x._buffer()
     result, target = prepare_output((1,), out, source)
-    native.single(NORM.opcode, source, None, target, flags=4 * int(bool(parallel)))
+    native.single(
+        NORM.opcode, source, None, target, flags=4 * int(bool(parallel))
+    )
     return result
 
 
@@ -29,7 +33,12 @@ def solve_triangular(
     out: Tensor | None = None,
 ) -> Tensor:
     """Solve a nonsingular triangular system, vector or column-stacked right hand sides."""
-    if a.ndim != 2 or a.shape[0] != a.shape[1] or b.ndim not in (1, 2) or b.shape[0] != a.shape[0]:
+    if (
+        a.ndim != 2
+        or a.shape[0] != a.shape[1]
+        or b.ndim not in (1, 2)
+        or b.shape[0] != a.shape[0]
+    ):
         raise ShapeError("expected square A and b[n] or b[n,k]")
     matrix, rhs = a._buffer(), b._buffer()
     result, target = prepare_output(b.shape, out, matrix, rhs)
@@ -39,13 +48,20 @@ def solve_triangular(
         rhs,
         target,
         left=(a.shape[0], b.size // a.shape[0]),
-        flags=int(bool(upper)) + 2 * int(bool(transpose)) + 4 * int(bool(parallel)),
+        flags=int(bool(upper))
+        + 2 * int(bool(transpose))
+        + 4 * int(bool(parallel)),
     )
     return result
 
 
 def residual(
-    a: Tensor, x: Tensor, b: Tensor, *, parallel: bool = False, out: Tensor | None = None
+    a: Tensor,
+    x: Tensor,
+    b: Tensor,
+    *,
+    parallel: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Return b-Ax for a square matrix and vectors, rounding after multi-limb accumulation."""
     if x.ndim != 1 or a.shape != (x.size, x.size) or b.shape != x.shape:
@@ -56,11 +72,20 @@ def residual(
     return result
 
 
-def refine(a: Tensor, b: Tensor, steps: int, factor: Callable, parallel: bool) -> Tensor:
+def refine(
+    a: Tensor, b: Tensor, steps: int, factor: Callable, parallel: bool
+) -> Tensor:
     steps = index(steps)
     if not 0 <= steps <= 32 or b.ndim != 1 or a.shape != (b.size, b.size):
         raise ShapeError("expected SPD A[n,n], b[n] and 0..32 corrections")
     lower = factor(a)
     result = Tensor(b.shape)
-    native.corrections(a._buffer(), lower._buffer(), b._buffer(), result._buffer(), steps, parallel)
+    native.corrections(
+        a._buffer(),
+        lower._buffer(),
+        b._buffer(),
+        result._buffer(),
+        steps,
+        parallel,
+    )
     return result

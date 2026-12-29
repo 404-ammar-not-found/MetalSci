@@ -12,7 +12,7 @@ import numpy as np
 from ._core.scientific import fir
 from ._integrations.signal import _resident, _run
 
-__all__ = [
+__all__ = (
     "fir",
     "biquad",
     "savgol_filter",
@@ -21,7 +21,7 @@ __all__ = [
     "BaselinePlan",
     "SpectralPlan",
     "spectral_preprocess",
-]
+)
 
 
 def biquad(x, coefficients, *, out=None):
@@ -51,7 +51,9 @@ def _window(window_length, polyorder, n):
     w = _integer(window_length, "window_length")
     p = _integer(polyorder, "polyorder")
     if not (0 <= p < w <= n and w % 2):
-        raise ValueError("require 0 <= polyorder < odd window_length <= samples")
+        raise ValueError(
+            "require 0 <= polyorder < odd window_length <= samples"
+        )
     return w, p
 
 
@@ -62,12 +64,16 @@ def _smooth(xp, y, weights):
     w = kernel.size
     h = w // 2
     if xp is np:
-        middle = np.lib.stride_tricks.sliding_window_view(y, w, axis=-1) @ kernel
+        middle = (
+            np.lib.stride_tricks.sliding_window_view(y, w, axis=-1) @ kernel
+        )
     else:
         q = xp.array(q.astype(np.float32))
         kernel = xp.array(kernel.astype(np.float32))
         rows = y.reshape(-1, y.shape[-1], 1)
-        middle = xp.conv1d(rows, kernel.reshape(1, w, 1)).reshape(*y.shape[:-1], -1)
+        middle = xp.conv1d(rows, kernel.reshape(1, w, 1)).reshape(
+            *y.shape[:-1], -1
+        )
     left = (y[..., :w] @ q) @ q[:h].T
     right = (y[..., -w:] @ q) @ q[-h:].T
     return xp.concatenate([left, middle, right], axis=-1)
@@ -99,7 +105,9 @@ def baseline_correct(x, y, degree=2, *, device="auto"):
 
 def _design(xp, x, n, degree):
     if x.shape != (n,) or not 0 <= degree < min(n, 9):
-        raise ValueError("require x[samples] and 0 <= degree <= 8 below sample count")
+        raise ValueError(
+            "require x[samples] and 0 <= degree <= 8 below sample count"
+        )
     if not degree:
         return None
     lo, hi = xp.min(x), xp.max(x)
@@ -130,7 +138,9 @@ def _project(xp, y, design):
 
 def _height(height):
     height = float(height)
-    if not np.isfinite(height) or abs(height) > float(np.finfo(np.float32).max):
+    if not np.isfinite(height) or abs(height) > float(
+        np.finfo(np.float32).max
+    ):
         raise ValueError("height must be finite and fit float32")
     return height
 
@@ -161,9 +171,15 @@ class _FixedGrid:
         self._resident = _resident(x)
 
         def setup(xp, grid):
-            return grid.size, xp is not np, _design(xp, grid, grid.size, degree)
+            return (
+                grid.size,
+                xp is not np,
+                _design(xp, grid, grid.size, degree),
+            )
 
-        self.samples, self.metal, self._basis = _run(setup, device, x, keep=True)
+        self.samples, self.metal, self._basis = _run(
+            setup, device, x, keep=True
+        )
 
     def apply(self, op, y):
         def checked(xp, values):
@@ -171,7 +187,9 @@ class _FixedGrid:
                 raise ValueError("sample count must match the plan grid")
             return op(xp, values, self._basis)
 
-        return _run(checked, "metal" if self.metal else "cpu", y, keep=self._resident)
+        return _run(
+            checked, "metal" if self.metal else "cpu", y, keep=self._resident
+        )
 
 
 class BaselinePlan:
@@ -196,7 +214,9 @@ class SpectralPlan:
     as in BaselinePlan. Fused Metal supports up to 4096 samples and window 63.
     """
 
-    def __init__(self, x, window_length, polyorder, degree=2, *, device="auto"):
+    def __init__(
+        self, x, window_length, polyorder, degree=2, *, device="auto"
+    ):
         self._grid = _FixedGrid(x, degree, device=device)
         n = self._grid.samples
         w, p = _window(window_length, polyorder, n)
@@ -204,7 +224,9 @@ class SpectralPlan:
             self._weights = None if p == w - 1 else _weights(w, p)
         else:
             if n > 4096 or w > 63:
-                raise ValueError("fused Metal requires samples <= 4096 and window_length <= 63")
+                raise ValueError(
+                    "fused Metal requires samples <= 4096 and window_length <= 63"
+                )
             import mlx.core as mx
 
             # A bounded dense table allows the same dot loop at both edges.
@@ -231,7 +253,9 @@ class SpectralPlan:
         return self._grid.apply(process, y)
 
 
-def spectral_preprocess(x, y, window_length, polyorder, degree=2, *, height, device="auto"):
+def spectral_preprocess(
+    x, y, window_length, polyorder, degree=2, *, height, device="auto"
+):
     """Return (corrected spectra, peak mask); use SpectralPlan for repeated grids."""
     if device == "auto" and _resident(y):
         device = "metal"

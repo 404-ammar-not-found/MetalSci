@@ -26,7 +26,9 @@ def info() -> dict:
 
 
 def calibrate(rows: int, width: int, reps: int, save=None) -> dict:
-    policy, reports = scheduling.calibrate(rows, width, reps, extended=True, dense=True)
+    policy, reports = scheduling.calibrate(
+        rows, width, reps, extended=True, dense=True
+    )
     if save is not None:
         policy.save(save)
     return dict(
@@ -44,15 +46,21 @@ def calibrate(rows: int, width: int, reps: int, save=None) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="metalsci")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("info", help="report the loaded native library and Metal device")
-    bench = commands.add_parser("calibrate", help="measure last-axis statistics schedules")
+    commands.add_parser(
+        "info", help="report the loaded native library and Metal device"
+    )
+    bench = commands.add_parser(
+        "calibrate", help="measure last-axis statistics schedules"
+    )
     bench.add_argument("--rows", type=int, default=1024)
     bench.add_argument("--width", type=int, default=1024)
     bench.add_argument("--reps", type=int, default=31)
     bench.add_argument("--save", help="write an opt-in profile to this path")
     args = parser.parse_args()
     result = (
-        info() if args.command == "info" else calibrate(args.rows, args.width, args.reps, args.save)
+        info()
+        if args.command == "info"
+        else calibrate(args.rows, args.width, args.reps, args.save)
     )
     print(json.dumps(result, indent=2))
 

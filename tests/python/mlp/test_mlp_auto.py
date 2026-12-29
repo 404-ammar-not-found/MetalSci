@@ -9,6 +9,7 @@ Two things that are easy to get silently wrong:
 
 Run: .venv/bin/python tests/python/mlp/test_mlp_auto.py
 """
+
 from __future__ import annotations
 
 import os
@@ -32,7 +33,9 @@ def test_chunked_matches_per_step():
     X = rng.standard_normal((n * batch, IN_DIM)).astype(np.float32)
     y = rng.integers(0, OUT_DIM, n * batch).astype(np.int32)
 
-    chunked = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=n, device="gpu")
+    chunked = metalsci.Mlp(
+        IN_DIM, hidden, OUT_DIM, batch, chunk_steps=n, device="gpu"
+    )
     chunked.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
     chunked.upload_chunk(X, y)
     chunked.train_steps(n, batch, 0.1)
@@ -40,11 +43,14 @@ def test_chunked_matches_per_step():
     stepped = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, device="gpu")
     stepped.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
     for s in range(n):
-        stepped.upload_batch(X[s * batch:(s + 1) * batch], y[s * batch:(s + 1) * batch])
+        stepped.upload_batch(
+            X[s * batch : (s + 1) * batch], y[s * batch : (s + 1) * batch]
+        )
         stepped.train_step(0.1)
 
-    for name, a, b in zip(("W1", "b1", "W2", "b2"),
-                          chunked.get_params(), stepped.get_params()):
+    for name, a, b in zip(
+        ("W1", "b1", "W2", "b2"), chunked.get_params(), stepped.get_params()
+    ):
         d = float(np.max(np.abs(a - b)))
         assert d == 0.0, f"chunked vs per-step {name} differ by {d:.3e}"
     print("[ok] train_steps(n) is bit-identical to n x train_step()")
@@ -67,8 +73,13 @@ def test_cpu_arm_matches_gpu_arm():
         loss = m.train_step(0.1)
         out[dev] = (loss, m.get_params())
 
-    assert abs(out["gpu"][0] - out["cpu"][0]) < 1e-5, (out["gpu"][0], out["cpu"][0])
-    for name, a, b in zip(("W1", "b1", "W2", "b2"), out["gpu"][1], out["cpu"][1]):
+    assert abs(out["gpu"][0] - out["cpu"][0]) < 1e-5, (
+        out["gpu"][0],
+        out["cpu"][0],
+    )
+    for name, a, b in zip(
+        ("W1", "b1", "W2", "b2"), out["gpu"][1], out["cpu"][1]
+    ):
         d = float(np.max(np.abs(a - b)))
         assert d < 1e-5, f"gpu vs cpu {name} max|d|={d:.3e}"
     print("[ok] cpu arm matches gpu arm (loss + all four parameters)")
@@ -79,10 +90,16 @@ def test_router_is_monotonic_and_forceable():
     prev = False
     for batch in (1, 8, 32, 128, 512, 2048, 8192):
         got = prefer_gpu(IN_DIM, 128, OUT_DIM, batch, chunk_steps=128)
-        assert not (prev and not got), f"router flipped back to cpu at batch={batch}"
+        assert not (prev and not got), (
+            f"router flipped back to cpu at batch={batch}"
+        )
         prev = got
-    assert prefer_gpu(IN_DIM, 128, OUT_DIM, 8192, chunk_steps=128), "never picks gpu"
-    assert not prefer_gpu(IN_DIM, 128, OUT_DIM, 1, chunk_steps=128), "never picks cpu"
+    assert prefer_gpu(IN_DIM, 128, OUT_DIM, 8192, chunk_steps=128), (
+        "never picks gpu"
+    )
+    assert not prefer_gpu(IN_DIM, 128, OUT_DIM, 1, chunk_steps=128), (
+        "never picks cpu"
+    )
 
     # A small chunk leaves the round trip unamortised, so the crossover must move right.
     assert crossover_work(1) > crossover_work(128)
@@ -93,7 +110,9 @@ def test_router_is_monotonic_and_forceable():
             assert prefer_gpu(IN_DIM, 128, OUT_DIM, 1) == (forced == "gpu")
         finally:
             del os.environ["METALSCI_MLP_DEVICE"]
-    print("[ok] router is monotonic in work, and METALSCI_MLP_DEVICE forces an arm")
+    print(
+        "[ok] router is monotonic in work, and METALSCI_MLP_DEVICE forces an arm"
+    )
 
 
 @pytest.mark.perf
@@ -109,26 +128,35 @@ def test_router_picks_the_faster_arm():
 
         timed = {}
         for dev in ("gpu", "cpu"):
-            m = metalsci.Mlp(IN_DIM, hidden, OUT_DIM, batch, chunk_steps=chunk,
-                             device=dev)
+            m = metalsci.Mlp(
+                IN_DIM, hidden, OUT_DIM, batch, chunk_steps=chunk, device=dev
+            )
             m.set_params(p["W1"], p["b1"], p["W2"], p["b2"])
             m.upload_chunk(X, y)
-            m.train_steps(chunk, batch, 0.01)          # warm up / build plans
+            m.train_steps(chunk, batch, 0.01)  # warm up / build plans
             t0 = time.perf_counter()
             m.train_steps(chunk, batch, 0.01)
             timed[dev] = (time.perf_counter() - t0) / chunk
 
         faster = "gpu" if timed["gpu"] < timed["cpu"] else "cpu"
-        chosen = "gpu" if prefer_gpu(IN_DIM, hidden, OUT_DIM, batch, chunk) else "cpu"
+        chosen = (
+            "gpu"
+            if prefer_gpu(IN_DIM, hidden, OUT_DIM, batch, chunk)
+            else "cpu"
+        )
         ratio = timed[chosen] / timed[faster]
         work = step_work(IN_DIM, hidden, OUT_DIM, batch)
-        print(f"[router] hidden={hidden:<5} batch={batch:<5} work={work:.2e}  "
-              f"gpu={timed['gpu']*1e3:.3f}ms cpu={timed['cpu']*1e3:.3f}ms  "
-              f"faster={faster} chose={chosen} ({ratio:.2f}x)")
+        print(
+            f"[router] hidden={hidden:<5} batch={batch:<5} work={work:.2e}  "
+            f"gpu={timed['gpu'] * 1e3:.3f}ms cpu={timed['cpu'] * 1e3:.3f}ms  "
+            f"faster={faster} chose={chosen} ({ratio:.2f}x)"
+        )
         # Near the crossover the arms are within noise of each other, so require the
         # choice to be no worse than 15% off the better arm rather than always exact.
-        assert ratio < 1.15, (f"router chose {chosen} but {faster} was {1/ratio:.2f}x "
-                              f"faster at hidden={hidden} batch={batch}")
+        assert ratio < 1.15, (
+            f"router chose {chosen} but {faster} was {1 / ratio:.2f}x "
+            f"faster at hidden={hidden} batch={batch}"
+        )
     print("[ok] router never lands more than 15% off the faster arm")
 
 

@@ -24,14 +24,15 @@ from ._core.indexing import segment_sum
 from ._core.tensor import Tensor
 from ._dispatch.dense import norm, solve_triangular
 
-__all__ = ["Schedule", "calibrate", "ScheduleSet"]
+__all__ = ("Schedule", "calibrate", "ScheduleSet")
 _REFERENCE: dict[str, Callable[..., np.ndarray]] = {
     "std": np.std,
     "mean": np.mean,
     "variance": np.var,
 }
 _REFERENCE.update(
-    sum=np.sum, squared_sum=lambda x, axis, dtype: np.sum(x.astype(dtype) ** 2, axis=axis)
+    sum=np.sum,
+    squared_sum=lambda x, axis, dtype: np.sum(x.astype(dtype) ** 2, axis=axis),
 )
 _OPS: dict[str, Callable[..., Tensor]] = {
     "std": std,
@@ -47,7 +48,9 @@ def _norm(x, axis, *, parallel, out):
 
 
 _OPS["norm"] = _norm
-_REFERENCE["norm"] = lambda x, axis, dtype: np.array([np.linalg.norm(x.astype(dtype))])
+_REFERENCE["norm"] = lambda x, axis, dtype: np.array(
+    [np.linalg.norm(x.astype(dtype))]
+)
 
 
 @lru_cache(maxsize=1)
@@ -58,7 +61,9 @@ def _environment() -> str:
             device_name(),
             platform.release(),
             platform.machine(),
-            subprocess.check_output(["sysctl", "-n", "hw.model"], text=True).strip(),
+            subprocess.check_output(
+                ["sysctl", "-n", "hw.model"], text=True
+            ).strip(),
             platform.python_version(),
             "nanobind" if accelerator else "ctypes",
             sha256(Path(library_path()).read_bytes()).hexdigest(),
@@ -77,15 +82,22 @@ class Schedule:
 
     def save(self, path: str | Path) -> None:
         """Write this profile to an explicit path."""
-        Path(path).write_text(json.dumps(vars(self), indent=2) + "\n", encoding="utf8")
+        Path(path).write_text(
+            json.dumps(vars(self), indent=2) + "\n", encoding="utf8"
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> Schedule:
         """Reject stale builds, devices or invalid schedule metadata."""
         data = json.loads(Path(path).read_text(encoding="utf8"))
-        if not isinstance(data, dict) or data.get("environment") != _environment():
+        if (
+            not isinstance(data, dict)
+            or data.get("environment") != _environment()
+        ):
             raise ValueError("incompatible calibration environment")
-        rows, width, ops = (data.get(k) for k in ("rows", "width", "parallel_ops"))
+        rows, width, ops = (
+            data.get(k) for k in ("rows", "width", "parallel_ops")
+        )
         if (
             type(rows) is not int
             or type(width) is not int
@@ -94,21 +106,37 @@ class Schedule:
             or not isinstance(ops, list)
             or any(
                 not isinstance(k, str)
-                or (k not in _OPS and k not in ("triangular", "segment256", "lu8"))
+                or (
+                    k not in _OPS
+                    and k not in ("triangular", "segment256", "lu8")
+                )
                 for k in ops
             )
         ):
             raise ValueError("invalid schedule metadata")
         return cls(_environment(), rows, width, tuple(ops))
 
-    def triangular(self, a: Tensor, b: Tensor, *, out: Tensor | None = None) -> Tensor:
+    def triangular(
+        self, a: Tensor, b: Tensor, *, out: Tensor | None = None
+    ) -> Tensor:
         """Apply the lower triangular solve schedule for an exact (order, RHS count)."""
-        if not isinstance(a, Tensor) or not isinstance(b, Tensor) or b.ndim != 2:
+        if (
+            not isinstance(a, Tensor)
+            or not isinstance(b, Tensor)
+            or b.ndim != 2
+        ):
             raise TypeError("expected dense matrix operands")
-        return solve_triangular(a, b, parallel=self.parallel("triangular", b.shape), out=out)
+        return solve_triangular(
+            a, b, parallel=self.parallel("triangular", b.shape), out=out
+        )
 
     def segment_sum(
-        self, values: Tensor, ids: Tensor, segments: int, *, out: Tensor | None = None
+        self,
+        values: Tensor,
+        ids: Tensor,
+        segments: int,
+        *,
+        out: Tensor | None = None,
     ) -> Tensor:
         """Use a measured tiled schedule only for 256 groups and the calibrated value shape."""
         tiled = segments == 256 and self.parallel("segment256", values.shape)
@@ -121,7 +149,9 @@ class Schedule:
         if not isinstance(a, Tensor) or a.ndim not in (2, 3):
             raise TypeError("expected a matrix or matrix batch")
         key = (1 if a.ndim == 2 else a.shape[0], a.shape[-1])
-        return batched_lu(a, panel=8 if self.parallel("lu8", key) else 16, out=out)
+        return batched_lu(
+            a, panel=8 if self.parallel("lu8", key) else 16, out=out
+        )
 
     def parallel(self, operation: str, shape: tuple[int, ...]) -> bool:
         """Require exact shape and environment; unmatched requests stay serial."""
@@ -131,11 +161,17 @@ class Schedule:
             and operation in self.parallel_ops
         )
 
-    def apply(self, operation: str, x: Tensor, *, out: Tensor | None = None) -> Tensor:
+    def apply(
+        self, operation: str, x: Tensor, *, out: Tensor | None = None
+    ) -> Tensor:
         """Apply a calibrated last-axis statistic or whole-matrix Frobenius norm."""
         if operation not in _OPS or not isinstance(x, Tensor):
-            raise TypeError("expected a supported reduction and a float32 Tensor")
-        return _OPS[operation](x, -1, parallel=self.parallel(operation, x.shape), out=out)
+            raise TypeError(
+                "expected a supported reduction and a float32 Tensor"
+            )
+        return _OPS[operation](
+            x, -1, parallel=self.parallel(operation, x.shape), out=out
+        )
 
 
 class ScheduleSet:
@@ -148,7 +184,10 @@ class ScheduleSet:
             raise NotADirectoryError(folder)
         for path in sorted(folder.glob("*.json")):
             data = json.loads(path.read_text(encoding="utf8"))
-            if not isinstance(data, dict) or data.get("environment") != _environment():
+            if (
+                not isinstance(data, dict)
+                or data.get("environment") != _environment()
+            ):
                 continue
             profile = Schedule.load(path)
             key = (profile.rows, profile.width)
@@ -156,10 +195,14 @@ class ScheduleSet:
                 raise ValueError(f"duplicate calibration for {key}")
             self._profiles[key] = profile
 
-    def apply(self, operation: str, x: Tensor, *, out: Tensor | None = None) -> Tensor:
+    def apply(
+        self, operation: str, x: Tensor, *, out: Tensor | None = None
+    ) -> Tensor:
         """Use an exact local match, otherwise the serial schedule."""
         if not isinstance(x, Tensor) or operation not in _OPS:
-            raise TypeError("expected a supported reduction and a float32 Tensor")
+            raise TypeError(
+                "expected a supported reduction and a float32 Tensor"
+            )
         profile = self._profiles.get(x.shape)
         if profile is None:
             return _OPS[operation](x, -1, parallel=False, out=out)
@@ -171,11 +214,18 @@ class ScheduleSet:
 
         if not isinstance(a, Tensor) or a.ndim not in (2, 3):
             raise TypeError("expected a matrix or matrix batch")
-        profile = self._profiles.get((1 if a.ndim == 2 else a.shape[0], a.shape[-1]))
+        profile = self._profiles.get(
+            (1 if a.ndim == 2 else a.shape[0], a.shape[-1])
+        )
         return profile.lu(a, out=out) if profile else batched_lu(a, out=out)
 
     def segment_sum(
-        self, values: Tensor, ids: Tensor, segments: int, *, out: Tensor | None = None
+        self,
+        values: Tensor,
+        ids: Tensor,
+        segments: int,
+        *,
+        out: Tensor | None = None,
     ) -> Tensor:
         """Route independent rows to measured grouping schedules."""
         profile = self._profiles.get(values.shape)
@@ -183,9 +233,15 @@ class ScheduleSet:
             return segment_sum(values, ids, segments, out=out)
         return profile.segment_sum(values, ids, segments, out=out)
 
-    def triangular(self, a: Tensor, b: Tensor, *, out: Tensor | None = None) -> Tensor:
+    def triangular(
+        self, a: Tensor, b: Tensor, *, out: Tensor | None = None
+    ) -> Tensor:
         """Route a lower triangular solve using the matching local profile."""
-        if not isinstance(a, Tensor) or not isinstance(b, Tensor) or b.ndim != 2:
+        if (
+            not isinstance(a, Tensor)
+            or not isinstance(b, Tensor)
+            or b.ndim != 2
+        ):
             raise TypeError("expected dense matrix operands")
         profile = self._profiles.get(b.shape)
         if profile is None:
@@ -196,7 +252,9 @@ class ScheduleSet:
 def _calibrate_lu(rows, width, reps):
     from .linalg import batched_lu
 
-    matrices = np.random.default_rng(45).standard_normal((rows, width, width), dtype=np.float32)
+    matrices = np.random.default_rng(45).standard_normal(
+        (rows, width, width), dtype=np.float32
+    )
     matrices += np.eye(width, dtype=np.float32) * np.sqrt(width) * 2
     with tensor(matrices) as batch, Tensor(batch.shape) as factors:
 
@@ -206,7 +264,9 @@ def _calibrate_lu(rows, width, reps):
         baseline, piv = factor(False)
         packed, perm = baseline.numpy(), piv.numpy()
         alternative_lu, other_perm = factor(True)
-        np.testing.assert_array_equal(packed.view("u4"), alternative_lu.numpy().view("u4"))
+        np.testing.assert_array_equal(
+            packed.view("u4"), alternative_lu.numpy().view("u4")
+        )
         np.testing.assert_array_equal(perm, other_perm.numpy())
         approx = (np.tril(packed, -1) + np.eye(width)) @ np.triu(packed)
         expected_lu = np.take_along_axis(matrices, perm[..., None], axis=1)
@@ -216,7 +276,9 @@ def _calibrate_lu(rows, width, reps):
         for metrics in (times, mad):
             metrics["panel16"] = metrics.pop("serial")
         return choose, dict(
-            median_us=times, mad_us=mad, max_abs_error=dict(panel8=error, panel16=error)
+            median_us=times,
+            mad_us=mad,
+            max_abs_error=dict(panel8=error, panel16=error),
         )
 
 
@@ -237,18 +299,27 @@ def _calibrate_grouped(x, host, reps):
         error = float(np.max(np.abs(serial - reference)))
         choose, times, mad = _measure(group, "tiled", reps)
         return choose, dict(
-            median_us=times, mad_us=mad, max_abs_error=dict(serial=error, tiled=error)
+            median_us=times,
+            mad_us=mad,
+            max_abs_error=dict(serial=error, tiled=error),
         )
 
 
 def _calibrate_triangular(x, host, reps):
-    rows, width = host.shape
+    rows = host.shape[0]
     lower = (
-        np.tril(np.random.default_rng(43).standard_normal((rows, rows), dtype=np.float32), -1)
+        np.tril(
+            np.random.default_rng(43).standard_normal(
+                (rows, rows), dtype=np.float32
+            ),
+            -1,
+        )
         / rows
     )
     np.fill_diagonal(lower, 1.0)
-    expected = np.linalg.solve(lower.astype(np.float64), host.astype(np.float64))
+    expected = np.linalg.solve(
+        lower.astype(np.float64), host.astype(np.float64)
+    )
     with tensor(lower) as a, Tensor(x.shape) as solution:
 
         def solve(p):
@@ -277,17 +348,27 @@ def calibrate(
     """Compare warmed, completed schedules with independent float64 references."""
     rows, width, reps = map(index, (rows, width, reps))
     if min(rows, width, reps) < 1 or rows * width >= 2**32:
-        raise ValueError("expected positive dimensions and repetitions within indexing limits")
+        raise ValueError(
+            "expected positive dimensions and repetitions within indexing limits"
+        )
     if lu and (width > 512 or rows * width * width > 2**23):
-        raise ValueError("LU calibration requires order <=512 and at most 2**23 elements")
+        raise ValueError(
+            "LU calibration requires order <=512 and at most 2**23 elements"
+        )
     if grouped and width > 4096:
         raise ValueError("grouping calibration requires width <= 4096")
     if triangular and rows > 2048:
         raise ValueError("triangular calibration is limited to order 2048")
-    host = np.random.default_rng(42).standard_normal((rows, width), dtype=np.float32)
+    host = np.random.default_rng(42).standard_normal(
+        (rows, width), dtype=np.float32
+    )
     reports = {}
     chosen = []
-    with tensor(host) as x, Tensor((rows,)) as rows_out, Tensor((1,)) as scalar_out:
+    with (
+        tensor(host) as x,
+        Tensor((rows,)) as rows_out,
+        Tensor((1,)) as scalar_out,
+    ):
         for name, fn in _OPS.items():
             if name == "norm" and not dense:
                 continue
@@ -298,22 +379,34 @@ def calibrate(
             alternative = "simd" if name in ("variance", "std") else "tree"
             errors = {}
             for mode in ("serial", alternative):
-                actual = fn(x, 1, parallel=mode == alternative, out=out).numpy()
+                actual = fn(
+                    x, 1, parallel=mode == alternative, out=out
+                ).numpy()
                 if name == "sum":
                     bound = (
-                        4 * np.finfo(np.float32).eps * np.abs(host).sum(axis=1, dtype=np.float64)
+                        4
+                        * np.finfo(np.float32).eps
+                        * np.abs(host).sum(axis=1, dtype=np.float64)
                     )
                     if not np.all(np.abs(actual - ref) <= bound):
-                        raise ArithmeticError("sum exceeds input-scaled error bound")
+                        raise ArithmeticError(
+                            "sum exceeds input-scaled error bound"
+                        )
                 else:
-                    np.testing.assert_allclose(actual, ref, rtol=2e-5, atol=2e-6)
+                    np.testing.assert_allclose(
+                        actual, ref, rtol=2e-5, atol=2e-6
+                    )
                 errors[mode] = float(np.max(np.abs(actual - ref)))
             choose, times, mad = _measure(
-                lambda p: fn(x, 1, parallel=p, out=out), alternative, reps
+                lambda p, op=fn, dst=out: op(x, 1, parallel=p, out=dst),
+                alternative,
+                reps,
             )
             if choose:
                 chosen.append(name)
-            reports[name] = dict(median_us=times, mad_us=mad, max_abs_error=errors)
+            reports[name] = dict(
+                median_us=times, mad_us=mad, max_abs_error=errors
+            )
         if lu:
             choose, reports["lu"] = _calibrate_lu(rows, width, reps)
             if choose:
@@ -323,7 +416,9 @@ def calibrate(
             if choose:
                 chosen.append("segment256")
         if triangular:
-            choose, reports["triangular"] = _calibrate_triangular(x, host, reps)
+            choose, reports["triangular"] = _calibrate_triangular(
+                x, host, reps
+            )
             if choose:
                 chosen.append("triangular")
     return Schedule(_environment(), rows, width, tuple(chosen)), reports

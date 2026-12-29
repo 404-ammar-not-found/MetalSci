@@ -8,9 +8,17 @@ import mlx.core as mx
 from ._capi._runtime import _bind
 from .optimize import FitResult
 from .optimize._policy import _dimensions
+from ._integrations.mlx_bootstrap import BootstrapResult, bootstrap
 from ._integrations.mlx_grad import fit_params
+from ._integrations.mlx_peaks import fit_peaks
 
-__all__ = ["curve_fit", "fit_params"]
+__all__ = (
+    "curve_fit",
+    "fit_params",
+    "bootstrap",
+    "BootstrapResult",
+    "fit_peaks",
+)
 
 
 @cache
@@ -32,9 +40,14 @@ def _kernel():
 
 def curve_fit(model, x, y, initial, *, max_iter=40):
     """Same contract as metalsci.optimize.curve_fit, returning lazy MLX arrays."""
-    x, y, initial = (a if isinstance(a, mx.array) else mx.array(a) for a in (x, y, initial))
+    x, y, initial = (
+        a if isinstance(a, mx.array) else mx.array(a) for a in (x, y, initial)
+    )
     if any(
-        not (mx.issubdtype(a.dtype, mx.integer) or mx.issubdtype(a.dtype, mx.floating))
+        not (
+            mx.issubdtype(a.dtype, mx.integer)
+            or mx.issubdtype(a.dtype, mx.floating)
+        )
         for a in (x, y, initial)
     ):
         raise TypeError("expected real numeric arrays")
@@ -50,9 +63,3 @@ def curve_fit(model, x, y, initial, *, max_iter=40):
         stream=mx.gpu,
     )
     return FitResult(*outputs, backend="mlx", objective=outputs[1])
-
-
-from ._integrations.mlx_bootstrap import BootstrapResult, bootstrap
-from ._integrations.mlx_peaks import fit_peaks
-
-__all__ += ["bootstrap", "BootstrapResult", "fit_peaks"]

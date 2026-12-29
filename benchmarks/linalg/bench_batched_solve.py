@@ -20,6 +20,7 @@ Both GPU paths are reported, because they answer different questions:
 
 Run: .venv/bin/python benchmarks/linalg/bench_batched_solve.py
 """
+
 from __future__ import annotations
 
 
@@ -52,7 +53,9 @@ def time_resident(A, rhs, *, spd=False):
     bA = metalsci.DeviceBuffer.from_numpy(A.ravel())
     bR = metalsci.DeviceBuffer.from_numpy(rhs.ravel())
     bX = metalsci.DeviceBuffer.from_numpy(np.zeros(batch * n, np.float32))
-    return best(lambda: metalsci.batched_solve_resident(bA, bR, bX, batch, n, spd=spd))
+    return best(
+        lambda: metalsci.batched_solve_resident(bA, bR, bX, batch, n, spd=spd)
+    )
 
 
 def time_lu(A, rhs):
@@ -63,8 +66,10 @@ def time_lu(A, rhs):
 
 def throughput(batch: int) -> None:
     print(f"\n=== throughput at batch = {batch:,} (systems/second) ===\n")
-    hdr = (f"{'n':>3} {'GPU host':>11} {'resident LU':>12} {'resident SPD':>13} "
-           f"{'C loop':>11} {'res vs C':>9} {'SPD gain':>9}")
+    hdr = (
+        f"{'n':>3} {'GPU host':>11} {'resident LU':>12} {'resident SPD':>13} "
+        f"{'C loop':>11} {'res vs C':>9} {'SPD gain':>9}"
+    )
     print(hdr)
     print("-" * len(hdr))
 
@@ -75,15 +80,19 @@ def throughput(batch: int) -> None:
         Aspd = A @ A.transpose(0, 2, 1) + n * np.eye(n, dtype=np.float32)
         t_spd = time_resident(Aspd, rhs, spd=True)
 
-        print(f"{n:>3} {batch/t_gpu:>11.3e} {batch/t_res:>12.3e} {batch/t_spd:>13.3e} "
-              f"{batch/t_c:>11.3e} {t_c/t_res:>8.1f}x {t_res/t_spd:>8.2f}x")
+        print(
+            f"{n:>3} {batch / t_gpu:>11.3e} {batch / t_res:>12.3e} {batch / t_spd:>13.3e} "
+            f"{batch / t_c:>11.3e} {t_c / t_res:>8.1f}x {t_res / t_spd:>8.2f}x"
+        )
 
 
 def crossover(n: int = 6) -> None:
     """Below some batch the command-buffer round trip costs more than the whole solve."""
     print(f"\n=== crossover in batch size (n = {n}) ===\n")
-    hdr = (f"{'batch':>9} {'GPU host':>9} {'resident':>9} {'C loop':>9} {'numpy':>9} "
-           f"{'host wins':>10} {'res wins':>9}")
+    hdr = (
+        f"{'batch':>9} {'GPU host':>9} {'resident':>9} {'C loop':>9} {'numpy':>9} "
+        f"{'host wins':>10} {'res wins':>9}"
+    )
     print(hdr)
     print("-" * len(hdr))
     for batch in (64, 256, 1024, 4096, 16384, 65536, 262144):
@@ -91,20 +100,32 @@ def crossover(n: int = 6) -> None:
         t_gpu, t_c, t_res = time_lu(A, rhs)
         t_np = best(lambda: np.linalg.solve(A, rhs[..., None]))
         cpu_best = min(t_c, t_np)
-        print(f"{batch:>9,} {t_gpu*1e3:>8.3f} {t_res*1e3:>8.3f} {t_c*1e3:>8.3f} "
-              f"{t_np*1e3:>8.3f} {'yes' if t_gpu < cpu_best else 'no':>10} "
-              f"{'yes' if t_res < cpu_best else 'no':>9}")
+        print(
+            f"{batch:>9,} {t_gpu * 1e3:>8.3f} {t_res * 1e3:>8.3f} {t_c * 1e3:>8.3f} "
+            f"{t_np * 1e3:>8.3f} {'yes' if t_gpu < cpu_best else 'no':>10} "
+            f"{'yes' if t_res < cpu_best else 'no':>9}"
+        )
 
 
 def main() -> None:
     print("device:", metalsci.device_name())
     throughput(1 << 16)
     crossover()
-    print("\nResidency matters far more here than for matmul: these kernels do well")
-    print("under one FLOP per byte, so the host copies cost about as much as the solve.")
-    print("Keeping data on the device is worth ~2.4x and moves the crossover down.")
-    print("\nAbove n=8 this op raises. Apple's batched MPSMatrixDecompositionLU wins")
-    print("there (measured 2.4x at n=12, 54x at n=32), so use numpy or MPS instead.")
+    print(
+        "\nResidency matters far more here than for matmul: these kernels do well"
+    )
+    print(
+        "under one FLOP per byte, so the host copies cost about as much as the solve."
+    )
+    print(
+        "Keeping data on the device is worth ~2.4x and moves the crossover down."
+    )
+    print(
+        "\nAbove n=8 this op raises. Apple's batched MPSMatrixDecompositionLU wins"
+    )
+    print(
+        "there (measured 2.4x at n=12, 54x at n=32), so use numpy or MPS instead."
+    )
 
 
 if __name__ == "__main__":

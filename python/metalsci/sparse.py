@@ -12,12 +12,15 @@ from ._validation import dimensions, real_array
 from .dtypes import int32, sparse_product
 from .errors import ShapeError
 
-__all__ = ["CSR", "coo", "cg", "CGResult"]
+__all__ = ("CSR", "coo", "cg", "CGResult")
 
 
 def _indices(x):
     a = np.asarray(x)
-    if a.ndim != 1 or (a.size and (a.dtype.kind not in "iu" or a.min() < 0 or a.max() >= 2**31)):
+    if a.ndim != 1 or (
+        a.size
+        and (a.dtype.kind not in "iu" or a.min() < 0 or a.max() >= 2**31)
+    ):
         raise ShapeError("expected nonnegative int32-compatible indices")
     return np.ascontiguousarray(a, dtype=int32)
 
@@ -39,7 +42,11 @@ class CSR:
         self._shape = _shape(shape)
         ptr, col = _indices(indptr), _indices(indices)
         values = np.ascontiguousarray(real_array(data), dtype=np.float32)
-        if ptr.size != self.shape[0] + 1 or values.shape != col.shape or col.size >= 2**31:
+        if (
+            ptr.size != self.shape[0] + 1
+            or values.shape != col.shape
+            or col.size >= 2**31
+        ):
             raise ShapeError("inconsistent CSR arrays")
         self.nnz = col.size
         self._matrix = Sparse(self.shape, ptr, col, values)
@@ -56,12 +63,20 @@ class CSR:
         self._matrix.ilu0(result._buffer())
         return result
 
-    def matmul(self, x: Tensor, *, out: Tensor | None = None, schedule: str = "stored") -> Tensor:
+    def matmul(
+        self, x: Tensor, *, out: Tensor | None = None, schedule: str = "stored"
+    ) -> Tensor:
         """Multiply by a dense vector or column-stacked matrix on the GPU."""
-        if not isinstance(x, Tensor) or x.ndim not in (1, 2) or x.shape[0] != self.shape[1]:
+        if (
+            not isinstance(x, Tensor)
+            or x.ndim not in (1, 2)
+            or x.shape[0] != self.shape[1]
+        ):
             raise ShapeError("expected dense [cols] or [cols, rhs]")
         source = x._buffer()
-        result, target = prepare_output((self.shape[0], *x.shape[1:]), out, source)
+        result, target = prepare_output(
+            (self.shape[0], *x.shape[1:]), out, source
+        )
         mode = ("stored", "length", "auto").index(schedule)
         self._matrix.multiply(source, target, mode)
         return result

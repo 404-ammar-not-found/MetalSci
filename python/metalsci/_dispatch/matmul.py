@@ -30,8 +30,12 @@ _IMPLEMENTATIONS = MappingProxyType(
         "auto": _Implementation(_capi.matmul_auto),
     }
 )
-HOST_MATMUL = MappingProxyType({k: v.host for k, v in _IMPLEMENTATIONS.items()})
-RESIDENT_MATMUL = tuple(k for k, v in _IMPLEMENTATIONS.items() if v.resident is not None)
+HOST_MATMUL = MappingProxyType(
+    {k: v.host for k, v in _IMPLEMENTATIONS.items()}
+)
+RESIDENT_MATMUL = tuple(
+    k for k, v in _IMPLEMENTATIONS.items() if v.resident is not None
+)
 
 
 def _matrix(x: Tensor | StridedView):
@@ -40,11 +44,18 @@ def _matrix(x: Tensor | StridedView):
     rows, cols = x.shape
     buf = x._owner._buffer()
     if x._offset or buf.nelem != rows * cols:
-        raise ShapeError("MPS requires full storage; use contiguous() for slices")
+        raise ShapeError(
+            "MPS requires full storage; use contiguous() for slices"
+        )
     for trans, strides in ((False, (cols, 1)), (True, (1, rows))):
-        if all(n == 1 or s == t for n, s, t in zip(x.shape, x.strides, strides)):
+        if all(
+            n == 1 or s == t
+            for n, s, t in zip(x.shape, x.strides, strides, strict=True)
+        ):
             return buf, trans
-    raise ShapeError("MPS requires dense or transposed storage; use contiguous()")
+    raise ShapeError(
+        "MPS requires dense or transposed storage; use contiguous()"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,20 +82,30 @@ class MatmulPlan:
         dims = (m, k, n)
         backend = "mps" if self.device in ("auto", "gpu") else self.device
         if backend not in RESIDENT_MATMUL:
-            raise BackendError(f"resident matmul requires {RESIDENT_MATMUL}, got {self.device!r}")
+            raise BackendError(
+                f"resident matmul requires {RESIDENT_MATMUL}, got {self.device!r}"
+            )
         object.__setattr__(self, "shape", dims)
         object.__setattr__(self, "backend", backend)
         object.__setattr__(self, "_kernel", _IMPLEMENTATIONS[backend].resident)
 
     def execute(
-        self, a: Tensor | StridedView, b: Tensor | StridedView, *, out: Tensor | None = None
+        self,
+        a: Tensor | StridedView,
+        b: Tensor | StridedView,
+        *,
+        out: Tensor | None = None,
     ) -> Tensor:
         """Compute a @ b without host copies. Reuse out or allocate a fresh result."""
         m, k, n = self.shape
-        if not isinstance(a, (Tensor, StridedView)) or not isinstance(b, (Tensor, StridedView)):
+        if not isinstance(a, (Tensor, StridedView)) or not isinstance(
+            b, (Tensor, StridedView)
+        ):
             raise TypeError("resident matmul requires two Tensor inputs")
         if a.shape != (m, k) or b.shape != (k, n):
-            raise ShapeError(f"expected {(m, k)} @ {(k, n)}, got {a.shape} @ {b.shape}")
+            raise ShapeError(
+                f"expected {(m, k)} @ {(k, n)}, got {a.shape} @ {b.shape}"
+            )
         if isinstance(a, StridedView) or isinstance(b, StridedView):
             if self.backend != "mps":
                 raise BackendError("matrix views require MPS")
@@ -92,7 +113,11 @@ class MatmulPlan:
             right, tb = _matrix(b)
             out, target = prepare_output((m, n), out, left, right)
             native.single(
-                MATMUL.opcode, left, right, target, **matrix_instruction(self.shape, ta, tb)
+                MATMUL.opcode,
+                left,
+                right,
+                target,
+                **matrix_instruction(self.shape, ta, tb),
             )
             return out
         left, right = a._buffer(), b._buffer()
@@ -100,17 +125,25 @@ class MatmulPlan:
         try:
             self._kernel(left, right, target, m, k, n)
         except RuntimeError as exc:
-            raise ExecutionError(f"{self.backend} matmul {self.shape} failed: {exc}") from exc
+            raise ExecutionError(
+                f"{self.backend} matmul {self.shape} failed: {exc}"
+            ) from exc
         return out
 
 
-def matmul_plan(shape: tuple[int, int, int], *, device: str = "auto") -> MatmulPlan:
+def matmul_plan(
+    shape: tuple[int, int, int], *, device: str = "auto"
+) -> MatmulPlan:
     """Resolve a blocking GPU product once; shape is (M, K, N), not a batch."""
     return MatmulPlan(shape, device)
 
 
-def plan_for(a: Tensor | StridedView, b: Tensor | StridedView, device: str) -> MatmulPlan:
-    if not isinstance(a, (Tensor, StridedView)) or not isinstance(b, (Tensor, StridedView)):
+def plan_for(
+    a: Tensor | StridedView, b: Tensor | StridedView, device: str
+) -> MatmulPlan:
+    if not isinstance(a, (Tensor, StridedView)) or not isinstance(
+        b, (Tensor, StridedView)
+    ):
         raise TypeError(
             "mixed residency: upload both inputs with tensor() or download with numpy()"
         )

@@ -42,9 +42,15 @@ def _validate_loss(name, scale, covariance) -> tuple[_Loss, float]:
     else:
         raise ValueError("invalid loss")
     if covariance and loss.robust:
-        raise ValueError("ordinary least-squares covariance is not valid for robust losses")
+        raise ValueError(
+            "ordinary least-squares covariance is not valid for robust losses"
+        )
     value = np.asarray(scale)
-    if value.ndim or value.dtype.kind not in "iuf" or not 0 < float(value) < np.inf:
+    if (
+        value.ndim
+        or value.dtype.kind not in "iuf"
+        or not 0 < float(value) < np.inf
+    ):
         raise ValueError("f_scale must be a finite positive scalar")
     return loss, float(value)
 
@@ -62,7 +68,9 @@ def _dimensions(model, x, y, initial, max_iter):
     n = 4 if model == "gaussian" else 3
     limit = _fit_iterations(max_iter)
     if x.ndim != 1 or x.size < n or y.ndim < 1 or y.shape[-1] != x.size:
-        raise ValueError(f"x must be [samples] and y [..., samples], with samples >= {n}")
+        raise ValueError(
+            f"x must be [samples] and y [..., samples], with samples >= {n}"
+        )
     shape = y.shape[:-1]
     if not initial.ndim or initial.shape[-1] != n:
         raise ValueError(f"initial must have {n} parameters per curve")
@@ -92,32 +100,56 @@ def _select_route(
     uses the default policy, and forced backends must never fall back.
     """
     custom = callable(model)
-    extended = model == "voigt" or covariance or weights is not None or bounds is not None
+    extended = (
+        model == "voigt"
+        or covariance
+        or weights is not None
+        or bounds is not None
+    )
     advanced = custom or loss.robust
-    requested = {"f32": "metal", "f64": "scipy", "refined": "hybrid"}.get(precision)
-    plain = not advanced and not extended and model in ("gaussian", "exponential")
+    requested = {"f32": "metal", "f64": "scipy", "refined": "hybrid"}.get(
+        precision
+    )
+    plain = (
+        not advanced and not extended and model in ("gaussian", "exponential")
+    )
     if backend == "auto" and plain and precision is None:
         from ._cpu import prefer_cpu
 
-        if prefer_cpu(model, math.prod(shape[:-1]), shape[-1], max_iter, automatic):
+        if prefer_cpu(
+            model, math.prod(shape[:-1]), shape[-1], max_iter, automatic
+        ):
             backend = "cpu"
     if backend in (None, "auto"):
         backend = requested or ("scipy" if advanced else "metal")
     if backend == "cpu":
         if not plain or precision == "refined":
-            raise ValueError("cpu supports only plain gaussian and exponential fits in f32 or f64")
+            raise ValueError(
+                "cpu supports only plain gaussian and exponential fits in f32 or f64"
+            )
         return "cpu"
     if requested and backend != requested:
         raise ValueError("backend and precision disagree")
-    if backend == "metal" and not custom and loss.robust and loss.metal_code is not None:
-        if not float(np.finfo(np.float32).tiny) <= f_scale <= float(np.finfo(np.float32).max):
+    if (
+        backend == "metal"
+        and not custom
+        and loss.robust
+        and loss.metal_code is not None
+    ):
+        if (
+            not float(np.finfo(np.float32).tiny)
+            <= f_scale
+            <= float(np.finfo(np.float32).max)
+        ):
             raise ValueError("f_scale must be a positive normal float32")
         return "metal_extended"
     if advanced and backend != "scipy":
         raise ValueError('this model or option requires backend="scipy"')
     if backend == "hybrid":
         if not plain:
-            raise ValueError("hybrid supports plain gaussian and exponential only")
+            raise ValueError(
+                "hybrid supports plain gaussian and exponential only"
+            )
         return "hybrid"
     if backend == "scipy":
         return "scipy"

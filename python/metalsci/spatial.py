@@ -9,7 +9,7 @@ from ._core.integer import IntTensor
 from ._core.tensor import Tensor
 from .errors import ShapeError
 
-__all__ = ["cdist", "topk"]
+__all__ = ("cdist", "topk")
 
 _METRICS = {"sqeuclidean": 0, "euclidean": 1, "cosine": 2, "inner_product": 3}
 
@@ -27,7 +27,20 @@ def _metric(name):
     return _METRICS[name]
 
 
-def _scores(q, db, metric, k=None):
+def _check_search(rows, count, width, k):
+    if (
+        rows < 1
+        or max(rows, count, width) >= 2**31
+        or max(rows * width, count * width) >= 2**32
+    ):
+        raise ShapeError("invalid spatial dimensions or indexing limits")
+    if k is not None and not 1 <= k <= min(count, 32):
+        raise ShapeError("k must be between 1 and min(32, candidate count)")
+    if rows * (count if k is None else k) >= 2**32:
+        raise ShapeError("spatial output exceeds indexing limits")
+
+
+def _scores(q, db, metric, k=None, norms=None):
     rows = prod(q.shape[:-1])
     if db is None:
         count, width = q.shape[-1], 1
@@ -35,13 +48,10 @@ def _scores(q, db, metric, k=None):
         count, width = db.shape
         if width != q.shape[1]:
             raise ShapeError("feature counts differ")
-    if max(rows, count, width) >= 2**31 or max(q.size, count * width) >= 2**32:
+    _check_search(rows, count, width, k)
+    if db is None and q.size >= 2**32:
         raise ShapeError("spatial input exceeds indexing limits")
-    if k is not None and not 1 <= k <= min(count, 32):
-        raise ShapeError("k must be between 1 and min(32, candidate count)")
     shape = (*q.shape[:-1], count if k is None else k)
-    if prod(shape) >= 2**32:
-        raise ShapeError("spatial output exceeds indexing limits")
     values = Tensor(shape)
     ids = IntTensor(shape) if k is not None else None
     spatial.run(
@@ -54,6 +64,7 @@ def _scores(q, db, metric, k=None):
         db._buffer() if db is not None else None,
         values._buffer(),
         ids._live() if ids is not None else None,
+        norms._buffer() if norms is not None else None,
     )
     if ids is None:
         return values
@@ -66,7 +77,11 @@ def cdist(x, y, metric="euclidean"):
     Metrics: euclidean, sqeuclidean, cosine (distance), inner_product (similarity).
     """
     result = _scores(_matrix(x), _matrix(y), _metric(metric))
-    return result if isinstance(x, Tensor) or isinstance(y, Tensor) else result.numpy()
+    return (
+        result
+        if isinstance(x, Tensor) or isinstance(y, Tensor)
+        else result.numpy()
+    )
 
 
 def topk(x, k, *, largest=True):
@@ -74,4 +89,8 @@ def topk(x, k, *, largest=True):
     k = index(k)
     data = x if isinstance(x, Tensor) else tensor(x)
     values, ids = _scores(data, None, 5 if largest else 4, k)
-    return (values, ids) if isinstance(x, Tensor) else (values.numpy(), ids.numpy())
+    return (
+        (values, ids)
+        if isinstance(x, Tensor)
+        else (values.numpy(), ids.numpy())
+    )

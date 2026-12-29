@@ -13,7 +13,9 @@ def test_missing_and_individual(device):
     p = np.array([np.eye(2), 2 * np.eye(2)])
     result = ms.kalman_filter(z, *args, p, missing="skip", device=device)
     np.testing.assert_allclose(
-        result.states, [[[0.5, 0], [0, 4 / 3]], [[0.5, 0], [2, 2.4]]], rtol=2e-6
+        result.states,
+        [[[0.5, 0], [0, 4 / 3]], [[0.5, 0], [2, 2.4]]],
+        rtol=2e-6,
     )
     np.testing.assert_allclose(result.covariances[1, 1], np.diag([2 / 3, 0.4]))
     smooth = ms.control.rts_smooth(result, args[0], args[2])
@@ -23,9 +25,13 @@ def test_missing_and_individual(device):
 
 
 def test_rts_shared():
-    fit = ms.kalman_filter([[[1], [3]], [[2], [4]]], [[1]], [[1]], [[0]], [[1]], [0], [[1]])
+    fit = ms.kalman_filter(
+        [[[1], [3]], [[2], [4]]], [[1]], [[1]], [[0]], [[1]], [0], [[1]]
+    )
     smooth = ms.control.rts_smooth(fit, [[1]], [[0]])
-    np.testing.assert_allclose(smooth.states[:, :, 0], [[1, 7 / 3], [1, 7 / 3]])
+    np.testing.assert_allclose(
+        smooth.states[:, :, 0], [[1, 7 / 3], [1, 7 / 3]]
+    )
     np.testing.assert_allclose(smooth.covariances, np.full((2, 1, 1), 1 / 3))
     assert fit.states[0, 0, 0] == 0.5
 
@@ -39,16 +45,26 @@ def test_nonlinear_linear_limit(method):
     expected = ms.kalman_filter(z, f, h, *args, device="cpu")
     kw = {}
     if method == "extended_kalman":
-        kw = dict(transition_jacobian=lambda x: f, observation_jacobian=lambda x: h)
-    result = getattr(ms.control, method)(z, lambda x: f @ x, lambda x: h @ x, *args, **kw)
+        kw = dict(
+            transition_jacobian=lambda x: f, observation_jacobian=lambda x: h
+        )
+    result = getattr(ms.control, method)(
+        z, lambda x: f @ x, lambda x: h @ x, *args, **kw
+    )
     np.testing.assert_allclose(result.states, expected.states, atol=1e-12)
-    np.testing.assert_allclose(result.covariances, expected.covariances, atol=1e-12)
+    np.testing.assert_allclose(
+        result.covariances, expected.covariances, atol=1e-12
+    )
 
 
 def test_particle_weights_and_replay():
     def run():
         return ms.control.particle_filter(
-            [1, 1], [[0], [2]], lambda x, rng: x, lambda x, z: np.log([0.25, 0.75]), seed=4
+            [1, 1],
+            [[0], [2]],
+            lambda x, rng: x,
+            lambda x, z: np.log([0.25, 0.75]),
+            seed=4,
         )
 
     result = run()
@@ -82,6 +98,8 @@ def test_hmm_enumeration():
 def test_warping():
     assert ms.sequence.dtw([0, 1, 2], [0, 1, 1, 2]) == 0
     x = [[1, 2], [2, 3], [1, 0]]
-    assert ms.sequence.dtw(x, np.zeros_like(x), window=0) == pytest.approx(np.linalg.norm(x))
+    assert ms.sequence.dtw(x, np.zeros_like(x), window=0) == pytest.approx(
+        np.linalg.norm(x)
+    )
     with pytest.raises(ValueError):
         ms.sequence.dtw([1], [1, 2], window=0)

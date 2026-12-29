@@ -35,8 +35,16 @@ class PeakLayout:
 
     def dimensions(self, x, y):
         n = self.parameters
-        if x.ndim != 1 or x.size < n or not y.ndim or y.shape[-1] != x.size or not y.size:
-            raise ValueError(f"expected x[samples], y[..., samples], samples >= {n}")
+        if (
+            x.ndim != 1
+            or x.size < n
+            or not y.ndim
+            or y.shape[-1] != x.size
+            or not y.size
+        ):
+            raise ValueError(
+                f"expected x[samples], y[..., samples], samples >= {n}"
+            )
         m, batch = x.size, y.size // x.size
         if batch * max(m, 32) > 2**31 - 1:
             raise ValueError("oversized batch")

@@ -33,7 +33,9 @@ def _submission():
             *error_args,
         )
     except AttributeError as exc:
-        raise RuntimeError("rebuild libmetalsci for asynchronous MPS support") from exc
+        raise RuntimeError(
+            "rebuild libmetalsci for asynchronous MPS support"
+        ) from exc
 
 
 class MetalJob:

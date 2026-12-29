@@ -41,6 +41,31 @@ def test_flat_api_is_reexported_without_wrappers():
     assert ms.devices() == ("mps", "metal", "cpu", "auto")
 
 
+def test_mnist_download_isolated_staging(tmp_path, monkeypatch):
+    from io import BytesIO
+    from metalsci import data
+
+    target = tmp_path / "images.gz"
+    target.write_bytes(b"previous")
+    other = tmp_path / "images.gz.part"
+    other.write_bytes(b"another writer")
+
+    def interrupted(url, timeout):
+        raise OSError("network unavailable")
+
+    monkeypatch.setattr(data.urllib.request, "urlopen", interrupted)
+    with pytest.raises(RuntimeError, match="network unavailable"):
+        data._download(target.name, str(target))
+    assert target.read_bytes() == b"previous"
+    monkeypatch.setattr(
+        data.urllib.request, "urlopen", lambda url, timeout: BytesIO(b"new")
+    )
+    data._download(target.name, str(target))
+    assert target.read_bytes() == b"new"
+    assert other.read_bytes() == b"another writer"
+    assert set(tmp_path.iterdir()) == {target, other}
+
+
 def test_numpy_only_install(tmp_path):
     # A fresh interpreter catches eager imports hidden by pytest's module cache.
     subprocess.run(
@@ -68,7 +93,8 @@ else:
 
 
 @pytest.mark.parametrize(
-    "backend", [_capi.matmul, _capi.matmul_mps, _capi.matmul_cpu, _capi.matmul_auto]
+    "backend",
+    [_capi.matmul, _capi.matmul_mps, _capi.matmul_cpu, _capi.matmul_auto],
 )
 def test_incompatible_shapes_never_reach_native_matmul(backend):
     with pytest.raises(ValueError, match="compatible matrices"):
@@ -89,7 +115,9 @@ def test_native_error_does_not_return_uninitialized_output(monkeypatch):
         ms.matmul([1], [1])
 
 
-@pytest.mark.parametrize("product", [ms.linalg.matmul_resident, ms.linalg.matmul_resident_mps])
+@pytest.mark.parametrize(
+    "product", [ms.linalg.matmul_resident, ms.linalg.matmul_resident_mps]
+)
 def test_resident_product_and_cleanup(product):
     a = np.arange(6, dtype=np.float32).reshape(2, 3)
     with ms.DeviceBuffer.from_numpy(a) as x, ms.DeviceBuffer(4) as out:

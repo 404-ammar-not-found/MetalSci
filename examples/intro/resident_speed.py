@@ -24,7 +24,9 @@ def timed(fn, iters):
 
 def main():
     print("Metal GPU:", ms.device_name())
-    print(f"{'N':>6} {'MPS (resident)':>16} {'CPU (Accelerate)':>18} {'MPS/CPU':>8}")
+    print(
+        f"{'N':>6} {'MPS (resident)':>16} {'CPU (Accelerate)':>18} {'MPS/CPU':>8}"
+    )
     for n in (512, 1024, 2048, 4096):
         a = np.random.randn(n, n).astype(np.float32)
         b = np.random.randn(n, n).astype(np.float32)
@@ -36,12 +38,17 @@ def main():
             ms.DeviceBuffer.from_numpy(b) as db,
             ms.DeviceBuffer(n * n) as dc,
         ):
-            mps = timed(lambda: ms.linalg.matmul_resident_mps(da, db, dc, n, n, n), iterations)
+            mps = timed(
+                lambda: ms.linalg.matmul_resident_mps(da, db, dc, n, n, n),
+                iterations,
+            )
         cpu = timed(lambda: ms.linalg.matmul_cpu(a, b), iterations)
 
-        f = 2 * n ** 3
+        f = 2 * n**3
         winner = "GPU wins" if mps < cpu else "cpu wins"
-        print(f"{n:6d} {f/mps/1e9:12.0f} GF/s {f/cpu/1e9:14.0f} GF/s {cpu/mps:7.2f}x  {winner}")
+        print(
+            f"{n:6d} {f / mps / 1e9:12.0f} GF/s {f / cpu / 1e9:14.0f} GF/s {cpu / mps:7.2f}x  {winner}"
+        )
 
 
 if __name__ == "__main__":

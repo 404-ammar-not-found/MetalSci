@@ -34,7 +34,9 @@ def _matmul2d(fn, a, b, *, used=None):
     m, k, n = matrix_product(a.shape, b.shape)
     c = np.empty((m, n), dtype=np.float32)
     extra = () if used is None else (ctypes.byref(used),)
-    rc = fn(_ptr(a), _ptr(b), _ptr(c), c_int64(m), c_int64(k), c_int64(n), *extra)
+    rc = fn(
+        _ptr(a), _ptr(b), _ptr(c), c_int64(m), c_int64(k), c_int64(n), *extra
+    )
     if rc:  # The CPU function returns void; Metal and auto return a status.
         raise RuntimeError(f"{fn.__name__} failed (rc={rc})")
     return c

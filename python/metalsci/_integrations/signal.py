@@ -14,7 +14,9 @@ def _run(op, device, *inputs, keep=False):
     if device not in ("auto", "cpu", "metal"):
         raise ValueError("device must be 'auto', 'cpu' or 'metal'")
     if resident and device == "cpu":
-        raise ValueError("convert MLX inputs to NumPy explicitly for CPU execution")
+        raise ValueError(
+            "convert MLX inputs to NumPy explicitly for CPU execution"
+        )
     gpu = resident or device == "metal"
     if gpu:
         import mlx.core as mx
@@ -24,12 +26,17 @@ def _run(op, device, *inputs, keep=False):
 
     def prepare(a):
         if gpu and isinstance(a, mx.array):
-            if not (mx.issubdtype(a.dtype, mx.floating) or mx.issubdtype(a.dtype, mx.integer)):
+            if not (
+                mx.issubdtype(a.dtype, mx.floating)
+                or mx.issubdtype(a.dtype, mx.integer)
+            ):
                 raise TypeError("expected real numeric data")
             return a.astype(mx.float32)
         a = real_array(a)
         return (
-            mx.array(a.astype(np.float32, copy=False)) if gpu else a.astype(np.float64, copy=False)
+            mx.array(a.astype(np.float32, copy=False))
+            if gpu
+            else a.astype(np.float64, copy=False)
         )
 
     def apply(xp):

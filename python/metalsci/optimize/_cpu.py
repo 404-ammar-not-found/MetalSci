@@ -22,7 +22,9 @@ def prefer_cpu(model, batch, samples, max_iter=40, automatic=False):
         if choice is not None:
             return choice == "cpu"
     # Warm public-API timings, not resident GPU timings. See CPU_FIT_ROUTING.md.
-    return samples <= 256 or (samples <= 512 and (model == "gaussian" or batch <= 32))
+    return samples <= 256 or (
+        samples <= 512 and (model == "gaussian" or batch <= 32)
+    )
 
 
 @cache
@@ -50,7 +52,10 @@ def cpu_fit(x, y, initial, limit, precision):
         raise ValueError("oversized batch")
     double = precision == "f64"
     dtype = np.float64 if double else np.float32
-    x, y, initial = (np.require(a, dtype=dtype, requirements=["C", "A"]) for a in (x, y, initial))
+    x, y, initial = (
+        np.require(a, dtype=dtype, requirements=["C", "A"])
+        for a in (x, y, initial)
+    )
     params = np.empty_like(initial)
     rss = np.empty(shape, dtype)
     status = np.empty(shape, np.int32)
@@ -68,4 +73,6 @@ def cpu_fit(x, y, initial, limit, precision):
     )
     if rc:
         raise RuntimeError(f"CPU curve fitting failed (rc={rc})")
-    return FitResult(params, rss, status, iterations, backend="cpu", objective=rss)
+    return FitResult(
+        params, rss, status, iterations, backend="cpu", objective=rss
+    )

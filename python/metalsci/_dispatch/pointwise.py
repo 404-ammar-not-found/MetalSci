@@ -20,10 +20,14 @@ class PointwisePlan:
     Tensor operands are read on each replay. Calls on one plan are serialized.
     """
 
-    def __init__(self, shape: Shape, *steps: str | tuple[str, Tensor | Scalar]):
+    def __init__(
+        self, shape: Shape, *steps: str | tuple[str, Tensor | Scalar]
+    ):
         self._shape = dimensions(shape)
         if math.prod(self._shape) >= 2**32:
-            raise ShapeError("scheduled operations require uint32 element counts")
+            raise ShapeError(
+                "scheduled operations require uint32 element counts"
+            )
         if not 1 <= len(steps) <= 1024:
             raise ValueError("expected 1..1024 steps")
         self._lock = Lock()
@@ -39,7 +43,9 @@ class PointwisePlan:
                 rhs = step[1]
                 if isinstance(rhs, Tensor):
                     if rhs.shape != self._shape:
-                        raise ShapeError("scheduled operands must match plan shape")
+                        raise ShapeError(
+                            "scheduled operands must match plan shape"
+                        )
                     rhs._buffer()
                     self._inputs[i] = rhs
                 else:
@@ -65,8 +71,14 @@ class PointwisePlan:
             source = x._buffer()
             # Keep strong storage references through the ctypes call, even if closed concurrently.
             operands = {i: t._buffer() for i, t in self._inputs.items()}
-            out, target = prepare_output(self._shape, out, source, *operands.values())
-            scratch = self._scratch._buffer() if self._scratch is not None else target
+            out, target = prepare_output(
+                self._shape, out, source, *operands.values()
+            )
+            scratch = (
+                self._scratch._buffer()
+                if self._scratch is not None
+                else target
+            )
             current = source
             for i, command in enumerate(self._commands):
                 dest = target if (len(self._commands) - i) % 2 else scratch

@@ -28,7 +28,7 @@ from fractions import Fraction
 
 import numpy as np
 
-__all__ = [
+__all__ = (
     "exact_sum",
     "correctly_rounded_f32",
     "spd_with_cond",
@@ -37,7 +37,7 @@ __all__ = [
     "ADVERSARIAL_KINDS",
     "fwd_err",
     "bwd_err",
-]
+)
 
 # IEEE binary32 parameters.
 _F32_MANT = 24  # significand bits incl. the implicit one
@@ -55,7 +55,9 @@ def _as_float64(x) -> np.ndarray:
     if a.dtype.kind not in "fiub" and a.size:
         raise TypeError(f"unsupported dtype {a.dtype}")
     if a.dtype.kind in "iu" and a.size and np.abs(a).max() > 2**53:
-        raise TypeError("integer inputs above 2^53 do not convert exactly to float64")
+        raise TypeError(
+            "integer inputs above 2^53 do not convert exactly to float64"
+        )
     return a.astype(np.float64).ravel()
 
 
@@ -90,7 +92,9 @@ def exact_sum(x) -> Fraction:
     return Fraction(total) * Fraction(2) ** emin
 
 
-def _round_fraction_to_f32(q: Fraction, negative_zero: bool = False) -> np.float32:
+def _round_fraction_to_f32(
+    q: Fraction, negative_zero: bool = False
+) -> np.float32:
     """Round an exact rational to binary32, round-to-nearest ties-to-even."""
     if q == 0:
         return np.float32(-0.0 if negative_zero else 0.0)
@@ -108,7 +112,9 @@ def _round_fraction_to_f32(q: Fraction, negative_zero: bool = False) -> np.float
         return np.float32(math.copysign(0.0, sign))
     if Fraction(n) * Fraction(2) ** qe >= _F32_OVERFLOW:
         return np.float32(sign * math.inf)
-    return np.float32(sign * math.ldexp(n, qe))  # n <= 2^24: exact in f64 and f32
+    return np.float32(
+        sign * math.ldexp(n, qe)
+    )  # n <= 2^24: exact in f64 and f32
 
 
 def correctly_rounded_f32(x) -> np.float32:
@@ -196,17 +202,25 @@ def adversarial_sum(n: int, seed: int, kind: str = "finite") -> np.ndarray:
     chosen positions.
     """
     if kind not in ADVERSARIAL_KINDS:
-        raise ValueError(f"unknown kind {kind!r}; expected one of {ADVERSARIAL_KINDS}")
+        raise ValueError(
+            f"unknown kind {kind!r}; expected one of {ADVERSARIAL_KINDS}"
+        )
     if n < 0:
         raise ValueError("n must be >= 0")
     rng = np.random.default_rng(seed)
     n_pairs = n // 4
     n_tiny = n - 2 * n_pairs
-    huge = (2.0 ** rng.uniform(20, 40, n_pairs)) * rng.choice([-1.0, 1.0], n_pairs)
+    huge = (2.0 ** rng.uniform(20, 40, n_pairs)) * rng.choice(
+        [-1.0, 1.0], n_pairs
+    )
     huge = huge.astype(np.float32)
-    tiny = (2.0 ** rng.uniform(-20, 0, n_tiny)) * np.where(rng.random(n_tiny) < 0.75, 1.0, -1.0)
+    tiny = (2.0 ** rng.uniform(-20, 0, n_tiny)) * np.where(
+        rng.random(n_tiny) < 0.75, 1.0, -1.0
+    )
     tiny = tiny.astype(np.float32)
-    if n_tiny and float(np.sum(tiny, dtype=np.float64)) == 0.0:  # astronomically unlikely
+    if (
+        n_tiny and float(np.sum(tiny, dtype=np.float64)) == 0.0
+    ):  # astronomically unlikely
         tiny[0] = np.float32(abs(float(tiny[0])) or 1.0)
     x = np.concatenate([huge, -huge, tiny])
     rng.shuffle(x)
@@ -261,7 +275,11 @@ def bwd_err(A, x, b) -> float:
     A = np.asarray(A, dtype=np.float64)
     x = np.asarray(x, dtype=np.float64)
     b = np.asarray(b, dtype=np.float64)
-    if not (np.all(np.isfinite(A)) and np.all(np.isfinite(x)) and np.all(np.isfinite(b))):
+    if not (
+        np.all(np.isfinite(A))
+        and np.all(np.isfinite(x))
+        and np.all(np.isfinite(b))
+    ):
         return math.inf
     r = b - A @ x
     num = _inf_norm(r)

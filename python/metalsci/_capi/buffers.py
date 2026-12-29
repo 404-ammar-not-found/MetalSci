@@ -15,7 +15,12 @@ _bind("metal_buffer_download", None, c_void_p, _f32, c_int64)
 _bind("metal_buffer_free", None, c_void_p)
 
 
-_stats = _bind("metal_memory_stats", ctypes.c_int, ctypes.POINTER(ctypes.c_uint64), ctypes.c_int)
+_stats = _bind(
+    "metal_memory_stats",
+    ctypes.c_int,
+    ctypes.POINTER(ctypes.c_uint64),
+    ctypes.c_int,
+)
 _clear = _bind("metal_workspace_clear", ctypes.c_int)
 
 
@@ -36,7 +41,14 @@ def device_name() -> str:
 
 
 _ints = _bind("metal_i32_alloc", c_void_p, c_int64)
-_transfer = _bind("metal_i32_transfer", ctypes.c_int, c_void_p, c_void_p, c_int64, ctypes.c_int)
+_transfer = _bind(
+    "metal_i32_transfer",
+    ctypes.c_int,
+    c_void_p,
+    c_void_p,
+    c_int64,
+    ctypes.c_int,
+)
 _apply = _bind(
     "metal_i32_apply",
     ctypes.c_int,
@@ -50,9 +62,17 @@ _apply = _bind(
 
 
 _mask = _bind("metal_mask_alloc", c_void_p, c_int64)
-_download_mask = _bind("metal_mask_download", ctypes.c_int, c_void_p, c_void_p, c_int64)
+_download_mask = _bind(
+    "metal_mask_download", ctypes.c_int, c_void_p, c_void_p, c_int64
+)
 _compare = _bind(
-    "metal_compare_f32", ctypes.c_int, ctypes.c_int, c_void_p, c_void_p, ctypes.c_float, c_void_p
+    "metal_compare_f32",
+    ctypes.c_int,
+    ctypes.c_int,
+    c_void_p,
+    c_void_p,
+    ctypes.c_float,
+    c_void_p,
 )
 _where = _bind(
     "metal_where_f32",
@@ -115,13 +135,20 @@ class MaskStorage(_OwnedStorage):
             raise RuntimeError("comparison failed")
 
     def select(self, a, b, yes, no, target):
-        if _where(self.handle, a and a.handle, b and b.handle, yes, no, target.handle):
+        if _where(
+            self.handle, a and a.handle, b and b.handle, yes, no, target.handle
+        ):
             raise RuntimeError("selection failed")
 
 
 _long_alloc = _bind("metal_i64_alloc", c_void_p, c_int64)
 _long_transfer = _bind(
-    "metal_i64_transfer", ctypes.c_int, c_void_p, c_void_p, c_int64, ctypes.c_int
+    "metal_i64_transfer",
+    ctypes.c_int,
+    c_void_p,
+    c_void_p,
+    c_int64,
+    ctypes.c_int,
 )
 
 
@@ -159,7 +186,9 @@ class IntStorage(_OwnedStorage):
             raise RuntimeError("int32 transfer failed")
 
     def apply(self, op, rhs, out, scalar, first):
-        if _apply(op, self.handle, rhs and rhs.handle, out.handle, scalar, first):
+        if _apply(
+            op, self.handle, rhs and rhs.handle, out.handle, scalar, first
+        ):
             raise RuntimeError("int32 kernel failed")
 
     def broadcast(self, op, left, right, rhs, out):
@@ -177,15 +206,25 @@ class IntStorage(_OwnedStorage):
 
 
 _select_rows = _bind(
-    "metal_select_rows", c_void_p, c_void_p, c_void_p, c_int64, c_int64, ctypes.POINTER(c_int64)
+    "metal_select_rows",
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_int64,
+    c_int64,
+    ctypes.POINTER(c_int64),
 )
 
 
-_normalise = _bind("metal_normalise_indices", ctypes.c_int, c_void_p, c_void_p, c_int64)
+_normalise = _bind(
+    "metal_normalise_indices", ctypes.c_int, c_void_p, c_void_p, c_int64
+)
 
 
 _range = _bind("metal_index_range", ctypes.c_int, c_void_p)
-_assign = _bind("metal_assign_indices", ctypes.c_int, c_void_p, c_void_p, c_void_p)
+_assign = _bind(
+    "metal_assign_indices", ctypes.c_int, c_void_p, c_void_p, c_void_p
+)
 
 
 def index_range(out):
@@ -211,7 +250,9 @@ def normalise_indices(ids, out, width):
 
 def select_rows(x, ids, width, inner):
     count = c_int64()
-    handle = _select_rows(x.handle, ids.handle, width, inner, ctypes.byref(count))
+    handle = _select_rows(
+        x.handle, ids.handle, width, inner, ctypes.byref(count)
+    )
     if not handle:
         if count.value == -1:
             raise IndexError("empty or out-of-range selection")

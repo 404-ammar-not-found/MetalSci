@@ -9,7 +9,19 @@ from .cluster import emeans
 from . import spatial, neighbors, control, sequence
 from .control import kalman_filter
 from .spatial import topk
-from . import cluster, bsolve, errors, linalg, mlp, optimize, refine, repro, routing, signal, stats
+from . import (
+    cluster,
+    bsolve,
+    errors,
+    linalg,
+    mlp,
+    optimize,
+    refine,
+    repro,
+    routing,
+    signal,
+    stats,
+)
 from ._capi import (
     DeviceBuffer,
     device_name,
@@ -23,7 +35,16 @@ from ._capi import (
     from_df64,
 )
 from ._core.tensor import Tensor
-from . import fft, integrate, special, interpolate, interop, dtypes, sparse, memory
+from . import (
+    fft,
+    integrate,
+    special,
+    interpolate,
+    interop,
+    dtypes,
+    sparse,
+    memory,
+)
 from ._core.long import LongTensor
 from .dtypes import float32, int32, int64, bool_, result_type
 from ._core.mask import BoolTensor, compare, where
@@ -87,7 +108,7 @@ from .mlp import DEVICES as MLP_DEVICES, CpuMlp, Mlp, prefer_gpu
 # Single source of truth for the version; pyproject.toml reads this attribute.
 __version__ = "1.1.0"
 
-__all__ = [
+__all__ = (
     "__version__",
     "scheduling",
     "random",
@@ -208,4 +229,4 @@ __all__ = [
     "df64_stencil3",
     "to_df64",
     "from_df64",
-]
+)

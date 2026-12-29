@@ -74,7 +74,8 @@ set_source_files_properties(src/cpu/repro_cpu.cpp src/ops/cluster/emeans.cpp PRO
 add_library(MetalSci::Runtime ALIAS metal_rt)
 set_target_properties(metal_rt PROPERTIES EXPORT_NAME Runtime)
 target_compile_features(metal_rt PUBLIC cxx_std_17)
-target_compile_options(metal_rt PRIVATE -Wall -Wextra -Wshadow)
+target_compile_options(metal_rt PRIVATE -Wall -Wextra -Wshadow
+  -Werror=return-type -Werror=delete-non-virtual-dtor)
 target_include_directories(metal_rt PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${GEN_DIR}>

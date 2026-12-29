@@ -1,6 +1,7 @@
-// Tests for the resident MLP (src/ops/nn/mlp): forward parity, loss value, gradient
-// parity (recovered from the SGD update), and a tiny-batch overfit smoke test.
-// Constructs metalsci::MLP directly (it owns its own KernelLibrary).
+// Tests for the resident MLP (src/ops/nn/mlp): forward parity, loss value,
+// gradient parity (recovered from the SGD update), and a tiny-batch overfit
+// smoke test. Constructs metalsci::MLP directly (it owns its own
+// KernelLibrary).
 
 #include "test_framework.h"
 
@@ -21,7 +22,8 @@ std::vector<float> randf(int64_t n, float lo, float hi, uint32_t seed) {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> d(lo, hi);
   std::vector<float> v(n);
-  for (auto& x : v) x = d(rng);
+  for (auto &x : v)
+    x = d(rng);
   return v;
 }
 
@@ -37,28 +39,36 @@ struct Fixture {
     y.resize(B);
     std::mt19937 rng(45);
     std::uniform_int_distribution<int> ld(0, (int)Dout - 1);
-    for (auto& v : y) v = ld(rng);
+    for (auto &v : y)
+      v = ld(rng);
   }
 };
 
 // double CPU forward -> logits.
-std::vector<double> cpu_logits(const Fixture& f) {
+std::vector<double> cpu_logits(const Fixture &f) {
   std::vector<double> z1(B * H, 0.0);
   for (int64_t i = 0; i < B; ++i)
     for (int64_t k = 0; k < Din; ++k)
-      for (int64_t j = 0; j < H; ++j) z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
-  for (int64_t i = 0; i < B; ++i) for (int64_t j = 0; j < H; ++j) z1[i * H + j] += f.b1[j];
+      for (int64_t j = 0; j < H; ++j)
+        z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
+  for (int64_t i = 0; i < B; ++i)
+    for (int64_t j = 0; j < H; ++j)
+      z1[i * H + j] += f.b1[j];
   std::vector<double> h1(B * H);
-  for (int64_t i = 0; i < B * H; ++i) h1[i] = std::max(z1[i], 0.0);
+  for (int64_t i = 0; i < B * H; ++i)
+    h1[i] = std::max(z1[i], 0.0);
   std::vector<double> lg(B * Dout, 0.0);
   for (int64_t i = 0; i < B; ++i)
     for (int64_t k = 0; k < H; ++k)
-      for (int64_t j = 0; j < Dout; ++j) lg[i * Dout + j] += h1[i * H + k] * f.W2[k * Dout + j];
-  for (int64_t i = 0; i < B; ++i) for (int64_t j = 0; j < Dout; ++j) lg[i * Dout + j] += f.b2[j];
+      for (int64_t j = 0; j < Dout; ++j)
+        lg[i * Dout + j] += h1[i * H + k] * f.W2[k * Dout + j];
+  for (int64_t i = 0; i < B; ++i)
+    for (int64_t j = 0; j < Dout; ++j)
+      lg[i * Dout + j] += f.b2[j];
   return lg;
 }
 
-}  // namespace
+} // namespace
 
 TEST(MlpForwardParity) {
   Fixture f;
@@ -68,7 +78,8 @@ TEST(MlpForwardParity) {
   std::vector<float> logits(B * Dout);
   m.forward(B, logits.data());
   auto ref = cpu_logits(f);
-  for (int64_t i = 0; i < B * Dout; ++i) CHECK_NEAR(logits[i], ref[i], 1e-4);
+  for (int64_t i = 0; i < B * Dout; ++i)
+    CHECK_NEAR(logits[i], ref[i], 1e-4);
 }
 
 TEST(MlpLossValue) {
@@ -76,12 +87,17 @@ TEST(MlpLossValue) {
   MLP m(Din, H, Dout, B);
   m.set_params(f.W1.data(), f.b1.data(), f.W2.data(), f.b2.data());
   m.upload_batch(f.x.data(), f.y.data(), B);
-  float loss = m.train_step(B, 0.0f);  // lr=0 -> params unchanged, just read loss
+  float loss =
+      m.train_step(B, 0.0f); // lr=0 -> params unchanged, just read loss
   auto lg = cpu_logits(f);
   double ref = 0.0;
   for (int64_t i = 0; i < B; ++i) {
-    double mmx = -1e300; for (int64_t j = 0; j < Dout; ++j) mmx = std::max(mmx, lg[i * Dout + j]);
-    double s = 0.0; for (int64_t j = 0; j < Dout; ++j) s += std::exp(lg[i * Dout + j] - mmx);
+    double mmx = -1e300;
+    for (int64_t j = 0; j < Dout; ++j)
+      mmx = std::max(mmx, lg[i * Dout + j]);
+    double s = 0.0;
+    for (int64_t j = 0; j < Dout; ++j)
+      s += std::exp(lg[i * Dout + j] - mmx);
     ref += -(lg[i * Dout + f.y[i]] - mmx) + std::log(s);
   }
   ref /= B;
@@ -103,14 +119,22 @@ TEST(MlpGradParity) {
   std::vector<double> z1(B * H, 0.0);
   for (int64_t i = 0; i < B; ++i)
     for (int64_t k = 0; k < Din; ++k)
-      for (int64_t j = 0; j < H; ++j) z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
-  for (int64_t i = 0; i < B; ++i) for (int64_t j = 0; j < H; ++j) z1[i * H + j] += f.b1[j];
+      for (int64_t j = 0; j < H; ++j)
+        z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
+  for (int64_t i = 0; i < B; ++i)
+    for (int64_t j = 0; j < H; ++j)
+      z1[i * H + j] += f.b1[j];
   std::vector<double> h1(B * H);
-  for (int64_t i = 0; i < B * H; ++i) h1[i] = std::max(z1[i], 0.0);
+  for (int64_t i = 0; i < B * H; ++i)
+    h1[i] = std::max(z1[i], 0.0);
   std::vector<double> dl(B * Dout);
   for (int64_t i = 0; i < B; ++i) {
-    double mmx = -1e300; for (int64_t j = 0; j < Dout; ++j) mmx = std::max(mmx, lg[i * Dout + j]);
-    double s = 0.0; for (int64_t j = 0; j < Dout; ++j) s += std::exp(lg[i * Dout + j] - mmx);
+    double mmx = -1e300;
+    for (int64_t j = 0; j < Dout; ++j)
+      mmx = std::max(mmx, lg[i * Dout + j]);
+    double s = 0.0;
+    for (int64_t j = 0; j < Dout; ++j)
+      s += std::exp(lg[i * Dout + j] - mmx);
     for (int64_t j = 0; j < Dout; ++j) {
       double p = std::exp(lg[i * Dout + j] - mmx) / s;
       dl[i * Dout + j] = (p - ((j == f.y[i]) ? 1.0 : 0.0)) / B;
@@ -119,24 +143,36 @@ TEST(MlpGradParity) {
   std::vector<double> gW2(H * Dout, 0.0), gb2(Dout, 0.0);
   for (int64_t k = 0; k < H; ++k)
     for (int64_t i = 0; i < B; ++i)
-      for (int64_t j = 0; j < Dout; ++j) gW2[k * Dout + j] += h1[i * H + k] * dl[i * Dout + j];
-  for (int64_t i = 0; i < B; ++i) for (int64_t j = 0; j < Dout; ++j) gb2[j] += dl[i * Dout + j];
+      for (int64_t j = 0; j < Dout; ++j)
+        gW2[k * Dout + j] += h1[i * H + k] * dl[i * Dout + j];
+  for (int64_t i = 0; i < B; ++i)
+    for (int64_t j = 0; j < Dout; ++j)
+      gb2[j] += dl[i * Dout + j];
   std::vector<double> dh1(B * H, 0.0);
   for (int64_t i = 0; i < B; ++i)
     for (int64_t j = 0; j < Dout; ++j)
-      for (int64_t k = 0; k < H; ++k) dh1[i * H + k] += dl[i * Dout + j] * f.W2[k * Dout + j];
+      for (int64_t k = 0; k < H; ++k)
+        dh1[i * H + k] += dl[i * Dout + j] * f.W2[k * Dout + j];
   std::vector<double> dz1(B * H);
-  for (int64_t i = 0; i < B * H; ++i) dz1[i] = z1[i] > 0.0 ? dh1[i] : 0.0;
+  for (int64_t i = 0; i < B * H; ++i)
+    dz1[i] = z1[i] > 0.0 ? dh1[i] : 0.0;
   std::vector<double> gW1(Din * H, 0.0), gb1(H, 0.0);
   for (int64_t k = 0; k < Din; ++k)
     for (int64_t i = 0; i < B; ++i)
-      for (int64_t j = 0; j < H; ++j) gW1[k * H + j] += (double)f.x[i * Din + k] * dz1[i * H + j];
-  for (int64_t i = 0; i < B; ++i) for (int64_t j = 0; j < H; ++j) gb1[j] += dz1[i * H + j];
+      for (int64_t j = 0; j < H; ++j)
+        gW1[k * H + j] += (double)f.x[i * Din + k] * dz1[i * H + j];
+  for (int64_t i = 0; i < B; ++i)
+    for (int64_t j = 0; j < H; ++j)
+      gb1[j] += dz1[i * H + j];
 
-  for (int64_t i = 0; i < Din * H; ++i) CHECK_NEAR((f.W1[i] - W1[i]) / lr, gW1[i], 2e-4);
-  for (int64_t i = 0; i < H; ++i) CHECK_NEAR((f.b1[i] - b1[i]) / lr, gb1[i], 2e-4);
-  for (int64_t i = 0; i < H * Dout; ++i) CHECK_NEAR((f.W2[i] - W2[i]) / lr, gW2[i], 2e-4);
-  for (int64_t i = 0; i < Dout; ++i) CHECK_NEAR((f.b2[i] - b2[i]) / lr, gb2[i], 2e-4);
+  for (int64_t i = 0; i < Din * H; ++i)
+    CHECK_NEAR((f.W1[i] - W1[i]) / lr, gW1[i], 2e-4);
+  for (int64_t i = 0; i < H; ++i)
+    CHECK_NEAR((f.b1[i] - b1[i]) / lr, gb1[i], 2e-4);
+  for (int64_t i = 0; i < H * Dout; ++i)
+    CHECK_NEAR((f.W2[i] - W2[i]) / lr, gW2[i], 2e-4);
+  for (int64_t i = 0; i < Dout; ++i)
+    CHECK_NEAR((f.b2[i] - b2[i]) / lr, gb2[i], 2e-4);
 }
 
 TEST(MlpOverfitsTinyBatch) {
@@ -146,7 +182,8 @@ TEST(MlpOverfitsTinyBatch) {
   m.upload_batch(f.x.data(), f.y.data(), B);
   float first = m.train_step(B, 0.5f);
   float last = first;
-  for (int i = 0; i < 200; ++i) last = m.train_step(B, 0.5f);
-  CHECK(last < first);      // learning signal
-  CHECK(last < 0.05);       // memorizes the tiny batch
+  for (int i = 0; i < 200; ++i)
+    last = m.train_step(B, 0.5f);
+  CHECK(last < first); // learning signal
+  CHECK(last < 0.05);  // memorizes the tiny batch
 }

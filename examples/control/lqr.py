@@ -15,6 +15,7 @@ Verified against `scipy.linalg.solve_discrete_are` in tests/python/control/test_
 
 Run:  .venv/bin/python examples/control/lqr.py
 """
+
 from __future__ import annotations
 
 import time
@@ -26,7 +27,7 @@ import numpy as np
 GROUPS = ((2, 1), (4, 2), (6, 3), (8, 4))
 PER_GROUP = 1024
 R_SCALE = 0.1
-MAX_CL_RADIUS = 0.9        # scenario screens, see make_scenarios
+MAX_CL_RADIUS = 0.9  # scenario screens, see make_scenarios
 MAX_P_NORM = 1e3
 
 
@@ -44,6 +45,7 @@ def make_scenarios(nx, nu, count, seed):
     The redraw rate is returned so the doc can report it.
     """
     from scipy.linalg import solve_discrete_are
+
     rng = np.random.default_rng(seed)
     As, Bs, Ps, Ks = [], [], [], []
     drawn = 0
@@ -62,9 +64,19 @@ def make_scenarios(nx, nu, count, seed):
         K = np.linalg.solve(R + B.T @ P @ B, B.T @ P @ A)
         if np.max(np.abs(np.linalg.eigvals(A - B @ K))) > MAX_CL_RADIUS:
             continue
-        As.append(A); Bs.append(B); Ps.append(P); Ks.append(K)
-    return dict(A=np.array(As), B=np.array(Bs), Q=Q, R=R, P_dare=np.array(Ps),
-                K_dare=np.array(Ks), redraw_rate=1.0 - count / drawn)
+        As.append(A)
+        Bs.append(B)
+        Ps.append(P)
+        Ks.append(K)
+    return dict(
+        A=np.array(As),
+        B=np.array(Bs),
+        Q=Q,
+        R=R,
+        P_dare=np.array(Ps),
+        K_dare=np.array(Ks),
+        redraw_rate=1.0 - count / drawn,
+    )
 
 
 def riccati(A, B, Q, R, Qf, horizon: int, solver=None):
@@ -79,24 +91,30 @@ def riccati(A, B, Q, R, Qf, horizon: int, solver=None):
     from metalsci import bsolve
 
     if solver is None:
-        solver = lambda S, G: bsolve.solve(S, G, spd=True)       # noqa: E731
-    A = jnp.asarray(A, jnp.float32); B = jnp.asarray(B, jnp.float32)
-    Q = jnp.asarray(Q, jnp.float32); R = jnp.asarray(R, jnp.float32)
+        solver = lambda S, G: bsolve.solve(S, G, spd=True)  # noqa: E731
+    A = jnp.asarray(A, jnp.float32)
+    B = jnp.asarray(B, jnp.float32)
+    Q = jnp.asarray(Q, jnp.float32)
+    R = jnp.asarray(R, jnp.float32)
     P_T = jnp.broadcast_to(jnp.asarray(Qf, jnp.float32), A.shape)
     Bt = jnp.swapaxes(B, -1, -2)
 
     def step(P, _):
         PB = P @ B
-        S = R + Bt @ PB                                  # [S,nu,nu]
-        G = Bt @ (P @ A)                                 # [S,nu,nx]
-        K = solver(S, G)                                 # S^-1 G on the GPU
+        S = R + Bt @ PB  # [S,nu,nu]
+        G = Bt @ (P @ A)  # [S,nu,nx]
+        K = solver(S, G)  # S^-1 G on the GPU
         Acl = A - B @ K
-        P = Q + jnp.swapaxes(K, -1, -2) @ R @ K + jnp.swapaxes(Acl, -1, -2) @ P @ Acl
+        P = (
+            Q
+            + jnp.swapaxes(K, -1, -2) @ R @ K
+            + jnp.swapaxes(Acl, -1, -2) @ P @ Acl
+        )
         P = 0.5 * (P + jnp.swapaxes(P, -1, -2))
         return P, K
 
     P0, Ks = jax.lax.scan(step, P_T, None, length=horizon)
-    return Ks[::-1], P0                                  # scan ran t = T-1 ... 0
+    return Ks[::-1], P0  # scan ran t = T-1 ... 0
 
 
 def rollout_cost(A, B, Q, R, Qf, Ks, x0):
@@ -108,7 +126,9 @@ def rollout_cost(A, B, Q, R, Qf, Ks, x0):
     norms = [np.linalg.norm(x, axis=-1)]
     for K in Ks:
         u = -np.einsum("sij,sj->si", K, x)
-        cost += np.einsum("si,ij,sj->s", x, Q, x) + np.einsum("si,ij,sj->s", u, R, u)
+        cost += np.einsum("si,ij,sj->s", x, Q, x) + np.einsum(
+            "si,ij,sj->s", u, R, u
+        )
         x = np.einsum("sij,sj->si", A, x) + np.einsum("sij,sj->si", B, u)
         norms.append(np.linalg.norm(x, axis=-1))
     cost += np.einsum("si,ij,sj->s", x, Qf, x)
@@ -117,21 +137,34 @@ def rollout_cost(A, B, Q, R, Qf, Ks, x0):
 
 def main():
     import jax
+
     horizon = 500
-    print(f"LQR: {len(GROUPS) * PER_GROUP} scenarios, horizon {horizon}, "
-          f"Riccati solves on the GPU (bsolve spd=True)")
+    print(
+        f"LQR: {len(GROUPS) * PER_GROUP} scenarios, horizon {horizon}, "
+        f"Riccati solves on the GPU (bsolve spd=True)"
+    )
     for gi, (nx, nu) in enumerate(GROUPS):
         sc = make_scenarios(nx, nu, PER_GROUP, seed=gi)
-        f = jax.jit(lambda A, B: riccati(A, B, sc["Q"], sc["R"], sc["Q"], horizon))
-        Ks, _ = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
-        t = time.perf_counter(); Ks, _ = f(sc["A"], sc["B"]); jax.block_until_ready(Ks)
+        f = jax.jit(
+            lambda A, B: riccati(A, B, sc["Q"], sc["R"], sc["Q"], horizon)
+        )
+        Ks, _ = f(sc["A"], sc["B"])
+        jax.block_until_ready(Ks)
+        t = time.perf_counter()
+        Ks, _ = f(sc["A"], sc["B"])
+        jax.block_until_ready(Ks)
         dt = time.perf_counter() - t
         K0 = np.asarray(Ks[0], np.float64)
-        rel = (np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2))
-               / np.linalg.norm(sc["K_dare"], axis=(1, 2)))
-        rad = np.max(np.abs(np.linalg.eigvals(sc["A"] - sc["B"] @ K0)), axis=-1)
-        print(f"  nx={nx} nu={nu}: {dt * 1e3:7.1f} ms   max rel|K0-K_dare| {rel.max():.2e}   "
-              f"max closed-loop |eig| {rad.max():.3f}   redraw {sc['redraw_rate']:.0%}")
+        rel = np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2)) / np.linalg.norm(
+            sc["K_dare"], axis=(1, 2)
+        )
+        rad = np.max(
+            np.abs(np.linalg.eigvals(sc["A"] - sc["B"] @ K0)), axis=-1
+        )
+        print(
+            f"  nx={nx} nu={nu}: {dt * 1e3:7.1f} ms   max rel|K0-K_dare| {rel.max():.2e}   "
+            f"max closed-loop |eig| {rad.max():.3f}   redraw {sc['redraw_rate']:.0%}"
+        )
 
 
 if __name__ == "__main__":

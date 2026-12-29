@@ -107,13 +107,19 @@ def curve_fit(
     if weights is None and route == "scipy":
         weights = 1.0
     if weights is not None:
-        weights = np.broadcast_to(real(weights).astype(float), raw_y.shape).reshape(y.shape)
+        weights = np.broadcast_to(
+            real(weights).astype(float), raw_y.shape
+        ).reshape(y.shape)
         if not np.isfinite(weights).all() or np.any(weights < 0):
             raise ValueError("weights must be finite and nonnegative")
     lower, upper = bounds if bounds is not None else (-np.inf, np.inf)
-    lo, hi = [np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)]
+    lo, hi = [
+        np.broadcast_to(real(a), (n,)).astype(float) for a in (lower, upper)
+    ]
     if positive:
-        lo[list(positive)] = np.maximum(lo[list(positive)], np.finfo(float).tiny)
+        lo[list(positive)] = np.maximum(
+            lo[list(positive)], np.finfo(float).tiny
+        )
     if not np.all(lo < hi):
         raise ValueError("each lower bound must be less than its upper bound")
     if route == "metal_extended":

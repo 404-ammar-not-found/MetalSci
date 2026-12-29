@@ -7,7 +7,7 @@
 #include "metalsci/metal/metal_context.h"
 #include "metalsci/runtime/dispatcher.h"
 
-#include "kernels_matmul.h"  // generated: metalsci::kernels::matmul_msl
+#include "kernels_matmul.h" // generated: metalsci::kernels::matmul_msl
 
 #include <cstdint>
 #include <stdexcept>
@@ -18,8 +18,8 @@ namespace metalsci {
 // Must match matmul_blocked's BM/BN/TX/TY in kernels/linalg/matmul.metal.
 static constexpr int64_t kBlockM = 64;
 static constexpr int64_t kBlockN = 64;
-static constexpr int64_t kThreadsX = 16;  // = BN/TN
-static constexpr int64_t kThreadsY = 16;  // = BM/TM
+static constexpr int64_t kThreadsX = 16; // = BN/TN
+static constexpr int64_t kThreadsY = 16; // = BM/TM
 
 namespace {
 struct MatMulDims {
@@ -28,18 +28,20 @@ struct MatMulDims {
   uint32_t K;
 };
 int64_t ceil_div(int64_t a, int64_t b) { return (a + b - 1) / b; }
-}  // namespace
+} // namespace
 
-void register_matmul_kernel(KernelLibrary& lib) {
+void register_matmul_kernel(KernelLibrary &lib) {
   lib.add_source("matmul", kernels::matmul_msl);
 }
 
-void matmul_into(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& a, MetalBuffer& b,
-                 MetalBuffer& out, int64_t M, int64_t K, int64_t N) {
-  require_product(a,b,out,M,K,N);
-  void* pso = lib.pipeline("matmul_blocked");
-  MatMulDims dims{static_cast<uint32_t>(M), static_cast<uint32_t>(N), static_cast<uint32_t>(K)};
-  std::vector<MetalBuffer*> bufs = {&a, &b, &out};
+void matmul_into(KernelLibrary &lib, Dispatcher &disp, MetalBuffer &a,
+                 MetalBuffer &b, MetalBuffer &out, int64_t M, int64_t K,
+                 int64_t N) {
+  require_product(a, b, out, M, K, N);
+  void *pso = lib.pipeline("matmul_blocked");
+  MatMulDims dims{static_cast<uint32_t>(M), static_cast<uint32_t>(N),
+                  static_cast<uint32_t>(K)};
+  std::vector<MetalBuffer *> bufs = {&a, &b, &out};
   // One BM x BN output tile per threadgroup, laid out as a TX x TY thread grid.
   disp.dispatch_threadgroups(pso, bufs,
                              /*groups_x=*/ceil_div(N, kBlockN),
@@ -49,8 +51,9 @@ void matmul_into(KernelLibrary& lib, Dispatcher& disp, MetalBuffer& a, MetalBuff
                              &dims, sizeof(dims));
 }
 
-std::shared_ptr<MetalBuffer> matmul(MetalContext& ctx, KernelLibrary& lib, Dispatcher& disp,
-                                    MetalBuffer& a, MetalBuffer& b) {
+std::shared_ptr<MetalBuffer> matmul(MetalContext &ctx, KernelLibrary &lib,
+                                    Dispatcher &disp, MetalBuffer &a,
+                                    MetalBuffer &b) {
   if (a.shape().size() != 2 || b.shape().size() != 2)
     throw std::runtime_error("matmul: both operands must be rank-2");
   if (a.dtype() != DType::F32 || b.dtype() != DType::F32)
@@ -60,11 +63,12 @@ std::shared_ptr<MetalBuffer> matmul(MetalContext& ctx, KernelLibrary& lib, Dispa
   const int64_t K = a.shape()[1];
   const int64_t N = b.shape()[1];
   if (b.shape()[0] != K)
-    throw std::runtime_error("matmul: inner dimensions do not match (A[M,K] @ B[K,N])");
+    throw std::runtime_error(
+        "matmul: inner dimensions do not match (A[M,K] @ B[K,N])");
 
   auto out = ctx.alloc({M, N}, DType::F32);
   matmul_into(lib, disp, a, b, *out, M, K, N);
   return out;
 }
 
-}  // namespace metalsci
+} // namespace metalsci

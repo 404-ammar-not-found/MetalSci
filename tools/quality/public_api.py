@@ -32,14 +32,17 @@ def module(name):
     for n in tree.body:
         if isinstance(n, ast.ImportFrom) and n.level:
             base = resolve_name(
-                "." * n.level + (n.module or ""), name if package else name.rpartition(".")[0]
+                "." * n.level + (n.module or ""),
+                name if package else name.rpartition(".")[0],
             )
             for item in n.names:
                 symbols[item.asname or item.name] = (base, item.name)
         elif isinstance(n, (ast.FunctionDef, ast.ClassDef)):
             symbols[n.name] = n
         elif isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            for target in n.targets if isinstance(n, ast.Assign) else [n.target]:
+            for target in (
+                n.targets if isinstance(n, ast.Assign) else [n.target]
+            ):
                 if isinstance(target, ast.Name) and target.id == "__all__":
                     if isinstance(n, ast.AugAssign):
                         exports.extend(ast.literal_eval(n.value))
@@ -50,7 +53,9 @@ def module(name):
                         symbols[key.id] = n
     if exports is None:
         exports = [
-            k for k, v in symbols.items() if not k.startswith("_") and not isinstance(v, tuple)
+            k
+            for k, v in symbols.items()
+            if not k.startswith("_") and not isinstance(v, tuple)
         ]
     if len(set(exports)) != len(exports):
         raise ValueError(f"duplicate exports in {name}")
@@ -92,7 +97,9 @@ def entries(name, path, node):
     elif isinstance(node, ast.FunctionDef):
         yield record(node, name, "function", function(node, name))
     elif isinstance(node, ast.ClassDef):
-        methods = {n.name: n for n in node.body if isinstance(n, ast.FunctionDef)}
+        methods = {
+            n.name: n for n in node.body if isinstance(n, ast.FunctionDef)
+        }
         fields = [
             n
             for n in node.body
@@ -101,8 +108,12 @@ def entries(name, path, node):
             and not n.target.id.startswith("_")
         ]
         if "__init__" in methods:
-            signature = function(methods["__init__"], name, True).removesuffix(" -> None")
-        elif any(ast.unparse(d).startswith("dataclass") for d in node.decorator_list):
+            signature = function(methods["__init__"], name, True).removesuffix(
+                " -> None"
+            )
+        elif any(
+            ast.unparse(d).startswith("dataclass") for d in node.decorator_list
+        ):
             params = [
                 n
                 for n in fields
@@ -116,7 +127,9 @@ def entries(name, path, node):
                     )
                 )
             ]
-            signature = name + "(" + ", ".join(ast.unparse(n) for n in params) + ")"
+            signature = (
+                name + "(" + ", ".join(ast.unparse(n) for n in params) + ")"
+            )
         else:
             signature = name
         yield record(node, name, "class", signature)
@@ -133,7 +146,9 @@ def entries(name, path, node):
             )
         for n in fields:
             if n.target.id not in methods:
-                yield record(n, name + "." + n.target.id, "field", ast.unparse(n))
+                yield record(
+                    n, name + "." + n.target.id, "field", ast.unparse(n)
+                )
         if "__init__" in methods:
             seen = {n.target.id for n in fields} | set(methods)
             for n in ast.walk(methods["__init__"]):
@@ -142,14 +157,30 @@ def entries(name, path, node):
                     and isinstance(n.ctx, ast.Store)
                     and isinstance(n.value, ast.Name)
                 ):
-                    if n.value.id == "self" and not n.attr.startswith("_") and n.attr not in seen:
+                    if (
+                        n.value.id == "self"
+                        and not n.attr.startswith("_")
+                        and n.attr not in seen
+                    ):
                         seen.add(n.attr)
-                        yield record(n, name + "." + n.attr, "attribute", name + "." + n.attr)
+                        yield record(
+                            n,
+                            name + "." + n.attr,
+                            "attribute",
+                            name + "." + n.attr,
+                        )
         for n in node.body:
             if isinstance(n, ast.Assign):
                 for target in n.targets:
-                    if isinstance(target, ast.Name) and not target.id.startswith("_"):
-                        yield record(n, name + "." + target.id, "attribute", ast.unparse(n))
+                    if isinstance(
+                        target, ast.Name
+                    ) and not target.id.startswith("_"):
+                        yield record(
+                            n,
+                            name + "." + target.id,
+                            "attribute",
+                            ast.unparse(n),
+                        )
     else:
         yield record(node, name, "constant", ast.unparse(node))
 
@@ -193,9 +224,14 @@ def inventory():
                     n.lineno,
                 )
             )
-        if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Attribute):
+        if isinstance(n, ast.Assign) and isinstance(
+            n.targets[0], ast.Attribute
+        ):
             target = n.targets[0]
-            if ast.unparse(target.value) == "call" and target.attr in ("cache_clear", "cache_info"):
+            if ast.unparse(target.value) == "call" and target.attr in (
+                "cache_clear",
+                "cache_info",
+            ):
                 key = "PointwiseFunction." + target.attr
                 doc = (
                     "Discard cached typed programs and reset statistics."

@@ -6,7 +6,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._sampling import correlation, monte_carlo, monte_carlo_metal, bootstrap_ci, permutation_test, gaussian_kde
+from ._sampling import (
+    correlation,
+    monte_carlo,
+    monte_carlo_metal,
+    bootstrap_ci,
+    permutation_test,
+    gaussian_kde,
+)
 from ._bootstrap import _bootstrap_options, _required_successes
 from ._validation import require_finite
 from ._core.reductions import mean
@@ -14,7 +21,7 @@ from ._core.scientific import variance, std, covariance
 from .optimize import FitResult, curve_fit
 from .optimize._models import MODELS, evaluate, layout, real
 
-__all__ = [
+__all__ = (
     "mean",
     "variance",
     "std",
@@ -29,7 +36,7 @@ __all__ = [
     "BootstrapResult",
     "compare_models",
     "ModelComparison",
-]
+)
 
 
 @dataclass(frozen=True)
@@ -122,7 +129,9 @@ def bootstrap(
     samples = np.full((len(params), n_resamples, p), np.nan, np.float32)
     status = np.full(samples.shape[:-1], -1, np.int32)
     if active.size:
-        mean = evaluate(model, grid.astype(float, copy=False), params[active].astype(float))
+        mean = evaluate(
+            model, grid.astype(float, copy=False), params[active].astype(float)
+        )
         if method == "residual":
             residual = rows.reshape(-1, n)[active] - mean
             residual -= residual.mean(axis=-1, keepdims=True)
@@ -135,7 +144,9 @@ def bootstrap(
         # changes which draws belong to a particular observation.
         total = n_resamples * len(active)
         for start in range(0, total, chunk_size):
-            rep, local = np.divmod(np.arange(start, min(start + chunk_size, total)), len(active))
+            rep, local = np.divmod(
+                np.arange(start, min(start + chunk_size, total)), len(active)
+            )
             idx = active[local]
             shape = (len(idx), n)
             if method == "residual":
@@ -145,9 +156,13 @@ def bootstrap(
                 draw *= scale[local, None]
             draw += mean[local]
             draw = draw.reshape((len(idx),) + sample_shape)
-            refit = curve_fit(model, x, draw, params[idx], backend="metal", max_iter=max_iter)
+            refit = curve_fit(
+                model, x, draw, params[idx], backend="metal", max_iter=max_iter
+            )
             status[idx, rep] = refit.status
-            samples[idx, rep] = np.where(refit.converged[:, None], refit.params, np.nan)
+            samples[idx, rep] = np.where(
+                refit.converged[:, None], refit.params, np.nan
+            )
 
     counts = (status == 0).sum(axis=1)
     enough = counts >= _required_successes(n_resamples, min_success)
@@ -159,7 +174,9 @@ def bootstrap(
         if np.all(counts == n_resamples):
             bounds = np.quantile(samples, [tail, 1 - tail], axis=1)
         else:
-            bounds[:, enough] = np.nanquantile(samples[enough], [tail, 1 - tail], axis=1)
+            bounds[:, enough] = np.nanquantile(
+                samples[enough], [tail, 1 - tail], axis=1
+            )
     lower, upper = bounds.reshape((2,) + batch + (p,))
     return BootstrapResult(
         fit,
@@ -170,7 +187,9 @@ def bootstrap(
     )
 
 
-def compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, backend="metal"):
+def compare_models(
+    models, x, y, *, initials=None, sigma=None, max_iter=40, backend="metal"
+):
     """Fit distinct candidate names on identical observations with iid Gaussian errors.
 
     initials is an optional mapping from name to starting parameters. Known
@@ -179,7 +198,11 @@ def compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, back
     Failed fits and unbounded likelihoods (unknown variance, zero RSS) get NaN.
     """
     models = tuple(models)
-    if len(set(models)) != len(models) or len(models) < 2 or "gaussian2d" in models:
+    if (
+        len(set(models)) != len(models)
+        or len(models) < 2
+        or "gaussian2d" in models
+    ):
         raise ValueError("need at least two distinct 1D models")
     initials = {} if initials is None else initials
     if set(initials).difference(models):
@@ -191,7 +214,8 @@ def compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, back
     n = rows.shape[-1]
     scale = _noise(sigma, rows.shape[:-1])
     fits = tuple(
-        curve_fit(m, x, y, initials.get(m), max_iter=max_iter, backend="metal") for m in models
+        curve_fit(m, x, y, initials.get(m), max_iter=max_iter, backend="metal")
+        for m in models
     )
     rss = np.stack([f.rss for f in fits], axis=-1).astype(float)
     ok = np.stack([f.converged for f in fits], axis=-1) & np.isfinite(rss)
@@ -207,4 +231,6 @@ def compare_models(models, x, y, *, initials=None, sigma=None, max_iter=40, back
                 n * (np.log(2 * np.pi) + 2 * np.log(scale))
                 + np.where(ok, rss, np.nan) / scale / scale
             )
-    return ModelComparison(models, fits, deviance + 2 * k, deviance + np.log(n) * k)
+    return ModelComparison(
+        models, fits, deviance + 2 * k, deviance + np.log(n) * k
+    )

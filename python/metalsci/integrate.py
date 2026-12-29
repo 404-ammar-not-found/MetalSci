@@ -10,11 +10,23 @@ from ._core.tensor import Tensor, prepare_output
 from ._core.scientific import trapezoid
 from .errors import ShapeError
 
-__all__ = ["simpson", "trapezoid", "trapezoid_grid", "rk4", "rk4_autonomous", "rk23"]
+__all__ = (
+    "simpson",
+    "trapezoid",
+    "trapezoid_grid",
+    "rk4",
+    "rk4_autonomous",
+    "rk23",
+)
 
 
 def simpson(
-    y: Tensor, axis: int = -1, *, dx: float = 1.0, keepdims: bool = False, out: Tensor | None = None
+    y: Tensor,
+    axis: int = -1,
+    *,
+    dx: float = 1.0,
+    keepdims: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Composite Simpson integration on an odd number of evenly spaced samples."""
     if not isinstance(y, Tensor):
@@ -22,7 +34,9 @@ def simpson(
     return y.simpson(axis, dx=dx, keepdims=keepdims, out=out)
 
 
-def trapezoid_grid(y: Tensor, x: Tensor, *, out: Tensor | None = None) -> Tensor:
+def trapezoid_grid(
+    y: Tensor, x: Tensor, *, out: Tensor | None = None
+) -> Tensor:
     """Signed composite trapezoidal integral of vector samples in supplied grid order."""
     if y.ndim != 1 or y.shape != x.shape or y.size < 2:
         raise ShapeError("expected matching vectors with at least two samples")
@@ -33,7 +47,12 @@ def trapezoid_grid(y: Tensor, x: Tensor, *, out: Tensor | None = None) -> Tensor
 
 
 def rk4(
-    rhs: Callable[[float, Tensor], Tensor], initial: Tensor, t0: float, t1: float, *, steps: int
+    rhs: Callable[[float, Tensor], Tensor],
+    initial: Tensor,
+    t0: float,
+    t1: float,
+    *,
+    steps: int,
 ) -> Tensor:
     """Classical fixed-step RK4, returning only the final state. RHS must not mutate its inputs."""
     steps = index(steps)
@@ -83,7 +102,9 @@ def rk23(
         or not 1e-37 <= atol <= 1e37
         or not 0 < rtol < 1
     ):
-        raise ValueError("invalid integration interval, tolerances or step budget")
+        raise ValueError(
+            "invalid integration interval, tolerances or step budget"
+        )
 
     def slope(t, state):
         value = rhs(t, state)
@@ -110,7 +131,9 @@ def rk23(
         scale = fmax(abs(y), abs(trial)) * rtol + atol
         # Multiplication by zero propagates nonfinite state even when rhs
         # ignores it and the local increment is finite.
-        error = float(norm(delta / scale + trial * 0.0).numpy()[0]) / math.sqrt(initial.size)
+        error = float(
+            norm(delta / scale + trial * 0.0).numpy()[0]
+        ) / math.sqrt(initial.size)
         if not math.isfinite(error):
             raise ArithmeticError("nonfinite integration error")
         if error <= 1:
@@ -121,7 +144,9 @@ def rk23(
     raise RuntimeError("adaptive integration step budget exhausted")
 
 
-def rk4_autonomous(rhs: Callable, initial: Tensor, t0: float, t1: float, *, steps: int) -> Tensor:
+def rk4_autonomous(
+    rhs: Callable, initial: Tensor, t0: float, t1: float, *, steps: int
+) -> Tensor:
     """Trace a pure time-independent rhs(y) and run fixed RK4 steps in native batches.
 
     The RHS must use compile_graph expressions and preserve the full state shape.
@@ -132,7 +157,9 @@ def rk4_autonomous(rhs: Callable, initial: Tensor, t0: float, t1: float, *, step
 
     steps = index(steps)
     if not 0 < steps < 2**63 or not math.isfinite(t0) or not math.isfinite(t1):
-        raise ValueError("expected positive int64 step count and finite endpoints")
+        raise ValueError(
+            "expected positive int64 step count and finite endpoints"
+        )
     dt = (t1 - t0) / steps
     if not math.isfinite(dt):
         raise ValueError("nonfinite step")
@@ -150,5 +177,8 @@ def rk4_autonomous(rhs: Callable, initial: Tensor, t0: float, t1: float, *, step
         d = slope(y + c * dt)
         return y + (a + (b + c) * 2 + d) * (dt / 6)
 
-    with Tensor(initial.shape) as state, compile_graph(step, state, optimize=False) as graph:
+    with (
+        Tensor(initial.shape) as state,
+        compile_graph(step, state, optimize=False) as graph,
+    ):
         return graph._repeat(initial, state, steps)

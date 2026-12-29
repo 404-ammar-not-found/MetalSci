@@ -17,6 +17,7 @@ rather than "just use float64".
 
 Run: .venv/bin/python benchmarks/core/bench_reduce.py
 """
+
 from __future__ import annotations
 
 import time
@@ -25,7 +26,7 @@ import numpy as np
 
 import metalsci
 
-GRID_STRIDE = 512 * 256   # kReduceGroups * kReduceTG in src/ops/core/reduce.mm
+GRID_STRIDE = 512 * 256  # kReduceGroups * kReduceTG in src/ops/core/reduce.mm
 
 
 def cases(n: int) -> dict:
@@ -49,7 +50,7 @@ def cases(n: int) -> dict:
 
     # Heavy dynamic range: magnitudes spanning ~10 decades in random order.
     e = rng.uniform(-5, 5, n)
-    out["log-uniform 1e-5..1e5"] = (10.0 ** e).astype(np.float32)
+    out["log-uniform 1e-5..1e5"] = (10.0**e).astype(np.float32)
 
     return out
 
@@ -70,15 +71,23 @@ def accuracy(n: int) -> None:
         e_np = rel(float(np.sum(x, dtype=np.float32)))
         print(f"{name:<24} {e_comp:>16.2e} {e_tree:>12.2e} {e_np:>12.2e}")
 
-    print("\nf32 machine epsilon is 1.19e-07 — a relative error at or below that is")
-    print("as good as an f32 result can be. Note numpy's f32 sum is pairwise, not")
-    print("naive, so it is a genuinely strong baseline rather than a straw man.")
+    print(
+        "\nf32 machine epsilon is 1.19e-07 — a relative error at or below that is"
+    )
+    print(
+        "as good as an f32 result can be. Note numpy's f32 sum is pairwise, not"
+    )
+    print(
+        "naive, so it is a genuinely strong baseline rather than a straw man."
+    )
 
 
 def throughput(sizes) -> None:
     print("\n=== throughput (GPU-resident, no host copy) ===\n")
-    hdr = (f"{'n':>12} {'bytes':>9} {'compensated':>14} {'tree':>14} "
-           f"{'overhead':>9} {'numpy f64':>12}")
+    hdr = (
+        f"{'n':>12} {'bytes':>9} {'compensated':>14} {'tree':>14} "
+        f"{'overhead':>9} {'numpy f64':>12}"
+    )
     print(hdr)
     print("-" * len(hdr))
     # Below ~16M elements the two-pass dispatch (two command buffers, ~140 us of
@@ -93,7 +102,7 @@ def throughput(sizes) -> None:
         # Min over trials, not mean: the fastest run is the one least perturbed by
         # scheduling noise, and these kernels have no warm-up state to amortise.
         def bench(compensated: bool) -> float:
-            metalsci.reduce_sum_resident(buf, n, compensated)          # warm
+            metalsci.reduce_sum_resident(buf, n, compensated)  # warm
             best = float("inf")
             for _ in range(10):
                 t0 = time.perf_counter()
@@ -105,7 +114,7 @@ def throughput(sizes) -> None:
         t_comp = bench(True)
         t_tree = bench(False)
 
-        xd = x.astype(np.float64)   # what you would otherwise do for accuracy
+        xd = x.astype(np.float64)  # what you would otherwise do for accuracy
         np.sum(xd)
         t_np = float("inf")
         for _ in range(10):
@@ -114,15 +123,23 @@ def throughput(sizes) -> None:
                 np.sum(xd)
             t_np = min(t_np, (time.perf_counter() - t0) / 10)
 
-        print(f"{n:>12,} {nbytes/1e6:>7.0f}MB "
-              f"{nbytes/t_comp/1e9:>10.1f} GB/s {nbytes/t_tree/1e9:>10.1f} GB/s "
-              f"{t_comp/t_tree:>8.2f}x {xd.nbytes/t_np/1e9:>7.1f} GB/s")
+        print(
+            f"{n:>12,} {nbytes / 1e6:>7.0f}MB "
+            f"{nbytes / t_comp / 1e9:>10.1f} GB/s {nbytes / t_tree / 1e9:>10.1f} GB/s "
+            f"{t_comp / t_tree:>8.2f}x {xd.nbytes / t_np / 1e9:>7.1f} GB/s"
+        )
         buf.free()
 
     print("\nM4 Pro peak memory bandwidth is ~273 GB/s; both GPU kernels are")
-    print("bandwidth-bound, which is why compensation is close to free. The numpy")
-    print("f64 column moves twice the bytes for the same element count — the cost")
-    print("of the usual 'promote to float64' workaround, which on Apple Silicon")
+    print(
+        "bandwidth-bound, which is why compensation is close to free. The numpy"
+    )
+    print(
+        "f64 column moves twice the bytes for the same element count — the cost"
+    )
+    print(
+        "of the usual 'promote to float64' workaround, which on Apple Silicon"
+    )
     print("cannot run on the GPU at all.")
 
 

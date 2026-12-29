@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-__all__ = [
+__all__ = (
     "BIAS",
     "Acc",
     "accumulate",
@@ -35,7 +35,7 @@ __all__ = [
     "repro_sum",
     "repro_dot",
     "binned_sum",
-]
+)
 
 BIAS = 298  # LSB weight 2^-298 (must match repro_cpu.h kBias)
 F_NAN, F_PINF, F_NINF, F_NOTNEGZERO, F_ANY = 1, 2, 4, 8, 16
@@ -49,7 +49,12 @@ class Acc:
 
 def _decode(x):
     """f32 array -> (u, E, f, neg) as integer arrays."""
-    u = np.ascontiguousarray(x, dtype=np.float32).ravel().view(np.uint32).astype(np.int64)
+    u = (
+        np.ascontiguousarray(x, dtype=np.float32)
+        .ravel()
+        .view(np.uint32)
+        .astype(np.int64)
+    )
     return u, (u >> 23) & 0xFF, u & 0x7FFFFF, (u >> 31) & 1
 
 
@@ -71,7 +76,9 @@ def _sum_shifted(m, p, neg) -> int:
     """Exact sum of (-1)^neg * m * 2^p as a Python int (m < 2^48, p >= 0)."""
     total = 0
     m = np.asarray(m, dtype=np.int64)
-    signed_hi = np.where(neg == 1, -(m >> 24), m >> 24)  # split so int64 sums are exact
+    signed_hi = np.where(
+        neg == 1, -(m >> 24), m >> 24
+    )  # split so int64 sums are exact
     signed_lo = np.where(neg == 1, -(m & 0xFFFFFF), m & 0xFFFFFF)
     for pv in np.unique(p):
         sel = p == pv
@@ -200,7 +207,9 @@ def binned_sum(x, K: int = 3, W: int = 13) -> float:
     amax = float(np.max(np.abs(a)))
     if amax == 0:
         return 0.0
-    top = W * int(np.ceil((np.frexp(amax)[1] + 1) / W))  # bin boundary above max|x|
+    top = W * int(
+        np.ceil((np.frexp(amax)[1] + 1) / W)
+    )  # bin boundary above max|x|
     low = top - K * W  # value of the lowest bin's LSB
     total = 0
     for v in a:

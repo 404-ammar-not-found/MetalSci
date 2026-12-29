@@ -23,7 +23,9 @@ def snippets(profile="build/fit-profile.json"):
     for path in sorted((build.SRC / "pages").glob("*.html")):
         for lang, body in build.CODE_RE.findall(path.read_text()):
             if lang == "python":
-                source = html.unescape(body).replace("build/fit-profile.json", profile)
+                source = html.unescape(body).replace(
+                    "build/fit-profile.json", profile
+                )
                 compile(source, str(path), "exec")
                 yield path.stem, source
 
@@ -33,7 +35,10 @@ def check_calls(source, known):
     tree = ast.parse(source)
     aliases = {"ms": "metalsci", "metalsci": "metalsci"}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "metalsci":
+        if (
+            isinstance(node, ast.ImportFrom)
+            and (node.module or "").split(".")[0] == "metalsci"
+        ):
             for item in node.names:
                 key = node.module + "." + item.name
                 assert key in known, key
@@ -43,7 +48,9 @@ def check_calls(source, known):
                 if item.name.startswith("metalsci.") and item.asname:
                     aliases[item.asname] = item.name
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and isinstance(node.value, (ast.Name, ast.Attribute)):
+        if isinstance(node, ast.Attribute) and isinstance(
+            node.value, (ast.Name, ast.Attribute)
+        ):
             base, _, attr = ast.unparse(node).partition(".")
             if base in aliases and "(" not in attr:
                 key = aliases[base] + "." + attr
@@ -88,10 +95,20 @@ def check_section_links():
     )
     ids = ["fit", "fit-2", "fit-3", "fit-4"]
     assert re.findall(r'<h[23] id="([^"]+)"', page) == ids
-    assert re.findall(r'href="#([^"]+)"', page) == ids + ids  # Contents, then anchors.
-    assert [e["u"] for e in entries] == ["guide.html"] + [f"guide.html#{i}" for i in ids]
+    assert (
+        re.findall(r'href="#([^"]+)"', page) == ids + ids
+    )  # Contents, then anchors.
+    assert [e["u"] for e in entries] == ["guide.html"] + [
+        f"guide.html#{i}" for i in ids
+    ]
     assert [e["h"] for e in entries] == ["", "First", "Second", "Fit", "Fit"]
-    assert [e["x"] for e in entries] == ["Guide Intro", "One", "Two Card", "Three", "Four"]
+    assert [e["x"] for e in entries] == [
+        "Guide Intro",
+        "One",
+        "Two Card",
+        "Three",
+        "Four",
+    ]
 
 
 def check_captures():
@@ -100,12 +117,16 @@ def check_captures():
         (directory / "examples.json").write_text('[{"id":"demo"}]')
         script = directory / "demo.py"
         script.write_text("print(42)")
-        captures.publish(script, subprocess.CompletedProcess([], 0, "42\n"), {})
+        captures.publish(
+            script, subprocess.CompletedProcess([], 0, "42\n"), {}
+        )
         saved = captures.load_examples(directory)
         assert saved[0]["output"] == "42\n"
         for code, stdout in [(0, " \n"), (1, "partial")]:
             try:
-                captures.publish(script, subprocess.CompletedProcess([], code, stdout), {})
+                captures.publish(
+                    script, subprocess.CompletedProcess([], code, stdout), {}
+                )
             except ValueError:
                 assert captures.load_examples(directory) == saved
             else:
@@ -131,7 +152,9 @@ def check_local_links():
         href = "nested/guide/?v=2#fit"
         page.write_text(f'<a href="{href}">Guide</a>')
         assert local_target(page, href) == (target, "fit")
-        assert local_target(target, rel("nested/guide/index.html", "index.html")) == (page, "")
+        assert local_target(
+            target, rel("nested/guide/index.html", "index.html")
+        ) == (page, "")
         assert local_target(page, "//example.org/guide.html") is None
         assert not build.check_links(out)
         target.write_text("<h1>Fit</h1>")
@@ -144,7 +167,11 @@ def audit(out):
     check_captures()
     manifest = json.loads((out / "api-index.json").read_text())
     index = json.loads(
-        (out / "search-index.js").read_text().split("=", 1)[1].strip().removesuffix(";")
+        (out / "search-index.js")
+        .read_text()
+        .split("=", 1)[1]
+        .strip()
+        .removesuffix(";")
     )
     targets = {e["u"]: e for e in index}
     assert len(targets) == len(index), "Duplicate search targets"
@@ -162,14 +189,18 @@ def audit(out):
         body = pages[path]
         assert body.count("<h1") == 1 and "<main " in body, path
         assert path in targets, path
-        assert not re.search(r"{{(?:link:|gh:|tree:|namespaces|library|root)", body), path
+        assert not re.search(
+            r"{{(?:link:|gh:|tree:|namespaces|library|root)", body
+        ), path
         for href in re.findall(r'href="([^"]+)"', body):
             resolved = local_target(out / path, html.unescape(href))
             if resolved and resolved[0].suffix == ".html":
                 pending.append(resolved[0].relative_to(out).as_posix())
     assert not pages.keys() - reachable, pages.keys() - reachable
     expected = {row.name: row for rows in inventory().values() for row in rows}
-    assert manifest.keys() == expected.keys(), manifest.keys() ^ expected.keys()
+    assert manifest.keys() == expected.keys(), (
+        manifest.keys() ^ expected.keys()
+    )
     for name, row in expected.items():
         item = manifest[name]
         target = targets[item["url"]]
@@ -178,7 +209,10 @@ def audit(out):
             assert " ".join(row.signature.split()) in target["x"], name
         assert item["source"] == f"{row.source}#L{row.line}", name
     for src in build.REPO_ROOT.glob("docs/**/*.md"):
-        assert src.relative_to(build.REPO_ROOT).with_suffix(".html").as_posix() in pages, src
+        assert (
+            src.relative_to(build.REPO_ROOT).with_suffix(".html").as_posix()
+            in pages
+        ), src
     evidence()
     known = set(expected) | set(inventory())
     for path in (build.SRC / "pages").glob("*.html"):
@@ -189,7 +223,9 @@ def audit(out):
         check_calls(ex["code"], known)
         assert (out / ex["path"]).with_suffix(".py").read_text() == ex["code"]
     print("Inventory:", dict(Counter(r.kind for r in expected.values())))
-    print(f"{len(reachable)} reachable pages; {len(list(snippets()))} curated Python blocks parsed")
+    print(
+        f"{len(reachable)} reachable pages; {len(list(snippets()))} curated Python blocks parsed"
+    )
 
 
 def runtime():
@@ -208,12 +244,22 @@ def runtime():
             if inspect.isclass(obj):
                 for attr, value in vars(obj).items():
                     # sklearn installs metadata-routing descriptors outside the class body.
-                    if type(value).__module__ == "sklearn.utils._metadata_requests":
+                    if (
+                        type(value).__module__
+                        == "sklearn.utils._metadata_requests"
+                    ):
                         continue
                     if not attr.startswith("_"):
-                        assert f"{name}.{key}.{attr}" in names, (name, key, attr)
+                        assert f"{name}.{key}.{attr}" in names, (
+                            name,
+                            key,
+                            attr,
+                        )
         for row in rows:
-            if row.kind not in ("class", "function", "method") or "(" not in row.signature:
+            if (
+                row.kind not in ("class", "function", "method")
+                or "(" not in row.signature
+            ):
                 continue
             obj = mod
             for part in row.name[len(name) + 1 :].split("."):
@@ -222,12 +268,24 @@ def runtime():
             if actual and actual[0].name == "self":
                 actual.pop(0)
             args = (
-                ast.parse("def f" + row.signature[row.signature.index("(") :] + ":pass")
+                ast.parse(
+                    "def f"
+                    + row.signature[row.signature.index("(") :]
+                    + ":pass"
+                )
                 .body[0]
                 .args
             )
-            params = [*args.posonlyargs, *args.args, args.vararg, *args.kwonlyargs, args.kwarg]
-            assert [p.name for p in actual] == [p.arg for p in params if p], row.name
+            params = [
+                *args.posonlyargs,
+                *args.args,
+                args.vararg,
+                *args.kwonlyargs,
+                args.kwarg,
+            ]
+            assert [p.name for p in actual] == [p.arg for p in params if p], (
+                row.name
+            )
             checked += 1
     print(f"{checked} runtime signatures matched")
     pages: dict[str, list[str]] = {}
@@ -268,7 +326,9 @@ def browser(out, channel, axe):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
-        engine = pw.chromium.launch(channel=channel if channel != "chromium" else None)
+        engine = pw.chromium.launch(
+            channel=channel if channel != "chromium" else None
+        )
         page = engine.new_page(reduced_motion="reduce")
         page.set_default_timeout(5000)
         errors = []
@@ -284,11 +344,15 @@ def browser(out, channel, axe):
                 "examples/projection.html",
             ]
             if axe and width in (320, 1440):
-                paths = sorted(f.relative_to(out).as_posix() for f in out.rglob("*.html"))
+                paths = sorted(
+                    f.relative_to(out).as_posix() for f in out.rglob("*.html")
+                )
             for path in paths:
                 page.goto((out / path).as_uri())
                 page.evaluate("document.fonts.ready")
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth <= innerWidth"
+                ), (
                     width,
                     path,
                 )
@@ -315,16 +379,25 @@ def browser(out, channel, axe):
                 page.wait_for_selector("#sr-0")
                 assert target in page.locator("#sr-0").inner_text(), term
             page.keyboard.press("Enter")
-            page.wait_for_url("**/reference/metalsci.linalg.html#metalsci-linalg-batched_lu")
+            page.wait_for_url(
+                "**/reference/metalsci.linalg.html#metalsci-linalg-batched_lu"
+            )
             page.click(".theme-btn")
-            assert page.locator("html").get_attribute("data-theme") in ("light", "dark")
-        no_js = engine.new_page(java_script_enabled=False, viewport={"width": 375, "height": 800})
+            assert page.locator("html").get_attribute("data-theme") in (
+                "light",
+                "dark",
+            )
+        no_js = engine.new_page(
+            java_script_enabled=False, viewport={"width": 375, "height": 800}
+        )
         no_js.goto((out / "index.html").as_uri())
         assert no_js.locator("#sidebar").is_visible()
         assert no_js.locator(".search-btn").is_hidden()
         engine.close()
         assert not errors, errors
-        print("Browser: responsive layouts, navigation, search, keyboard and theme passed")
+        print(
+            "Browser: responsive layouts, navigation, search, keyboard and theme passed"
+        )
 
 
 if __name__ == "__main__":
@@ -332,7 +405,9 @@ if __name__ == "__main__":
     parser.add_argument("site", type=Path)
     parser.add_argument("--runtime", action="store_true")
     parser.add_argument("--browser", nargs="?", const="chromium")
-    parser.add_argument("--axe", type=Path, help="Local axe-core script for browser audits")
+    parser.add_argument(
+        "--axe", type=Path, help="Local axe-core script for browser audits"
+    )
     opts = parser.parse_args()
     directory = opts.site.resolve()
     audit(directory)

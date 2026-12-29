@@ -192,6 +192,112 @@ inline float group_sum(float x, threadgroup float* partial, uint i) {
   return sum;
 }
 
+struct Fit { uint rows, features, outputs, bias, chunks; float alpha; };
+
+// Each SIMD group forms one lower-triangular or target tile of X' [X Y].
+kernel void normal_tiles(device const float* x [[buffer(0)]], device const float* y [[buffer(1)]],
+                         device float* partial [[buffer(2)]], constant Fit& p [[buffer(3)]],
+                         uint3 g [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]]) {
+  uint d = p.features+p.bias, stride = d+p.outputs;
+  uint row = g.y*16, col = g.x*16;
+  if (col>=row+16 && col+16<=d) return;
+  uint batch = g.z/p.chunks, chunk = g.z%p.chunks;
+  x += batch*p.rows*p.features;
+  y += batch*p.rows*p.outputs;
+  threadgroup float a[128], b[128];
+  simdgroup_float8x8 sums[4];
+  for (uint i=0; i<4; ++i) sums[i]=make_filled_simdgroup_matrix<float,8,8>(0.f);
+  uint end = p.rows;
+  for (uint s=chunk*8; s<end; s+=8*p.chunks) {
+    simdgroup_float8x8 l0,l1,r0,r1;
+    if (s+8<=end && row+16<=p.features && col+16<=p.features) {
+      simdgroup_load(l0,x+s*p.features+row,p.features,ulong2(0),true);
+      simdgroup_load(l1,x+s*p.features+row+8,p.features,ulong2(0),true);
+      simdgroup_load(r0,x+s*p.features+col,p.features);
+      simdgroup_load(r1,x+s*p.features+col+8,p.features);
+    } else {
+      for (uint i=lane; i<128; i+=32) {
+        uint sample = s+i/16, r = row+i%16, c = col+i%16;
+        a[i] = sample>=end ? 0 : r<p.features ? x[sample*p.features+r] : float(r<d);
+        b[i] = sample>=end || c>=stride ? 0 : c<p.features ? x[sample*p.features+c] :
+               c<d ? 1 : y[sample*p.outputs+c-d];
+      }
+      simdgroup_barrier(mem_flags::mem_threadgroup);
+      simdgroup_load(l0,a,16,ulong2(0),true);
+      simdgroup_load(l1,a+8,16,ulong2(0),true);
+      simdgroup_load(r0,b,16);
+      simdgroup_load(r1,b+8,16);
+      simdgroup_barrier(mem_flags::mem_threadgroup);
+    }
+    simdgroup_multiply_accumulate(sums[0],l0,r0,sums[0]);
+    simdgroup_multiply_accumulate(sums[1],l0,r1,sums[1]);
+    simdgroup_multiply_accumulate(sums[2],l1,r0,sums[2]);
+    simdgroup_multiply_accumulate(sums[3],l1,r1,sums[3]);
+  }
+  for (uint t=0; t<4; ++t) {
+    simdgroup_store(sums[t],a,8);
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint i=lane; i<64; i+=32) {
+      uint r=row+(t/2)*8+i/8, c=col+(t%2)*8+i%8;
+      if (r<d && c<stride && (c<=r || c>=d)) partial[(g.z*d+r)*stride+c]=a[i];
+    }
+    simdgroup_barrier(mem_flags::mem_threadgroup);
+  }
+}
+
+kernel void normal_reduce(device const float* partial [[buffer(0)]], device float* gram [[buffer(1)]],
+                          device float* rhs [[buffer(2)]], constant Fit& p [[buffer(3)]],
+                          uint i [[thread_position_in_grid]]) {
+  uint d=p.features+p.bias, stride=d+p.outputs, batch=i/(stride*d), row=i/stride%d, col=i%stride;
+  if (col>row && col<d) return;
+  float sum = 0;
+  for (uint t=0; t<p.chunks; ++t) sum+=partial[((batch*p.chunks+t)*d+row)*stride+col];
+  if (col>=d) rhs[(batch*d+row)*p.outputs+col-d]=sum;
+  else gram[(batch*d+row)*d+col]=sum;
+}
+
+kernel void ridge_cholesky(device float* gram [[buffer(0)]], device const float* rhs [[buffer(1)]],
+                           device float* result [[buffer(2)]], device atomic_uint* bad [[buffer(3)]],
+                           constant Fit& p [[buffer(4)]], uint batch [[threadgroup_position_in_grid]],
+                           uint i [[thread_index_in_threadgroup]]) {
+  uint d=p.features+p.bias;
+  gram+=batch*d*d;
+  for (uint j=0; j<d; ++j) {
+    float v=0;
+    if (i>=j && i<d) {
+      v=gram[i*d+j];
+      if (i==j && i<p.features) v+=p.alpha;
+      for (uint k=0; k<j; ++k) v=fma(-gram[i*d+k],gram[j*d+k],v);
+      if (i==j) {
+        if (!(v>0) || !isfinite(v)) atomic_store_explicit(bad,1u,memory_order_relaxed);
+        gram[i*d+j]=sqrt(v);
+      }
+    }
+    threadgroup_barrier(mem_flags::mem_device);
+    if (i>j && i<d) gram[i*d+j]=v/gram[j*d+j];
+    threadgroup_barrier(mem_flags::mem_device);
+  }
+  uint lane=i%32;
+  for (uint c=i/32; c<p.outputs; c+=8) {
+    uint base = batch*d*p.outputs+c;
+    for (uint j=0; j<d; ++j) {
+      float v=0;
+      for (uint k=lane; k<j; k+=32) v=fma(gram[j*d+k],result[base+k*p.outputs],v);
+      float next=(rhs[base+j*p.outputs]-simd_sum(v))/gram[j*d+j];
+      if (!lane) result[base+j*p.outputs]=next;
+      simdgroup_barrier(mem_flags::mem_device);
+    }
+    for (uint j=d; j--;) {
+      float v=0;
+      for (uint k=j+1+lane; k<d; k+=32) v=fma(gram[k*d+j],result[base+k*p.outputs],v);
+      float next=(result[base+j*p.outputs]-simd_sum(v))/gram[j*d+j];
+      if (!isfinite(next)) atomic_store_explicit(bad,1u,memory_order_relaxed);
+      if (!lane) result[base+j*p.outputs]=next;
+      simdgroup_barrier(mem_flags::mem_device);
+    }
+  }
+}
+
 struct Ridge { uint width, outputs, steps; };
 
 // One independent system per group; keep the CG recurrence in shared memory.
@@ -202,8 +308,10 @@ kernel void ridge_cg(device const float* gram [[buffer(0)]], device const float*
   threadgroup float direction[256], partial[256];
   uint index = i*p.outputs+col;
   float x = 0, r = i<p.width ? rhs[index] : 0;
-  direction[i] = r;
-  float norm = group_sum(r*r,partial,i);
+  float diag = i<p.width ? gram[i*p.width+i]+penalty[i] : 1;
+  float inv = diag>0 ? 1/diag : 1;
+  direction[i] = r*inv;
+  float norm = group_sum(r*direction[i],partial,i);
   float limit = norm*1e-10f;
   for (uint step=0; step<p.steps && norm>limit; ++step) {
     float image = 0;
@@ -214,8 +322,8 @@ kernel void ridge_cg(device const float* gram [[buffer(0)]], device const float*
     float alpha = norm/group_sum(image*direction[i],partial,i);
     x = fma(alpha,direction[i],x);
     r = fma(-alpha,image,r);
-    float next = group_sum(r*r,partial,i);
-    direction[i] = fma(next/norm,direction[i],r);
+    float next = group_sum(r*(r*inv),partial,i);
+    direction[i] = fma(next/norm,direction[i],r*inv);
     norm = next;
     threadgroup_barrier(mem_flags::mem_threadgroup);
   }

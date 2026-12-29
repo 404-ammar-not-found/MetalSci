@@ -179,7 +179,11 @@ def description(row):
 
 
 def filename(mod):
-    return "reference/" + ("objects" if mod == "Returned objects" else mod) + ".html"
+    return (
+        "reference/"
+        + ("objects" if mod == "Returned objects" else mod)
+        + ".html"
+    )
 
 
 def version():
@@ -199,14 +203,43 @@ def related(name, examples, page):
         "Event",
     ):
         guide = "docs/features/core/COMPILATION.html"
-    elif namespace in ("linalg", "solve", "cholesky", "batched_solve", "matmul", "bmm"):
+    elif namespace in (
+        "linalg",
+        "solve",
+        "cholesky",
+        "batched_solve",
+        "matmul",
+        "bmm",
+    ):
         guide = "docs/features/linalg/LINALG.html"
-    elif namespace in ("repro", "refine", "oracles", "testing", "repro_ref", "bsolve"):
+    elif namespace in (
+        "repro",
+        "refine",
+        "oracles",
+        "testing",
+        "repro_ref",
+        "bsolve",
+    ):
         guide = "numerics.html"
-    elif namespace in ("ml", "manifold", "sequence") or name.startswith("metalsci.random.MetalGenerator") or name.rsplit(".", 1)[-1] in (
-        "conjugate_gradient", "gradient_descent", "lbfgs_metal", "monte_carlo_metal",
-        "least_squares", "batched_least_squares", "lbfgs", "differential_evolution",
-        "monte_carlo", "bootstrap_ci", "permutation_test", "gaussian_kde", "correlation",
+    elif (
+        namespace in ("ml", "manifold", "sequence")
+        or name.startswith("metalsci.random.MetalGenerator")
+        or name.rsplit(".", 1)[-1]
+        in (
+            "conjugate_gradient",
+            "gradient_descent",
+            "lbfgs_metal",
+            "monte_carlo_metal",
+            "least_squares",
+            "batched_least_squares",
+            "lbfgs",
+            "differential_evolution",
+            "monte_carlo",
+            "bootstrap_ci",
+            "permutation_test",
+            "gaussian_kde",
+            "correlation",
+        )
     ):
         guide = "docs/features/cluster/ML.html"
     elif namespace in ("control", "kalman_filter"):
@@ -230,9 +263,12 @@ def related(name, examples, page):
     elif namespace in ("optimize", "mlx"):
         guide = "docs/features/optimize/CURVE_FITTING.html"
     links = [(guide, "Usage and limits")]
-    links.extend((ex["path"], ex["title"]) for ex in examples if name in ex["symbols"])
+    links.extend(
+        (ex["path"], ex["title"]) for ex in examples if name in ex["symbols"]
+    )
     return " · ".join(
-        f'<a href="{rel(page, path)}">{html.escape(title)}</a>' for path, title in links
+        f'<a href="{rel(page, path)}">{html.escape(title)}</a>'
+        for path, title in links
     )
 
 
@@ -240,7 +276,9 @@ def pages(repo, render_code, examples):
     groups = inventory()
     links, manifest, pages = [], {}, []
     for ex in examples:
-        ex["symbols"] = [s.replace("ms.", "metalsci.", 1) for s in ex["api"].split(" · ")]
+        ex["symbols"] = [
+            s.replace("ms.", "metalsci.", 1) for s in ex["api"].split(" · ")
+        ]
     contracts = {"metalsci." + r["name"]: r for r in operator_contracts()}
     for mod, rows in groups.items():
         path = filename(mod)
@@ -254,7 +292,10 @@ def pages(repo, render_code, examples):
             intro += "<p>These are instance methods, not top-level imports. CompiledFunction comes from ms.compile, IntView from integer slicing, MetalJob from matmul_resident_mps_async Mlp from the GPU trainer factory, Spec from Operator.spec and PointwiseFunction from compile_pointwise.</p>"
         else:
             intro += render_code(
-                "python", "import metalsci as ms" if mod == "metalsci" else "import " + mod
+                "python",
+                "import metalsci as ms"
+                if mod == "metalsci"
+                else "import " + mod,
             )
         content = [intro]
         for row in rows:
@@ -279,7 +320,9 @@ def pages(repo, render_code, examples):
                 f'<p class="api-meta">{row.kind} · <a href="{repo}/{row.source}#L{row.line}">Source</a></p>'
             )
             if row.kind == "module":
-                content.append(f'<p><a href="{name}.html">Browse {name}</a></p>')
+                content.append(
+                    f'<p><a href="{name}.html">Browse {name}</a></p>'
+                )
             else:
                 content.append(
                     f'<p class="signature"><code>{html.escape(row.signature)}</code></p>'
@@ -288,11 +331,19 @@ def pages(repo, render_code, examples):
                 if paragraph:
                     content.append(
                         '<p class="contract">'
-                        + re.sub(r"`+([^`]+)`+", r"<code>\1</code>", html.escape(paragraph))
+                        + re.sub(
+                            r"`+([^`]+)`+",
+                            r"<code>\1</code>",
+                            html.escape(paragraph),
+                        )
                         + "</p>"
                     )
             if row.kind in ("function", "method", "class"):
-                content.append('<p class="api-meta">' + related(name, examples, path) + "</p>")
+                content.append(
+                    '<p class="api-meta">'
+                    + related(name, examples, path)
+                    + "</p>"
+                )
             op = contracts.get(name) or contracts.get(
                 name.replace("metalsci.", "metalsci.linalg.", 1)
             )
@@ -305,7 +356,10 @@ def pages(repo, render_code, examples):
         pages.append(
             (
                 path,
-                dict(title=mod, description=f"{mod} signatures and usage contracts"),
+                dict(
+                    title=mod,
+                    description=f"{mod} signatures and usage contracts",
+                ),
                 "\n".join(content),
                 rows[0].source,
             )
@@ -315,7 +369,10 @@ def pages(repo, render_code, examples):
         if missing:
             raise ValueError(f"Unknown example API: {missing}")
     if not contracts.keys() <= manifest.keys():
-        raise ValueError("Missing public operations: " + str(contracts.keys() - manifest.keys()))
+        raise ValueError(
+            "Missing public operations: "
+            + str(contracts.keys() - manifest.keys())
+        )
     directory = (
         '<ul class="namespace-list">'
         + "".join(f'<li><a href="{p}">{label}</a></li>' for p, label in links)

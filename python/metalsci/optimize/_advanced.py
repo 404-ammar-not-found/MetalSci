@@ -13,11 +13,24 @@ def _soft_l1(z, scale):
     h = np.hypot(scale, np.sqrt(z))
     slope = scale / h
     # Rationalize 2*scale*(h-scale); neither square scale nor subtract near equals.
-    return np.array([z * (2 * slope / (1 + slope)), slope, -0.5 * slope / h / h])
+    return np.array(
+        [z * (2 * slope / (1 + slope)), slope, -0.5 * slope / h / h]
+    )
 
 
 def scipy_fit(
-    model, x, y, p0, limit, weights, loss, scale, bounds, covariance, absolute_sigma, automatic
+    model,
+    x,
+    y,
+    p0,
+    limit,
+    weights,
+    loss,
+    scale,
+    bounds,
+    covariance,
+    absolute_sigma,
+    automatic,
 ):
     try:
         from scipy.optimize import least_squares
@@ -45,7 +58,12 @@ def scipy_fit(
         # Structural errors in a user model must not masquerade as failed fits.
         if evaluate(model, x, p[0]).shape != (m,):
             raise ValueError("custom model must return one value per sample")
-    for i, (row, weight) in enumerate(zip(y.reshape(-1, m), weights.reshape(-1, m))):
+
+    def residual(q, row, root):
+        return (evaluate(model, x, q) - row) * root
+
+    rows = zip(y.reshape(-1, m), weights.reshape(-1, m), strict=True)
+    for i, (row, weight) in enumerate(rows):
         if (
             not np.isfinite(row).all()
             or not np.isfinite(p[i]).all()
@@ -53,19 +71,17 @@ def scipy_fit(
             or np.any(p[i] > hi)
         ):
             continue
-        if np.count_nonzero(weight) < n or (not callable(model) and np.ptp(row[weight > 0]) == 0):
+        if np.count_nonzero(weight) < n or (
+            not callable(model) and np.ptp(row[weight > 0]) == 0
+        ):
             status[i] = 3
             continue
-        root = np.sqrt(weight)
-
-        def residual(q):
-            return (evaluate(model, x, q) - row) * root
-
         try:
             with np.errstate(over="raise", invalid="raise", divide="raise"):
                 fit = least_squares(
                     residual,
                     p[i],
+                    args=(row, np.sqrt(weight)),
                     bounds=bounds,
                     loss=loss,
                     f_scale=scale,
@@ -95,7 +111,9 @@ def scipy_fit(
             if covariance and not fit.active_mask.any():
                 dof = np.count_nonzero(weight) - n
                 if absolute_sigma or dof > 0:
-                    variance = 1.0 if absolute_sigma else (fit.fun @ fit.fun) / dof
+                    variance = (
+                        1.0 if absolute_sigma else (fit.fun @ fit.fun) / dof
+                    )
                     cov[i] = ((vt.T / s**2) @ vt) * variance
         except (FloatingPointError, np.linalg.LinAlgError):
             continue
@@ -114,7 +132,10 @@ def polish(model, x, y, result):
     """Re-evaluate residuals in host f64; solve scaled corrections in three Metal limbs."""
     from .._refine_batch import batched_solve
 
-    x, y = x.astype(float, copy=False), y.astype(float, copy=False).reshape(-1, x.size)
+    x, y = (
+        x.astype(float, copy=False),
+        y.astype(float, copy=False).reshape(-1, x.size),
+    )
     n = result.params.shape[-1]
     p = result.params.astype(float).reshape(-1, n)
     status = result.status.ravel().copy()
@@ -142,7 +163,9 @@ def polish(model, x, y, result):
         norms = np.linalg.norm(j, axis=1)
         j /= norms[:, None, :]
         jt = j.swapaxes(-1, -2)
-        d, info = batched_solve(jt @ j, (jt @ r[..., None])[..., 0], return_info=True)
+        d, info = batched_solve(
+            jt @ j, (jt @ r[..., None])[..., 0], return_info=True
+        )
         d /= norms
         count[active] += 1
         good = info["converged"] & np.isfinite(d).all(axis=1)
@@ -150,17 +173,26 @@ def polish(model, x, y, result):
         status[active[~good]] = 3
         status[active[good & small]] = 0
         trial = q + d
-        trial_rss = np.sum((y[active] - evaluate(model, x, trial)) ** 2, axis=1)
+        trial_rss = np.sum(
+            (y[active] - evaluate(model, x, trial)) ** 2, axis=1
+        )
         # At a noisy minimum, rounding the predicted samples can dominate the
         # O(step²) RSS change. Still require convergence of the correction.
-        noise = 32 * np.finfo(float).eps * np.linalg.norm(y[active], axis=1) * np.sqrt(rss[active])
+        noise = (
+            32
+            * np.finfo(float).eps
+            * np.linalg.norm(y[active], axis=1)
+            * np.sqrt(rss[active])
+        )
         improve = (trial[:, -2] > 0) & (trial_rss <= rss[active] + noise)
         status[active[good & ~small & ~improve]] = 4
         keep = good & ~small & improve
         active = active[keep]
         p[active] = trial[keep]
     if len(active):
-        rss[active] = np.sum((y[active] - evaluate(model, x, p[active])) ** 2, axis=1)
+        rss[active] = np.sum(
+            (y[active] - evaluate(model, x, p[active])) ** 2, axis=1
+        )
     shape = result.status.shape
     return replace(
         result,

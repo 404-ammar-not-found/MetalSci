@@ -14,10 +14,16 @@ _Revival = CFUNCTYPE(c_int)
 _shuffle = CFUNCTYPE(c_int, POINTER(c_uint32))
 
 
-def resident(data, centers, batch, epochs, peak, threshold, rng, gpu_shuffle=False):
+def resident(
+    data, centers, batch, epochs, peak, threshold, rng, gpu_shuffle=False
+):
     n, d = data.shape
     k = len(centers)
-    if n > 2**24 or n * d >= 2**32 or epochs * ((n + batch - 1) // batch) * k >= 2**32:
+    if (
+        n > 2**24
+        or n * d >= 2**32
+        or epochs * ((n + batch - 1) // batch) * k >= 2**32
+    ):
         raise ValueError("resident training exceeds indexing limits")
     train = _bind(
         "metal_ema_train_ex",
@@ -45,7 +51,11 @@ def resident(data, centers, batch, epochs, peak, threshold, rng, gpu_shuffle=Fal
             errors.append(exc)
             return 1
 
-    seed = int(rng.bit_generator.random_raw() & 0xFFFFFFFF) if threshold or gpu_shuffle else 0
+    seed = (
+        int(rng.bit_generator.random_raw() & 0xFFFFFFFF)
+        if threshold or gpu_shuffle
+        else 0
+    )
     rc = train(
         x.ctypes.data,
         c.ctypes.data,

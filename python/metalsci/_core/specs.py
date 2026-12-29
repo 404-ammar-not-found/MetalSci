@@ -31,8 +31,12 @@ class Spec:
 
 
 CONTRACTS = MappingProxyType({spec.name: spec for spec in build_specs(Spec)})
-SPECS = MappingProxyType({k: v for k, v in CONTRACTS.items() if v.entry == "graph"})
-POINTWISE = MappingProxyType({k: v for k, v in SPECS.items() if v.kind == "pointwise"})
+SPECS = MappingProxyType(
+    {k: v for k, v in CONTRACTS.items() if v.entry == "graph"}
+)
+POINTWISE = MappingProxyType(
+    {k: v for k, v in SPECS.items() if v.kind == "pointwise"}
+)
 MATMUL = SPECS["linalg.matmul"]
 REDUCE, MEAN, SQUARE = SPECS["sum_axis"], SPECS["mean"], SPECS["squared_sum"]
 TRI = CONTRACTS["linalg.solve_triangular"]
@@ -42,7 +46,9 @@ NORM = CONTRACTS["linalg.norm"]
 def pointwise(name: str, binary: bool) -> Spec:
     spec = POINTWISE.get(name)
     if spec is None or spec.arity != 1 + binary:
-        raise ValueError(f"unknown pointwise operation or incorrect operand count: {name}")
+        raise ValueError(
+            f"unknown pointwise operation or incorrect operand count: {name}"
+        )
     return spec
 
 
@@ -57,10 +63,14 @@ def broadcast(a: Dims, b: Dims, *, strided: bool = False) -> Dims:
     return a
 
 
-def reduction(shape: Dims, axis: int, keepdims: bool) -> tuple[int, Dims, tuple[int, int]]:
+def reduction(
+    shape: Dims, axis: int, keepdims: bool
+) -> tuple[int, Dims, tuple[int, int]]:
     axis = index(axis)
     if not -len(shape) <= axis < len(shape) or math.prod(shape) >= 2**32:
-        raise ShapeError(f"invalid axis {axis} or unsupported element count for {shape}")
+        raise ShapeError(
+            f"invalid axis {axis} or unsupported element count for {shape}"
+        )
     axis %= len(shape)
     tail = shape[axis + 1 :]
     result = shape[:axis] + ((1,) if keepdims else ()) + tail
@@ -84,7 +94,9 @@ def biquad(shape, coefficients, *, tracing=False):
 def fir(shape, taps, *, tracing=False):
     if taps is None or len(taps) != 1:
         if tracing:
-            raise TypeError("pass a vector of FIR coefficients as a graph argument")
+            raise TypeError(
+                "pass a vector of FIR coefficients as a graph argument"
+            )
         raise ShapeError("expected a vector of FIR coefficients")
     return SPECS["fir"].opcode, (shape[-1],)
 
@@ -117,14 +129,26 @@ class Moments:
 
 
 def moments(
-    shape: Dims, axis: int, ddof: int, keepdims: bool, root: bool, parallel: bool
+    shape: Dims,
+    axis: int,
+    ddof: int,
+    keepdims: bool,
+    root: bool,
+    parallel: bool,
 ) -> Moments:
     axis, result, dims = reduction(shape, axis, keepdims)
     ddof = index(ddof)
     if not 0 <= ddof < dims[0]:
         raise ShapeError("invalid ddof")
     spec = SPECS["std" if root else "variance"]
-    return Moments(axis, result, *dims, ddof, spec.opcode, spec.flags | (int(bool(parallel)) << 1))
+    return Moments(
+        axis,
+        result,
+        *dims,
+        ddof,
+        spec.opcode,
+        spec.flags | (int(bool(parallel)) << 1),
+    )
 
 
 def matrix_instruction(dims, transpose_a=False, transpose_b=False):
@@ -141,6 +165,10 @@ def batch_product(a: Dims, b: Dims) -> Dims:
     return result
 
 
-def reduction_code(mean: bool, parallel: bool, square: bool) -> tuple[int, int]:
+def reduction_code(
+    mean: bool, parallel: bool, square: bool
+) -> tuple[int, int]:
     spec = MEAN if mean else REDUCE
-    return (SQUARE if square else spec).opcode, spec.flags | (int(bool(parallel)) << 1)
+    return (SQUARE if square else spec).opcode, spec.flags | (
+        int(bool(parallel)) << 1
+    )

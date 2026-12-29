@@ -6,6 +6,7 @@ from its file so these tests need neither the Metal dylib nor a GPU.
 
 Run: .venv/bin/python -m pytest tests/python/numerics/test_oracles.py -q
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -16,8 +17,18 @@ from fractions import Fraction
 import numpy as np
 import pytest
 
-_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "..", "python", "metalsci", "oracles.py")
-_spec = importlib.util.spec_from_file_location("metalsci_oracles_under_test", _PATH)
+_PATH = os.path.join(
+    os.path.dirname(__file__),
+    "..",
+    "..",
+    "..",
+    "python",
+    "metalsci",
+    "oracles.py",
+)
+_spec = importlib.util.spec_from_file_location(
+    "metalsci_oracles_under_test", _PATH
+)
 oracles = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(oracles)
 
@@ -29,6 +40,7 @@ def bits(v) -> int:
 
 
 # --------------------------------------------------------------------------- exact_sum
+
 
 def test_exact_sum_cancellation():
     assert oracles.exact_sum([1e8, 1, -1e8]) == 1
@@ -54,9 +66,13 @@ def test_exact_sum_wide_exponent_range():
 def test_exact_sum_matches_fraction_sum_random():
     rng = np.random.default_rng(0)
     for _ in range(50):
-        x = (rng.standard_normal(rng.integers(1, 200))
-             * 2.0 ** rng.integers(-60, 60, size=1)).astype(np.float32)
-        assert oracles.exact_sum(x) == sum((Fraction(float(v)) for v in x), Fraction(0))
+        x = (
+            rng.standard_normal(rng.integers(1, 200))
+            * 2.0 ** rng.integers(-60, 60, size=1)
+        ).astype(np.float32)
+        assert oracles.exact_sum(x) == sum(
+            (Fraction(float(v)) for v in x), Fraction(0)
+        )
 
 
 def test_exact_sum_empty_and_rejects_nonfinite():
@@ -69,20 +85,21 @@ def test_exact_sum_empty_and_rejects_nonfinite():
 
 # --------------------------------------------------------------- correctly_rounded_f32
 
+
 def _random_f32_arrays(count, seed):
     rng = np.random.default_rng(seed)
     for i in range(count):
         n = int(rng.integers(1, 2000))
         kind = i % 4
-        if kind == 0:      # plain normals
+        if kind == 0:  # plain normals
             x = rng.standard_normal(n)
-        elif kind == 1:    # wide exponent spread
+        elif kind == 1:  # wide exponent spread
             x = rng.standard_normal(n) * 2.0 ** rng.integers(-40, 40, size=n)
-        elif kind == 2:    # heavy cancellation
+        elif kind == 2:  # heavy cancellation
             h = rng.standard_normal(n // 2 + 1) * 1e6
             x = np.concatenate([h, -h, rng.standard_normal(n) * 1e-3])
             rng.shuffle(x)
-        else:              # mostly-positive, uniform
+        else:  # mostly-positive, uniform
             x = rng.uniform(-0.1, 1.0, n)
         yield x.astype(np.float32)
 
@@ -98,28 +115,42 @@ def test_correctly_rounded_f32_agrees_with_fsum():
 def test_correctly_rounded_f32_avoids_double_rounding():
     # exact = 1 + 2^-24 + 2^-60. fsum -> f64 drops 2^-60 to give the f32 tie 1 + 2^-24,
     # which then rounds-to-even down to 1.0. The correct f32 rounding is 1 + 2^-23.
-    x = np.array([1.0 + 2.0 ** -24, 2.0 ** -60])
-    assert np.float32(math.fsum(x)) == np.float32(1.0)  # the double-rounding trap is real
-    assert oracles.correctly_rounded_f32(x) == np.float32(1.0 + 2.0 ** -23)
+    x = np.array([1.0 + 2.0**-24, 2.0**-60])
+    assert np.float32(math.fsum(x)) == np.float32(
+        1.0
+    )  # the double-rounding trap is real
+    assert oracles.correctly_rounded_f32(x) == np.float32(1.0 + 2.0**-23)
 
 
 def test_correctly_rounded_f32_ties_to_even():
-    assert oracles.correctly_rounded_f32([1.0, 2.0 ** -24]) == np.float32(1.0)
-    assert oracles.correctly_rounded_f32([1.0 + 2.0 ** -23, 2.0 ** -24]) == \
-        np.float32(1.0 + 2.0 ** -22)
+    assert oracles.correctly_rounded_f32([1.0, 2.0**-24]) == np.float32(1.0)
+    assert oracles.correctly_rounded_f32(
+        [1.0 + 2.0**-23, 2.0**-24]
+    ) == np.float32(1.0 + 2.0**-22)
 
 
 def test_correctly_rounded_f32_subnormal_and_overflow():
     sub = float(np.finfo(np.float32).smallest_subnormal)
     assert oracles.correctly_rounded_f32([sub, sub]) == np.float32(2 * sub)
-    assert oracles.correctly_rounded_f32([sub / 2]) == np.float32(0.0)          # tie -> even 0
-    assert oracles.correctly_rounded_f32([sub / 2, 1e-60]) == np.float32(sub)   # above tie
+    assert oracles.correctly_rounded_f32([sub / 2]) == np.float32(
+        0.0
+    )  # tie -> even 0
+    assert oracles.correctly_rounded_f32([sub / 2, 1e-60]) == np.float32(
+        sub
+    )  # above tie
     # Overflow threshold for round-to-nearest is FLT_MAX + half an ulp = 2^128 - 2^103.
-    assert oracles.correctly_rounded_f32([F32_MAX, F32_MAX]) == np.float32(np.inf)
-    assert oracles.correctly_rounded_f32([-F32_MAX, -F32_MAX]) == np.float32(-np.inf)
-    assert oracles.correctly_rounded_f32([2.0 ** 128 - 2.0 ** 103]) == np.float32(np.inf)
-    assert oracles.correctly_rounded_f32([2.0 ** 128 - 2.0 ** 103 - 2.0 ** 80]) == \
-        np.float32(F32_MAX)
+    assert oracles.correctly_rounded_f32([F32_MAX, F32_MAX]) == np.float32(
+        np.inf
+    )
+    assert oracles.correctly_rounded_f32([-F32_MAX, -F32_MAX]) == np.float32(
+        -np.inf
+    )
+    assert oracles.correctly_rounded_f32([2.0**128 - 2.0**103]) == np.float32(
+        np.inf
+    )
+    assert oracles.correctly_rounded_f32(
+        [2.0**128 - 2.0**103 - 2.0**80]
+    ) == np.float32(F32_MAX)
 
 
 def test_correctly_rounded_f32_specials_and_zero_sign():
@@ -128,13 +159,15 @@ def test_correctly_rounded_f32_specials_and_zero_sign():
     assert oracles.correctly_rounded_f32([1.0, -np.inf]) == np.float32(-np.inf)
     assert np.isnan(oracles.correctly_rounded_f32([np.inf, -np.inf]))
     assert bits(oracles.correctly_rounded_f32([])) == bits(0.0)
-    assert bits(oracles.correctly_rounded_f32([1.0, -1.0])) == bits(0.0)   # +0, not -0
+    assert bits(oracles.correctly_rounded_f32([1.0, -1.0])) == bits(
+        0.0
+    )  # +0, not -0
     assert bits(oracles.correctly_rounded_f32([-0.0, -0.0])) == bits(-0.0)
 
 
 # ---------------------------------------------------------------- conditioned matrices
 
-CONDS = [10.0 ** k for k in range(1, 11)]
+CONDS = [10.0**k for k in range(1, 11)]
 
 
 @pytest.mark.parametrize("cond", CONDS)
@@ -177,6 +210,7 @@ def test_conditioned_matrices_reject_bad_cond():
 
 # --------------------------------------------------------------------- adversarial_sum
 
+
 @pytest.mark.parametrize("n", [16, 1000, 100_000])
 @pytest.mark.parametrize("seed", [0, 1, 2])
 def test_adversarial_sum_defeats_naive_f32(n, seed):
@@ -186,7 +220,7 @@ def test_adversarial_sum_defeats_naive_f32(n, seed):
     exact = oracles.exact_sum(x)
     assert exact != 0
     l1 = oracles.exact_sum(np.abs(x).astype(np.float64))
-    assert abs(exact) / l1 < 1e-6             # sum(x) ~ 0 relative to its magnitude
+    assert abs(exact) / l1 < 1e-6  # sum(x) ~ 0 relative to its magnitude
     naive = float(np.cumsum(x, dtype=np.float32)[-1])
     rel = abs(Fraction(naive) - exact) / abs(exact)
     assert rel > Fraction(1, 1000), float(rel)
@@ -195,9 +229,11 @@ def test_adversarial_sum_defeats_naive_f32(n, seed):
 def test_adversarial_sum_variants():
     n = 1000
     base = oracles.adversarial_sum(n, 5)
-    assert np.array_equal(base, oracles.adversarial_sum(n, 5))           # seeded
+    assert np.array_equal(base, oracles.adversarial_sum(n, 5))  # seeded
     nan = oracles.adversarial_sum(n, 5, kind="nan")
-    assert np.isnan(nan).sum() == 1 and np.isnan(oracles.correctly_rounded_f32(nan))
+    assert np.isnan(nan).sum() == 1 and np.isnan(
+        oracles.correctly_rounded_f32(nan)
+    )
     inf = oracles.adversarial_sum(n, 5, kind="inf")
     assert np.isposinf(inf).sum() == 1 and not np.isnan(inf).any()
     assert oracles.correctly_rounded_f32(inf) == np.float32(np.inf)
@@ -220,12 +256,17 @@ def test_adversarial_sum_tiny_sizes():
 
 # ------------------------------------------------------------------- fwd_err / bwd_err
 
+
 def test_fwd_err():
     assert oracles.fwd_err([1.0, 2.0], [1.0, 2.0]) == 0.0
     assert oracles.fwd_err([1.0, 2.5], [1.0, 2.0]) == pytest.approx(0.25)
-    assert oracles.fwd_err(np.ones((3, 2)), np.ones((3, 2)) * 2) == pytest.approx(0.5)
+    assert oracles.fwd_err(
+        np.ones((3, 2)), np.ones((3, 2)) * 2
+    ) == pytest.approx(0.5)
     assert oracles.fwd_err([np.nan, 1.0], [1.0, 1.0]) == np.inf
-    assert oracles.fwd_err([0.5, 0.0], [0.0, 0.0]) == pytest.approx(0.5)  # absolute if x_true=0
+    assert oracles.fwd_err([0.5, 0.0], [0.0, 0.0]) == pytest.approx(
+        0.5
+    )  # absolute if x_true=0
 
 
 def test_bwd_err():

@@ -7,6 +7,7 @@ which is skipped unless METALSCI_PERF=1.
 
 Run: .venv/bin/python -m pytest tests/python/linalg/test_bsolve_grad.py -q
 """
+
 from __future__ import annotations
 
 import subprocess
@@ -23,8 +24,9 @@ from jax.test_util import check_grads
 
 from metalsci import bsolve
 
-pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetalsci built without the FFI handler")
+pytestmark = pytest.mark.skipif(
+    not bsolve.available(), reason="libmetalsci built without the FFI handler"
+)
 
 BSOLVE_PATH = bsolve.__file__
 
@@ -36,7 +38,7 @@ def systems_with_cond(batch, n, max_cond, seed, spd=False):
     U, _ = np.linalg.qr(rng.standard_normal((batch, n, n)))
     V, _ = np.linalg.qr(rng.standard_normal((batch, n, n)))
     logc = rng.uniform(0, np.log10(max_cond), size=(batch, 1))
-    s = 10.0 ** (-logc * np.linspace(0, 1, n)[None, :])        # 1 ... 1/cond
+    s = 10.0 ** (-logc * np.linspace(0, 1, n)[None, :])  # 1 ... 1/cond
     if spd:
         A = np.einsum("bij,bj,bkj->bik", U, s, U)
     else:
@@ -50,7 +52,9 @@ def rel_err(x, ref):
 
 
 def np_solve(A, b):
-    return np.linalg.solve(A.astype(np.float64), b.astype(np.float64)[..., None])[..., 0]
+    return np.linalg.solve(
+        A.astype(np.float64), b.astype(np.float64)[..., None]
+    )[..., 0]
 
 
 # ------------------------------------------------------------------------------ Forward solve
@@ -85,14 +89,18 @@ def test_forward_jit():
     got = np.asarray(f(A32, b32))
     want = np.tanh(np_solve(2 * A32, b32 + 1)).sum(-1)
     np.testing.assert_allclose(got, want, rtol=1e-4, atol=1e-5)
-    np.testing.assert_array_equal(got, np.asarray(f(A32, b32)))    # second call, cached
+    np.testing.assert_array_equal(
+        got, np.asarray(f(A32, b32))
+    )  # second call, cached
 
 
 @pytest.mark.parametrize("n", [2, 5, 8])
 def test_forward_transpose(n):
     A, b = systems_with_cond(512, n, 1e2, seed=7 + n)
     A32, b32 = A.astype(np.float32), b.astype(np.float32)
-    x, _ = bsolve._ffi_solve(jnp.asarray(A32), jnp.asarray(b32), spd=False, transpose=True)
+    x, _ = bsolve._ffi_solve(
+        jnp.asarray(A32), jnp.asarray(b32), spd=False, transpose=True
+    )
     ref = np_solve(np.swapaxes(A32, -1, -2), b32)
     assert rel_err(np.asarray(x), ref).max() <= 1e-4
     # and it is *not* the untransposed solve (the flag really does something)
@@ -107,9 +115,13 @@ def test_forward_rejects_n9():
 
 def test_forward_rejects_bad_shapes():
     with pytest.raises(ValueError):
-        bsolve.solve(np.ones((2, 3, 4), np.float32), np.ones((2, 3), np.float32))
+        bsolve.solve(
+            np.ones((2, 3, 4), np.float32), np.ones((2, 3), np.float32)
+        )
     with pytest.raises(ValueError):
-        bsolve.solve(np.ones((2, 3, 3), np.float32), np.ones((2, 4), np.float32))
+        bsolve.solve(
+            np.ones((2, 3, 3), np.float32), np.ones((2, 4), np.float32)
+        )
 
 
 def test_forward_matrix_rhs_and_broadcast():
@@ -117,20 +129,28 @@ def test_forward_matrix_rhs_and_broadcast():
     A32 = A.astype(np.float32)
     B = np.random.default_rng(3).standard_normal((64, 4, 3)).astype(np.float32)
     X = np.asarray(bsolve.solve(A32, B))
-    np.testing.assert_allclose(X, np.linalg.solve(A32.astype(float), B.astype(float)),
-                               rtol=1e-4, atol=1e-5)
+    np.testing.assert_allclose(
+        X,
+        np.linalg.solve(A32.astype(float), B.astype(float)),
+        rtol=1e-4,
+        atol=1e-5,
+    )
     # one A ([1, n, n]) broadcast against a batch of b's ([10, n])
     bb = np.random.default_rng(4).standard_normal((10, 4)).astype(np.float32)
     x = np.asarray(bsolve.solve(A32[:1], bb))
-    np.testing.assert_allclose(x, np_solve(np.broadcast_to(A32[0], (10, 4, 4)), bb),
-                               rtol=1e-4, atol=1e-5)
+    np.testing.assert_allclose(
+        x,
+        np_solve(np.broadcast_to(A32[0], (10, 4, 4)), bb),
+        rtol=1e-4,
+        atol=1e-5,
+    )
 
 
 def test_forward_singular_flagged_without_leakage():
     A, b = systems_with_cond(9, 3, 1e1, seed=5)
     A32, b32 = A.astype(np.float32), b.astype(np.float32)
-    A32[4] = 0.0                        # singular system in the middle
-    A32[6, 0, 0] = np.nan               # NaN system
+    A32[4] = 0.0  # singular system in the middle
+    A32[6, 0, 0] = np.nan  # NaN system
     x, piv = bsolve.solve_with_pivmin(A32, b32)
     x, piv = np.asarray(x), np.asarray(piv)
     assert piv[4] == 0.0 and piv[6] == 0.0
@@ -145,8 +165,10 @@ def test_spd_reads_lower_triangle_only():
     junk = A32.copy()
     iu = np.triu_indices(5, 1)
     junk[:, iu[0], iu[1]] = 1e30
-    np.testing.assert_array_equal(np.asarray(bsolve.solve(A32, b32, spd=True)),
-                                  np.asarray(bsolve.solve(junk, b32, spd=True)))
+    np.testing.assert_array_equal(
+        np.asarray(bsolve.solve(A32, b32, spd=True)),
+        np.asarray(bsolve.solve(junk, b32, spd=True)),
+    )
 
 
 def test_import_is_lazy():
@@ -164,7 +186,9 @@ def test_import_is_lazy():
             assert 'needs JAX' in str(e), e
             print('LAZY_OK')
     """)
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True
+    )
     assert "LAZY_OK" in out.stdout, out.stdout + out.stderr
 
 
@@ -179,15 +203,31 @@ def _well_conditioned(batch, n, seed):
 @pytest.mark.parametrize("n", [2, 4, 8])
 def test_check_grads(n):
     A, b = _well_conditioned(3, n, seed=20 + n)
-    check_grads(lambda A, b: bsolve.solve(A, b), (A, b), order=1, modes=["rev"],
-                atol=1e-2, rtol=1e-2, eps=1e-2)
+    check_grads(
+        lambda A, b: bsolve.solve(A, b),
+        (A, b),
+        order=1,
+        modes=["rev"],
+        atol=1e-2,
+        rtol=1e-2,
+        eps=1e-2,
+    )
 
 
 def test_check_grads_matrix_rhs():
     A, _ = _well_conditioned(2, 3, seed=30)
-    B = jnp.asarray(np.random.default_rng(30).standard_normal((2, 3, 2)), jnp.float32)
-    check_grads(lambda A, B: bsolve.solve(A, B), (A, B), order=1, modes=["rev"],
-                atol=1e-2, rtol=1e-2, eps=1e-2)
+    B = jnp.asarray(
+        np.random.default_rng(30).standard_normal((2, 3, 2)), jnp.float32
+    )
+    check_grads(
+        lambda A, B: bsolve.solve(A, B),
+        (A, B),
+        order=1,
+        modes=["rev"],
+        atol=1e-2,
+        rtol=1e-2,
+        eps=1e-2,
+    )
 
 
 @pytest.mark.parametrize("n", [2, 3, 6, 8])
@@ -211,10 +251,13 @@ def test_grad_matches_jnp_linalg(n):
 def test_grad_spd_matches_jnp_linalg():
     A, b = systems_with_cond(256, 4, 10.0, seed=50, spd=True)
     A, b = jnp.asarray(A, jnp.float32), jnp.asarray(b, jnp.float32)
-    gA, gb = jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b, spd=True) ** 2),
-                      argnums=(0, 1))(A, b)
-    rA, rb = jax.grad(lambda A, b: jnp.sum(jnp.linalg.solve(A, b[..., None])[..., 0] ** 2),
-                      argnums=(0, 1))(A, b)
+    gA, gb = jax.grad(
+        lambda A, b: jnp.sum(bsolve.solve(A, b, spd=True) ** 2), argnums=(0, 1)
+    )(A, b)
+    rA, rb = jax.grad(
+        lambda A, b: jnp.sum(jnp.linalg.solve(A, b[..., None])[..., 0] ** 2),
+        argnums=(0, 1),
+    )(A, b)
     for g, r in ((gA, rA), (gb, rb)):
         assert np.max(np.abs(g - r)) / np.max(np.abs(r)) <= 1e-3
 
@@ -229,7 +272,9 @@ def test_vmap():
     np.testing.assert_array_equal(got, want)
     # mixed: batched A, shared b; and vmap of grad
     got2 = np.asarray(jax.vmap(bsolve.solve, in_axes=(0, None))(A, b[0]))
-    np.testing.assert_array_equal(got2[1], np.asarray(bsolve.solve(A[1], b[0])))
+    np.testing.assert_array_equal(
+        got2[1], np.asarray(bsolve.solve(A[1], b[0]))
+    )
     g = jax.vmap(jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b))))(A, b)
     g1 = jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b)))(A[2], b[2])
     np.testing.assert_array_equal(np.asarray(g[2]), np.asarray(g1))
@@ -237,10 +282,18 @@ def test_vmap():
 
 def test_jit_grad():
     A, b = _well_conditioned(64, 4, seed=70)
-    f = jax.jit(jax.grad(lambda A, b: jnp.sum(jnp.sin(bsolve.solve(A, b))), argnums=(0, 1)))
+    f = jax.jit(
+        jax.grad(
+            lambda A, b: jnp.sum(jnp.sin(bsolve.solve(A, b))), argnums=(0, 1)
+        )
+    )
     gA, gb = f(A, b)
-    rA, rb = jax.grad(lambda A, b: jnp.sum(jnp.sin(jnp.linalg.solve(A, b[..., None])[..., 0])),
-                      argnums=(0, 1))(A, b)
+    rA, rb = jax.grad(
+        lambda A, b: jnp.sum(
+            jnp.sin(jnp.linalg.solve(A, b[..., None])[..., 0])
+        ),
+        argnums=(0, 1),
+    )(A, b)
     assert np.max(np.abs(gA - rA)) / np.max(np.abs(rA)) <= 1e-3
     assert np.max(np.abs(gb - rb)) / np.max(np.abs(rb)) <= 1e-3
 
@@ -259,10 +312,20 @@ def test_backward_uses_gpu(monkeypatch):
     assert calls == [False, True], calls
     # And in the compiled program: two custom calls to our target, one transposed,
     # and no LAPACK solve (no jnp.linalg fallback anywhere in the backward pass).
-    hlo = jax.jit(jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b)))).lower(A, b).as_text()
-    calls_hlo = [l for l in hlo.splitlines() if f"custom_call @{bsolve.FFI_TARGET}(" in l]
+    hlo = (
+        jax.jit(jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b))))
+        .lower(A, b)
+        .as_text()
+    )
+    calls_hlo = [
+        line
+        for line in hlo.splitlines()
+        if f"custom_call @{bsolve.FFI_TARGET}(" in line
+    ]
     assert len(calls_hlo) == 2, hlo
-    assert sum("transpose = true" in l for l in calls_hlo) == 1, calls_hlo
+    assert sum("transpose = true" in line for line in calls_hlo) == 1, (
+        calls_hlo
+    )
     assert "lapack" not in hlo.lower() and "getrf" not in hlo.lower()
 
 
@@ -278,14 +341,17 @@ def test_bitwise_batch_position_invariant(spd):
     A, b = A.astype(np.float32), b.astype(np.float32)
     i = 4321
     pos = int(np.random.default_rng(91).integers(big))
-    alone = _bits(bsolve.solve(A[i:i + 1], b[i:i + 1], spd=spd))[0]
+    alone = _bits(bsolve.solve(A[i : i + 1], b[i : i + 1], spd=spd))[0]
 
     A10, b10 = A[:10].copy(), b[:10].copy()
     A10[7], b10[7] = A[i], b[i]
     in10 = _bits(bsolve.solve(A10, b10, spd=spd))[7]
 
     Ab, bb = A.copy(), b.copy()
-    Ab[[i, pos]], bb[[i, pos]] = Ab[[pos, i]], bb[[pos, i]]          # move system i to `pos`
+    Ab[[i, pos]], bb[[i, pos]] = (
+        Ab[[pos, i]],
+        bb[[pos, i]],
+    )  # move system i to `pos`
     inbig = _bits(bsolve.solve(Ab, bb, spd=spd))[pos]
     np.testing.assert_array_equal(alone, in10)
     np.testing.assert_array_equal(alone, inbig)
@@ -305,9 +371,11 @@ def test_bitwise_gradients():
     n, big = 4, 100_000
     A, b = systems_with_cond(big, n, 1e2, seed=93)
     A, b = A.astype(np.float32), b.astype(np.float32)
-    g = jax.jit(jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b) ** 2), argnums=(0, 1)))
+    g = jax.jit(
+        jax.grad(lambda A, b: jnp.sum(bsolve.solve(A, b) ** 2), argnums=(0, 1))
+    )
     i, pos = 17, int(np.random.default_rng(94).integers(big))
-    gA1, gb1 = g(A[i:i + 1], b[i:i + 1])
+    gA1, gb1 = g(A[i : i + 1], b[i : i + 1])
     A10, b10 = A[:10].copy(), b[:10].copy()
     A10[3], b10[3] = A[i], b[i]
     gA10, gb10 = g(A10, b10)
@@ -315,8 +383,14 @@ def test_bitwise_gradients():
     Ab[[i, pos]], bb[[i, pos]] = Ab[[pos, i]], bb[[pos, i]]
     gAb, gbb = g(Ab, bb)
     gAb2, gbb2 = g(Ab, bb)
-    for x, y in ((gA1[0], gA10[3]), (gA1[0], gAb[pos]), (gb1[0], gb10[3]), (gb1[0], gbb[pos]),
-                 (gAb, gAb2), (gbb, gbb2)):
+    for x, y in (
+        (gA1[0], gA10[3]),
+        (gA1[0], gAb[pos]),
+        (gb1[0], gb10[3]),
+        (gb1[0], gbb[pos]),
+        (gAb, gAb2),
+        (gbb, gbb2),
+    ):
         np.testing.assert_array_equal(_bits(x), _bits(y))
 
 
@@ -333,8 +407,12 @@ def test_perf_gpu_beats_jnp_at_64k():
         f(A, b).block_until_ready()
         ts = []
         for _ in range(15):
-            t = time.perf_counter(); f(A, b).block_until_ready(); ts.append(time.perf_counter() - t)
+            t = time.perf_counter()
+            f(A, b).block_until_ready()
+            ts.append(time.perf_counter() - t)
         return float(np.median(ts))
 
     t_ours, t_ref = p50(ours), p50(ref)
-    assert t_ours < t_ref, f"GPU {t_ours*1e3:.3f} ms vs jnp {t_ref*1e3:.3f} ms"
+    assert t_ours < t_ref, (
+        f"GPU {t_ours * 1e3:.3f} ms vs jnp {t_ref * 1e3:.3f} ms"
+    )

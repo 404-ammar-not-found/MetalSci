@@ -31,65 +31,82 @@ def _count(n):
     return n
 
 
+def _monte_carlo(simulate, n, batch_size, seed, generator, moments):
+    n, batch_size = _count(n), _count(batch_size)
+    if n < 2:
+        raise ValueError("standard error requires at least two trials")
+    rng = generator(seed)
+    shape = None
+    for start in range(0, n, batch_size):
+        count = min(batch_size, n - start)
+        block, scatter, shape = moments(simulate(rng, count), count, shape)
+        if not start:
+            mean, m2 = block, scatter
+            continue
+        delta = block - mean
+        m2 = m2 + scatter + delta * delta * (start * count / (start + count))
+        mean = mean + delta * (count / (start + count))
+    return mean, m2 / (n * (n - 1))
+
+
+def _resident_moments(values, count, shape):
+    if not isinstance(values, Tensor) or values.shape[0] != count:
+        raise ValueError("expected one resident result per trial")
+    if shape is not None and values.shape[1:] != shape:
+        raise ValueError("trial result shape changed")
+    return (
+        values.mean(0, parallel=True),
+        values.variance(0, parallel=True) * count,
+        values.shape[1:],
+    )
+
+
 def monte_carlo_metal(simulate, n, *, seed=None, batch_size=65536):
     """Return resident means and standard errors for simulate(MetalGenerator, count)."""
     from .random import MetalGenerator
 
-    n, batch_size = _count(n), _count(batch_size)
-    if n < 2:
-        raise ValueError("standard error requires at least two trials")
-    rng = MetalGenerator(seed)
-    shape = None
-    for start in range(0, n, batch_size):
-        count = min(batch_size, n - start)
-        values = simulate(rng, count)
-        if not isinstance(values, Tensor) or values.shape[0] != count:
-            raise ValueError("expected one resident result per trial")
-        if shape is not None and values.shape[1:] != shape:
-            raise ValueError("trial result shape changed")
-        shape = values.shape[1:]
-        block = values.mean(0, parallel=True)
-        scatter = values.variance(0, parallel=True) * count
-        if not start:
-            mean, m2 = block, scatter
-        else:
-            delta = block - mean
-            m2 = m2 + scatter + delta * delta * (start * count / (start + count))
-            mean = mean + delta * (count / (start + count))
-    return mean, sqrt(m2 / (n * (n - 1)))
+    mean, variance = _monte_carlo(
+        simulate, n, batch_size, seed, MetalGenerator, _resident_moments
+    )
+    return mean, sqrt(variance)
+
+
+def _host_moments(values, count, shape):
+    samples = real_array(values).astype(float, copy=False)
+    if (
+        not samples.ndim
+        or len(samples) != count
+        or (shape is not None and samples.shape[1:] != shape)
+    ):
+        raise ValueError("expected one fixed-shape result per trial")
+    require_finite(samples, "trials")
+    block = samples.mean(axis=0)
+    return block, ((samples - block) ** 2).sum(axis=0), block.shape
 
 
 def monte_carlo(simulate, n, *, seed=None, batch_size=1024):
     """Return sample mean and standard error for simulate(rng, count), without retaining all trials."""
-    n, batch_size = _count(n), _count(batch_size)
-    if n < 2:
-        raise ValueError("standard error requires at least two trials")
-    rng = np.random.default_rng(seed)
-    mean, squares = np.array(0.0), np.array(0.0)
-    for start in range(0, n, batch_size):
-        size = min(batch_size, n - start)
-        samples = real_array(simulate(rng, size)).astype(float, copy=False)
-        if not samples.ndim or len(samples) != size or (start and samples.shape[1:] != mean.shape):
-            raise ValueError("expected one fixed-shape result per trial")
-        require_finite(samples, "trials")
-        block = samples.mean(axis=0)
-        delta = block - mean
-        total = start + size
-        squares = squares + ((samples - block) ** 2).sum(axis=0)
-        if start:
-            squares += delta**2 * (start * size / total)
-        mean = mean + delta * (size / total)
-    return mean, np.sqrt(squares / (n * (n - 1)))
+    mean, variance = _monte_carlo(
+        simulate, n, batch_size, seed, np.random.default_rng, _host_moments
+    )
+    return mean, np.sqrt(variance)
 
 
-def bootstrap_ci(data, statistic, *, n_resamples=999, confidence=0.95, seed=None):
+def bootstrap_ci(
+    data, statistic, *, n_resamples=999, confidence=0.95, seed=None
+):
     """Return lower and upper percentile bounds by independently resampling whole rows."""
     x = np.asarray(data)
     if not x.ndim or len(x) < 2 or not 0 < confidence < 1:
-        raise ValueError("expected two or more samples and confidence in (0, 1)")
+        raise ValueError(
+            "expected two or more samples and confidence in (0, 1)"
+        )
     rng = np.random.default_rng(seed)
     estimates = np.stack(
-        [statistic(x[rng.integers(len(x), size=len(x))]) for _ in range(_count(n_resamples))]
+        [
+            statistic(x[rng.integers(len(x), size=len(x))])
+            for _ in range(_count(n_resamples))
+        ]
     )
     require_finite(estimates, "bootstrap statistics")
     tail = (1 - confidence) / 2
@@ -97,7 +114,9 @@ def bootstrap_ci(data, statistic, *, n_resamples=999, confidence=0.95, seed=None
     return lower, upper
 
 
-def permutation_test(a, b, statistic, *, n_resamples=999, alternative="two-sided", seed=None):
+def permutation_test(
+    a, b, statistic, *, n_resamples=999, alternative="two-sided", seed=None
+):
     """Return observed scalar statistic and plus-one p-value for independent exchangeable rows."""
     x, y = np.asarray(a), np.asarray(b)
     if not x.ndim or not y.ndim or not len(x) or not len(y):
@@ -138,7 +157,9 @@ def gaussian_kde(samples, queries, bandwidth, *, block_size=512):
         or not all(x.shape)
         or x.shape[1] != q.shape[1]
     ):
-        raise ValueError("expected nonempty sample and query matrices with matching widths")
+        raise ValueError(
+            "expected nonempty sample and query matrices with matching widths"
+        )
     if not 0 < bandwidth < np.inf:
         raise ValueError("expected positive finite bandwidth")
     block_size = _count(block_size)
@@ -148,5 +169,7 @@ def gaussian_kde(samples, queries, bandwidth, *, block_size=512):
     for start in range(0, len(q), block_size):
         d = cdist(q[start : start + block_size], data, "sqeuclidean")
         density = exp(d * (-0.5 / bandwidth**2)).mean(1)
-        result[start : start + block_size] = density.numpy().ravel() / normalizer
+        result[start : start + block_size] = (
+            density.numpy().ravel() / normalizer
+        )
     return result

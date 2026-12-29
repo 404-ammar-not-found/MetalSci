@@ -23,18 +23,30 @@ import numpy as np
 
 def randn(*shape: int, seed: int | None = None) -> Tensor:
     """Generate float32 normal samples with a local NumPy generator and upload once."""
-    return tensor(np.random.default_rng(seed).standard_normal(dimensions(shape), dtype=np.float32))
+    return tensor(
+        np.random.default_rng(seed).standard_normal(
+            dimensions(shape), dtype=np.float32
+        )
+    )
 
 
 @overload
 def tensor(
-    data: ArrayLike, *, device: str = "gpu", dtype: type[np.int64] | np.dtype[np.int64]
+    data: ArrayLike,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int64] | np.dtype[np.int64],
 ) -> LongTensor: ...
 @overload
-def tensor(data: ArrayLike, *, device: str = "gpu", dtype: PackedDType) -> PackedTensor: ...
+def tensor(
+    data: ArrayLike, *, device: str = "gpu", dtype: PackedDType
+) -> PackedTensor: ...
 @overload
 def tensor(
-    data: ArrayLike, *, device: str = "gpu", dtype: type[np.int32] | np.dtype[np.int32]
+    data: ArrayLike,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int32] | np.dtype[np.int32],
 ) -> IntTensor: ...
 @overload
 def tensor(
@@ -44,7 +56,9 @@ def tensor(
     dtype: type[np.float32] | np.dtype[np.float32] = float32,
 ) -> Tensor: ...
 @overload
-def tensor(data: ArrayLike, *, device: str = "gpu", dtype: str) -> Tensor | IntTensor: ...
+def tensor(
+    data: ArrayLike, *, device: str = "gpu", dtype: str
+) -> Tensor | IntTensor: ...
 def tensor(
     data: ArrayLike, *, device: str = "gpu", dtype=float32
 ) -> Tensor | IntTensor | LongTensor | PackedTensor:
@@ -63,26 +77,47 @@ def tensor(
 
 @overload
 def empty(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int64] | np.dtype[np.int64]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int64] | np.dtype[np.int64],
 ) -> LongTensor: ...
 @overload
-def empty(shape: Shape, *, device: str = "gpu", dtype: PackedDType) -> PackedTensor: ...
+def empty(
+    shape: Shape, *, device: str = "gpu", dtype: PackedDType
+) -> PackedTensor: ...
 @overload
 def empty(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: Literal[True]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: Literal[True],
 ) -> Tensor | IntTensor | LongTensor | EmptyTensor | PackedTensor: ...
 @overload
 def empty(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int32] | np.dtype[np.int32]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int32] | np.dtype[np.int32],
 ) -> IntTensor: ...
 @overload
 def empty(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.float32] | np.dtype[np.float32] = float32
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.float32] | np.dtype[np.float32] = float32,
 ) -> Tensor: ...
 @overload
-def empty(shape: Shape, *, device: str = "gpu", dtype: str) -> Tensor | IntTensor: ...
 def empty(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: bool = False
+    shape: Shape, *, device: str = "gpu", dtype: str
+) -> Tensor | IntTensor: ...
+def empty(
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: bool = False,
 ) -> Tensor | IntTensor | LongTensor | EmptyTensor | PackedTensor:
     """Allocate dense GPU storage. With allow_zero=True zero extents produce an EmptyTensor."""
     if allow_zero:
@@ -107,7 +142,11 @@ def empty(
 
 @overload
 def full(
-    shape: Shape, value: Scalar, *, device: str = "gpu", dtype: type[np.int64] | np.dtype[np.int64]
+    shape: Shape,
+    value: Scalar,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int64] | np.dtype[np.int64],
 ) -> LongTensor: ...
 @overload
 def full(
@@ -115,7 +154,11 @@ def full(
 ) -> PackedTensor: ...
 @overload
 def full(
-    shape: Shape, value: Scalar, *, device: str = "gpu", dtype: type[np.int32] | np.dtype[np.int32]
+    shape: Shape,
+    value: Scalar,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int32] | np.dtype[np.int32],
 ) -> IntTensor: ...
 @overload
 def full(
@@ -126,13 +169,25 @@ def full(
     dtype: type[np.float32] | np.dtype[np.float32] = float32,
 ) -> Tensor: ...
 @overload
-def full(shape: Shape, value: Scalar, *, device: str = "gpu", dtype: str) -> Tensor | IntTensor: ...
+def full(
+    shape: Shape, value: Scalar, *, device: str = "gpu", dtype: str
+) -> Tensor | IntTensor: ...
 @overload
 def full(
-    shape: Shape, value: Scalar, *, device: str = "gpu", dtype=float32, allow_zero: Literal[True]
+    shape: Shape,
+    value: Scalar,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: Literal[True],
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor: ...
 def full(
-    shape: Shape, value: Scalar, *, device: str = "gpu", dtype=float32, allow_zero: bool = False
+    shape: Shape,
+    value: Scalar,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: bool = False,
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor:
     """Fill GPU storage. Int64 uses one host upload. Zero extents require allow_zero=True."""
     if allow_zero:
@@ -156,7 +211,8 @@ def full(
         if not isinstance(value, (int, np.integer)):
             raise TypeError("expected int64 fill value")
         return LongTensor.upload(
-            np.full(dimensions(shape), index(value), dtype=np.int64), device=device
+            np.full(dimensions(shape), index(value), dtype=np.int64),
+            device=device,
         )
     if np.dtype(dtype) == int32:
         return IntTensor.filled(shape, value, device=device)
@@ -169,26 +225,47 @@ def full(
 
 @overload
 def zeros(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int64] | np.dtype[np.int64]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int64] | np.dtype[np.int64],
 ) -> LongTensor: ...
 @overload
-def zeros(shape: Shape, *, device: str = "gpu", dtype: PackedDType) -> PackedTensor: ...
+def zeros(
+    shape: Shape, *, device: str = "gpu", dtype: PackedDType
+) -> PackedTensor: ...
 @overload
 def zeros(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int32] | np.dtype[np.int32]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int32] | np.dtype[np.int32],
 ) -> IntTensor: ...
 @overload
 def zeros(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.float32] | np.dtype[np.float32] = float32
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.float32] | np.dtype[np.float32] = float32,
 ) -> Tensor: ...
 @overload
-def zeros(shape: Shape, *, device: str = "gpu", dtype: str) -> Tensor | IntTensor: ...
+def zeros(
+    shape: Shape, *, device: str = "gpu", dtype: str
+) -> Tensor | IntTensor: ...
 @overload
 def zeros(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: Literal[True]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: Literal[True],
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor: ...
 def zeros(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: bool = False
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: bool = False,
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor:
     """Allocate a zero-filled GPU tensor."""
     if allow_zero:
@@ -198,26 +275,47 @@ def zeros(
 
 @overload
 def ones(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int64] | np.dtype[np.int64]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int64] | np.dtype[np.int64],
 ) -> LongTensor: ...
 @overload
-def ones(shape: Shape, *, device: str = "gpu", dtype: PackedDType) -> PackedTensor: ...
+def ones(
+    shape: Shape, *, device: str = "gpu", dtype: PackedDType
+) -> PackedTensor: ...
 @overload
 def ones(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.int32] | np.dtype[np.int32]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.int32] | np.dtype[np.int32],
 ) -> IntTensor: ...
 @overload
 def ones(
-    shape: Shape, *, device: str = "gpu", dtype: type[np.float32] | np.dtype[np.float32] = float32
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype: type[np.float32] | np.dtype[np.float32] = float32,
 ) -> Tensor: ...
 @overload
-def ones(shape: Shape, *, device: str = "gpu", dtype: str) -> Tensor | IntTensor: ...
+def ones(
+    shape: Shape, *, device: str = "gpu", dtype: str
+) -> Tensor | IntTensor: ...
 @overload
 def ones(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: Literal[True]
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: Literal[True],
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor: ...
 def ones(
-    shape: Shape, *, device: str = "gpu", dtype=float32, allow_zero: bool = False
+    shape: Shape,
+    *,
+    device: str = "gpu",
+    dtype=float32,
+    allow_zero: bool = False,
 ) -> EmptyTensor | Tensor | IntTensor | LongTensor | PackedTensor:
     """Allocate a GPU tensor of ones."""
     if allow_zero:
@@ -226,7 +324,11 @@ def ones(
 
 
 def eye(
-    n: SupportsIndex, m: SupportsIndex | None = None, *, device: str = "gpu", dtype=float32
+    n: SupportsIndex,
+    m: SupportsIndex | None = None,
+    *,
+    device: str = "gpu",
+    dtype=float32,
 ) -> Tensor:
     """Create a rectangular identity matrix on the GPU."""
     if isinstance(dtype, PackedDType) or np.dtype(dtype) != float32:

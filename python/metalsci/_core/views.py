@@ -19,13 +19,15 @@ from .tensor import Tensor, prepare_output
 def slice_layout(dims, steps, offset, key):
     """Basic indexing shared by float32 and int32 leases, in element units."""
     keys = key if isinstance(key, tuple) else (key,)
-    missing = len(dims) - sum(k is not None and k is not Ellipsis for k in keys)
+    missing = len(dims) - sum(
+        k is not None and k is not Ellipsis for k in keys
+    )
     if missing < 0 or sum(k is Ellipsis for k in keys) > 1:
         raise IndexError("too many indices or ellipses")
     if not any(k is Ellipsis for k in keys):
         keys += (Ellipsis,)
     shape, strides = [], []
-    src = iter(zip(dims, steps))
+    src = iter(zip(dims, steps, strict=True))
     for k in keys:
         if k is None:
             shape.append(1)
@@ -105,7 +107,9 @@ class StridedView:
         return view
 
     def __getitem__(self, key) -> StridedView:
-        return self._derive(*slice_layout(self.shape, self.strides, self._offset, key))
+        return self._derive(
+            *slice_layout(self.shape, self.strides, self._offset, key)
+        )
 
     def permute(self, *axes: int) -> StridedView:
         """Return a zero-copy permutation of all axes."""
@@ -118,7 +122,9 @@ class StridedView:
         ):
             raise ShapeError("expected a permutation")
         return self._derive(
-            [self.shape[i] for i in order], [self.strides[i] for i in order], self._offset
+            [self.shape[i] for i in order],
+            [self.strides[i] for i in order],
+            self._offset,
         )
 
     @property
@@ -126,13 +132,22 @@ class StridedView:
         return self.permute(*reversed(range(len(self.shape))))
 
     def _compute(
-        self, op: int, rhs=None, *, axis=None, keepdims=False, out=None, first=False
+        self,
+        op: int,
+        rhs=None,
+        *,
+        axis=None,
+        keepdims=False,
+        out=None,
+        first=False,
     ) -> Tensor:
         view = self
         shape = self.shape
         if axis is not None:
             axis, shape, _ = specs.reduction(shape, axis, keepdims)
-            view = self.permute(*(i for i in range(len(self.shape)) if i != axis), axis)
+            view = self.permute(
+                *(i for i in range(len(self.shape)) if i != axis), axis
+            )
         source = view._owner._buffer()
         if isinstance(rhs, (Tensor, StridedView)):
             other = rhs.view() if isinstance(rhs, Tensor) else rhs
@@ -203,11 +218,15 @@ class StridedView:
     def __neg__(self):
         return self._compute(specs.POINTWISE["neg"].opcode)
 
-    def sum(self, axis: int, *, keepdims: bool = False, out: Tensor | None = None) -> Tensor:
+    def sum(
+        self, axis: int, *, keepdims: bool = False, out: Tensor | None = None
+    ) -> Tensor:
         """Compensated axis sum directly over this layout."""
         return self._compute(10, axis=index(axis), keepdims=keepdims, out=out)
 
-    def mean(self, axis: int, *, keepdims: bool = False, out: Tensor | None = None) -> Tensor:
+    def mean(
+        self, axis: int, *, keepdims: bool = False, out: Tensor | None = None
+    ) -> Tensor:
         """Compensated axis mean directly over this layout."""
         return self._compute(11, axis=index(axis), keepdims=keepdims, out=out)
 

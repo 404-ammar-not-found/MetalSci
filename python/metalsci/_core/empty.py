@@ -8,7 +8,14 @@ from operator import index
 import numpy as np
 
 from .._validation import shape_tuple
-from ..dtypes import PackedDType, float32, int32, int64, require_storage, result_type
+from ..dtypes import (
+    PackedDType,
+    float32,
+    int32,
+    int64,
+    require_storage,
+    result_type,
+)
 from ..errors import ClosedTensorError, ShapeError
 
 
@@ -39,9 +46,15 @@ class EmptyTensor:
             or min(dims) != 0
             or math.prod(max(1, d) for d in dims) >= 2**32
         ):
-            raise ShapeError("expected a bounded shape with at least one zero dimension")
+            raise ShapeError(
+                "expected a bounded shape with at least one zero dimension"
+            )
         if not isinstance(dtype, PackedDType):
-            dtype = np.dtype(dtype) if np.dtype(dtype) in (int32, int64) else require_storage(dtype)
+            dtype = (
+                np.dtype(dtype)
+                if np.dtype(dtype) in (int32, int64)
+                else require_storage(dtype)
+            )
         self._shape, self._dtype, self._closed = dims, dtype, False
 
     @property
@@ -63,7 +76,10 @@ class EmptyTensor:
     def numpy(self):
         """Create an independent empty host array, widening packed storage."""
         self._check()
-        return np.empty(self.shape, dtype=self.dtype if self.dtype in (int32, int64) else float32)
+        return np.empty(
+            self.shape,
+            dtype=self.dtype if self.dtype in (int32, int64) else float32,
+        )
 
     def __array__(self, dtype=None, copy=None):
         raise TypeError("download explicitly with .numpy()")
@@ -119,7 +135,11 @@ class EmptyTensor:
         keys = key if isinstance(key, tuple) else (key,)
         if any(
             isinstance(k, (bool, np.bool_))
-            or not (isinstance(k, (int, np.integer, slice)) or k is None or k is Ellipsis)
+            or not (
+                isinstance(k, (int, np.integer, slice))
+                or k is None
+                or k is Ellipsis
+            )
             for k in keys
         ):
             raise TypeError("expected basic indexing")
@@ -128,7 +148,11 @@ class EmptyTensor:
     def _destination(self, out):
         if out is None:
             return self
-        if not isinstance(out, EmptyTensor) or out.shape != self.shape or out.dtype != self.dtype:
+        if (
+            not isinstance(out, EmptyTensor)
+            or out.shape != self.shape
+            or out.dtype != self.dtype
+        ):
             raise ShapeError("expected matching empty output")
         out._check()
         return out
@@ -147,7 +171,9 @@ class EmptyTensor:
         dtype = result_type(self, other)
         if divide and dtype != float32:
             raise TypeError("integer division is unsupported")
-        return EmptyTensor(np.broadcast_shapes(self.shape, getattr(other, "shape", ())), dtype)
+        return EmptyTensor(
+            np.broadcast_shapes(self.shape, getattr(other, "shape", ())), dtype
+        )
 
     def __add__(self, other):
         return self._binary(other)
@@ -208,9 +234,13 @@ class EmptyTensor:
 
     def std(self, axis, *, ddof=0, keepdims=False, parallel=False, out=None):
         """Return the standard deviation layout or NaN for an empty sample."""
-        return self.variance(axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out)
+        return self.variance(
+            axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out
+        )
 
-    def variance(self, axis, *, ddof=0, keepdims=False, parallel=False, out=None):
+    def variance(
+        self, axis, *, ddof=0, keepdims=False, parallel=False, out=None
+    ):
         """Return the variance layout or NaN for an empty sample."""
         from .specs import reduction
 
@@ -232,7 +262,9 @@ class EmptyTensor:
             if not -self.ndim <= i < self.ndim:
                 raise ShapeError("invalid reduction axis")
             i %= self.ndim
-            shape = self.shape[:i] + ((1,) if keepdims else ()) + self.shape[i + 1 :] or (1,)
+            shape = self.shape[:i] + ((1,) if keepdims else ()) + self.shape[
+                i + 1 :
+            ] or (1,)
         return (
             EmptyTensor(shape, dtype)._destination(out)
             if 0 in shape

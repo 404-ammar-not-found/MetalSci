@@ -11,7 +11,7 @@ from ._core.tensor import Tensor
 from ._validation import dimensions
 from .dtypes import float32, int32
 
-__all__ = ["Generator", "MetalGenerator"]
+__all__ = ("Generator", "MetalGenerator")
 
 
 class MetalGenerator:
@@ -19,7 +19,9 @@ class MetalGenerator:
 
     def __init__(self, seed=None):
         self._seed = (
-            int(np.random.SeedSequence().generate_state(1)[0]) if seed is None else index(seed)
+            int(np.random.SeedSequence().generate_state(1)[0])
+            if seed is None
+            else index(seed)
         )
         if not 0 <= self._seed < 2**32:
             raise ValueError("expected a uint32 seed")
@@ -56,13 +58,19 @@ class Generator:
 
     def normal(self, shape, *, loc=0.0, scale=1.0, dtype=float32):
         """Upload independent Gaussian samples, optionally packed."""
-        return tensor(self._rng.normal(loc, scale, dimensions(shape)), dtype=dtype)
+        return tensor(
+            self._rng.normal(loc, scale, dimensions(shape)), dtype=dtype
+        )
 
     def uniform(self, shape, *, low=0.0, high=1.0, dtype=float32):
         """Sample uniformly before storage rounding, which can include high."""
-        return tensor(self._rng.uniform(low, high, dimensions(shape)), dtype=dtype)
+        return tensor(
+            self._rng.uniform(low, high, dimensions(shape)), dtype=dtype
+        )
 
     def integers(self, shape, low, high):
         """Upload int32 samples from [low, high)."""
-        data = self._rng.integers(index(low), index(high), dimensions(shape), dtype=np.int32)
+        data = self._rng.integers(
+            index(low), index(high), dimensions(shape), dtype=np.int32
+        )
         return tensor(data, dtype=int32)

@@ -13,14 +13,16 @@ struct MetalContext::Impl {
 
 MetalContext::MetalContext() : impl_(std::make_unique<Impl>()) {
   impl_->device = MTLCreateSystemDefaultDevice();
-  if (!impl_->device) throw MetalUnavailable("No Metal device found");
+  if (!impl_->device)
+    throw MetalUnavailable("No Metal device found");
   impl_->queue = [impl_->device newCommandQueue];
-  if (!impl_->queue) throw std::runtime_error("Failed to create MTLCommandQueue");
+  if (!impl_->queue)
+    throw std::runtime_error("Failed to create MTLCommandQueue");
 }
 
 MetalContext::~MetalContext() = default;
 
-MetalContext& MetalContext::instance() {
+MetalContext &MetalContext::instance() {
   static MetalContext ctx;
   return ctx;
 }
@@ -29,10 +31,14 @@ std::string MetalContext::device_name() const {
   return std::string(impl_->device.name.UTF8String);
 }
 
-void* MetalContext::device_handle() const { return (__bridge void*)impl_->device; }
-void* MetalContext::queue_handle() const { return (__bridge void*)impl_->queue; }
+void *MetalContext::device_handle() const {
+  return (__bridge void *)impl_->device;
+}
+void *MetalContext::queue_handle() const {
+  return (__bridge void *)impl_->queue;
+}
 
 // NOTE: alloc()/from_host() are defined in metal_buffer.mm, which has the
 // definition of MetalBuffer::Impl.
 
-}  // namespace metalsci
+} // namespace metalsci

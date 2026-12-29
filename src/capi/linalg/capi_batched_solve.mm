@@ -1,5 +1,5 @@
-#include "metalsci/capi/metal_capi.h"
 #include "../buffer_handle.h"
+#include "metalsci/capi/metal_capi.h"
 #include "metalsci/metal/dtype.h"
 #include "metalsci/metal/kernel_library.h"
 #include "metalsci/metal/metal_context.h"
@@ -9,50 +9,57 @@
 
 using namespace metalsci;
 
-// --- Batched tiny-system solve -------------------------------------------------
+// --- Batched tiny-system solve
+// -------------------------------------------------
 
 namespace {
-KernelLibrary& batched_solve_lib() {
-  static KernelLibrary lib(MetalContext::instance());
-  static int once = (register_batched_solve_kernels(lib), 0);
-  (void)once;
+KernelLibrary &batched_solve_lib() {
+  static KernelLibrary lib(MetalContext::instance(),
+                           register_batched_solve_kernels);
   return lib;
 }
-}  // namespace
+} // namespace
 
-int metal_batched_solve_f32(const float* A, const float* rhs, float* x, float* pivmin,
-                            int64_t batch, int64_t n, int spd) {
-  if (!A || !rhs || !x || n<2 || n>8 || batch<1 || batch>UINT32_MAX/(n*n)) return 2;
+int metal_batched_solve_f32(const float *A, const float *rhs, float *x,
+                            float *pivmin, int64_t batch, int64_t n, int spd) {
+  if (!A || !rhs || !x || n < 2 || n > 8 || batch < 1 ||
+      batch > UINT32_MAX / (n * n))
+    return 2;
   try {
-    MetalContext& ctx = MetalContext::instance();
+    MetalContext &ctx = MetalContext::instance();
     Dispatcher disp(ctx);
     auto dA = ctx.from_host(A, {batch, n, n}, DType::F32);
     auto dR = ctx.from_host(rhs, {batch, n}, DType::F32);
     auto dX = ctx.alloc({batch, n}, DType::F32);
     auto dP = ctx.alloc({batch}, DType::F32);
-    batched_solve_f32(batched_solve_lib(), disp, *dA, *dR, *dX, *dP, batch, n, spd != 0);
+    batched_solve_f32(batched_solve_lib(), disp, *dA, *dR, *dX, *dP, batch, n,
+                      spd != 0);
     disp.wait();
     std::memcpy(x, dX->contents(), sizeof(float) * (size_t)(batch * n));
-    if (pivmin) std::memcpy(pivmin, dP->contents(), sizeof(float) * (size_t)batch);
+    if (pivmin)
+      std::memcpy(pivmin, dP->contents(), sizeof(float) * (size_t)batch);
     return 0;
   } catch (...) {
     return 1;
   }
 }
 
-int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs, metal_buffer_t x,
-                                 metal_buffer_t pivmin, int64_t batch, int64_t n,
-                                 int spd) {
-  if (!A || !rhs || !x || n<2 || n>8 || batch<1 || batch>UINT32_MAX/(n*n)) return 2;
+int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs,
+                                 metal_buffer_t x, metal_buffer_t pivmin,
+                                 int64_t batch, int64_t n, int spd) {
+  if (!A || !rhs || !x || n < 2 || n > 8 || batch < 1 ||
+      batch > UINT32_MAX / (n * n))
+    return 2;
   try {
-    MetalContext& ctx = MetalContext::instance();
+    MetalContext &ctx = MetalContext::instance();
     Dispatcher disp(ctx);
-    auto& dA = *static_cast<BufferHandle*>(A);
-    auto& dR = *static_cast<BufferHandle*>(rhs);
-    auto& dX = *static_cast<BufferHandle*>(x);
-    // pivmin is optional; the kernel always writes it, so give it somewhere to go.
+    auto &dA = *static_cast<BufferHandle *>(A);
+    auto &dR = *static_cast<BufferHandle *>(rhs);
+    auto &dX = *static_cast<BufferHandle *>(x);
+    // pivmin is optional; the kernel always writes it, so give it somewhere to
+    // go.
     static thread_local std::shared_ptr<MetalBuffer> scratch;
-    BufferHandle* dP = static_cast<BufferHandle*>(pivmin);
+    BufferHandle *dP = static_cast<BufferHandle *>(pivmin);
     if (!dP && (!scratch || scratch->num_elements() < batch))
       scratch = ctx.alloc({batch}, DType::F32);
     batched_solve_f32(batched_solve_lib(), disp, *dA, *dR, *dX,
@@ -64,16 +71,24 @@ int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs, metal_buf
   }
 }
 
-void metal_batched_solve_cpu_f32(const float* A, const float* rhs, float* x,
+void metal_batched_solve_cpu_f32(const float *A, const float *rhs, float *x,
                                  int64_t batch, int64_t n) {
-  try { batched_solve_cpu_f32(A, rhs, x, batch, n); } catch (...) {}
+  try {
+    batched_solve_cpu_f32(A, rhs, x, batch, n);
+  } catch (...) {
+  }
 }
 
-int metal_batched_solve_cpu_ex(const float* A, const float* rhs, float* x, float* pivmin,
-                               int64_t batch, int64_t n, int spd) {
-  if (!A || !rhs || !x || n < 2 || n > 8 || batch <= 0 || batch > UINT32_MAX / (n*n)) return 2;
+int metal_batched_solve_cpu_ex(const float *A, const float *rhs, float *x,
+                               float *pivmin, int64_t batch, int64_t n,
+                               int spd) {
+  if (!A || !rhs || !x || n < 2 || n > 8 || batch <= 0 ||
+      batch > UINT32_MAX / (n * n))
+    return 2;
   try {
     batched_solve_cpu_ex(A, rhs, x, pivmin, batch, n, spd != 0);
     return 0;
-  } catch (...) { return 1; }
+  } catch (...) {
+    return 1;
+  }
 }

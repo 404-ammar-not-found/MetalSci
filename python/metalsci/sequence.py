@@ -7,13 +7,17 @@ import numpy as np
 from ._validation import real_array, require_finite
 from .spatial import cdist
 
-__all__ = ["forward_backward", "viterbi", "dtw"]
+__all__ = ("forward_backward", "viterbi", "dtw")
 
 
 def _hmm(initial, transition, likelihoods):
-    p, a, b = (real_array(x).astype(float) for x in (initial, transition, likelihoods))
+    p, a, b = (
+        real_array(x).astype(float) for x in (initial, transition, likelihoods)
+    )
     if p.ndim != 1 or not p.size or a.shape != (p.size, p.size):
-        raise ValueError("expected initial (states,) and transition (states, states)")
+        raise ValueError(
+            "expected initial (states,) and transition (states, states)"
+        )
     if b.ndim != 2 or not len(b) or b.shape[1] != p.size:
         raise ValueError("expected likelihoods (steps, states)")
     for x in (p, a, b):
@@ -84,5 +88,7 @@ def dtw(x, y, *, window=None):
         i = np.arange(start, stop + 1)
         j = diagonal - i
         best = np.minimum(table[i - 1, j], table[i, j - 1])
-        table[i, j] = cost[i - 1, j - 1] + np.minimum(best, table[i - 1, j - 1])
+        table[i, j] = cost[i - 1, j - 1] + np.minimum(
+            best, table[i - 1, j - 1]
+        )
     return float(np.sqrt(table[n, m]))

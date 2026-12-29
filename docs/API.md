@@ -377,11 +377,14 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.ml.MinMaxScaler.transform(X)` — Rescale dense features and optionally clip to the training range.
 - `metalsci.ml.Normalizer()` — Normalise dense rows on Metal with the L2 norm.
 - `metalsci.ml.Normalizer.transform(X, copy=None)` — Return unit-length rows, preserving all-zero rows.
-- `metalsci.ml.fit_resident(x, y, *, loss='squared', l2=0.0, learning_rate=0.1, steps=100, fit_intercept=True, solver='gd')` — Train dense linear, ridge or binary logistic weights on Metal. Return (features + bias, targets).
+- `metalsci.ml.fit_resident(x, y, *, loss='squared', l2=0.0, learning_rate=0.1, steps=100, fit_intercept=True, solver='gd')` — Train dense linear, ridge or binary logistic weights on Metal.
 - `metalsci.ml.LinearRegression` — Ordinary least squares with dense Metal prediction.
 - `metalsci.ml.LinearRegression.fit_metal(X, y)` — Host QR and least squares with the Q-transpose target product on Metal.
 - `metalsci.ml.Ridge` — Regularised least squares with dense Metal prediction.
 - `metalsci.ml.Ridge.fit_metal(X, y)` — Compute regularised normal products on Metal and solve on the host.
+- `metalsci.ml.RidgePlan(x, y, *, l2=1.0, fit_intercept=True)` — Reuse float32 buffers for fixed-shape host ridge fits. Use separate plans for concurrent fits.
+- `metalsci.ml.RidgePlan.fit(x, y, *, device='auto')` — Return independent weight arrays, intercept last. Force cpu or metal to bypass routing.
+- `metalsci.ml.RidgePlan.calibrate(x, y, *, reps=7) -> dict[str, float]` — Validate Metal against CPU and select by alternating warm medians in milliseconds.
 - `metalsci.ml.LogisticRegression` — Binary or multiclass logistic regression with Metal decision scores.
 - `metalsci.ml.LogisticRegression.fit_metal(X, y, *, l2=1.0)` — Fit binary or multinomial log loss with Metal products and host L-BFGS.
 - `metalsci.ml.LogisticRegression.decision_function(X)` — Compute the fitted linear scores before probability calibration.
@@ -427,6 +430,10 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.neighbors.IVFIndex.search(queries, k=1, *, n_probe=1)` — Scan at least n_probe nonempty lists; raise the probe count if needed for k results.
 - `metalsci.neighbors.FlatIndex(vectors, *, metric='euclidean')` — Snapshot a matrix on Metal. Row numbers are permanent vector IDs.
 - `metalsci.neighbors.FlatIndex.search(queries, k=1)` — Return best scores and row IDs, resident for Tensor queries, NumPy otherwise.
+- `metalsci.neighbors.FlatIndex.plan(rows, k=1)` — Prepare persistent Metal storage and pipelines for exactly rows queries per call.
+- `metalsci.neighbors.SearchPlan(database, rows, k=1)` — Fixed-shape exact search. Calls sharing a plan are serialized.
+- `metalsci.neighbors.SearchPlan.search(queries, *, out=None)` — Replay with NumPy or resident queries. For Tensor inputs, out may be a Tensor/IntTensor pair.
+- `metalsci.neighbors.SearchPlan.profile(queries, *, out=None, split=False)` — Return ((scores, ids), milliseconds). Split mode times separate command buffers per stage.
 - `metalsci.neighbors.KNeighborsClassifier(n_neighbors=5, *, metric='euclidean')` — Metal nearest-neighbour search with uniform host voting.
 - `metalsci.neighbors.KNeighborsClassifier.fit(x, y)` — Store training vectors and numeric or string class labels.
 - `metalsci.neighbors.KNeighborsClassifier.predict(x)` — Return one label per query. The smallest label wins a tied vote.
@@ -442,7 +449,7 @@ For searchable signatures, full docstrings, fields and source links see the [web
 
 ### metalsci.optimize
 
-- `metalsci.optimize.conjugate_gradient(product, rhs, *args, steps=50, rtol=1e-05)` — Solve a positive-definite linear system on Metal, independently for each RHS column.
+- `metalsci.optimize.conjugate_gradient(product, rhs, *args, steps=50, rtol=1e-05, inverse_diagonal=None)` — Solve a positive-definite linear system on Metal, independently for each RHS column.
 - `metalsci.optimize.gradient_descent(gradient, initial, *args, learning_rate, steps)` — Trace gradient(parameters, *args) once, then replay fixed steps entirely on Metal.
 - `metalsci.optimize.lbfgs_metal(objective, gradient, initial, *args, steps=50, history=8, tol=1e-05)` — Minimise a sum of resident losses with Metal L-BFGS and host scalar Armijo decisions.
 - `metalsci.optimize.curve_fit(model, x, y, initial=None, *, max_iter=40, backend=None, precision=None, weights=None, loss='linear', f_scale=1.0, bounds=None, covariance=False, absolute_sigma=False) -> FitResult` — Fit independent traces. See docs/features/optimize/CURVE_FITTING.md for model conventions.

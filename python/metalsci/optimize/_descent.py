@@ -21,15 +21,25 @@ def gradient_descent(gradient, initial, *args, learning_rate, steps):
     if not isinstance(initial, Tensor):
         raise TypeError("expected resident float32 parameters")
     if not 0 < rate < float("inf") or not 1 <= steps < 2**63:
-        raise ValueError("expected positive finite learning rate and positive step count")
+        raise ValueError(
+            "expected positive finite learning rate and positive step count"
+        )
 
     def update(parameters, *inputs):
         direction = gradient(parameters, *inputs)
-        if not isinstance(direction, _Value) or direction.shape != parameters.shape:
-            raise ValueError("gradient must return an expression matching the parameter shape")
+        if (
+            not isinstance(direction, _Value)
+            or direction.shape != parameters.shape
+        ):
+            raise ValueError(
+                "gradient must return an expression matching the parameter shape"
+            )
         return parameters - direction * rate
 
-    with Tensor(initial.shape) as state, compile_graph(update, state, *args) as graph:
+    with (
+        Tensor(initial.shape) as state,
+        compile_graph(update, state, *args) as graph,
+    ):
         return graph._repeat(initial, state, steps)
 
 
@@ -37,23 +47,45 @@ def _same_shape(fn):
     def expression(p, *inputs):
         value = fn(p, *inputs)
         if not isinstance(value, _Value) or value.shape != p.shape:
-            raise ValueError("expected a traced expression preserving the input shape")
+            raise ValueError(
+                "expected a traced expression preserving the input shape"
+            )
         # A graph needs a writable result even for the identity operator.
         return value * 1 if value.op == "input" else value
 
     return expression
 
 
-def conjugate_gradient(product, rhs, *args, steps=50, rtol=1e-5):
-    """Solve a positive-definite linear system on Metal, independently for each RHS column."""
+def conjugate_gradient(
+    product, rhs, *args, steps=50, rtol=1e-5, inverse_diagonal=None
+):
+    """Solve a positive-definite linear system on Metal, independently for each RHS column.
+
+    Supply a positive resident inverse diagonal matching rhs for Jacobi preconditioning.
+    The relative tolerance uses the preconditioned residual norm.
+    """
     if not isinstance(rhs, Tensor) or rhs.ndim not in (1, 2):
-        raise TypeError("expected a resident vector or matrix of right-hand sides")
+        raise TypeError(
+            "expected a resident vector or matrix of right-hand sides"
+        )
     steps = index(steps)
     if steps < 1 or not 0 < rtol < 1:
         raise ValueError("expected positive steps and 0 < rtol < 1")
+    if inverse_diagonal is not None and (
+        not isinstance(inverse_diagonal, Tensor)
+        or inverse_diagonal.shape != rhs.shape
+    ):
+        raise ValueError("expected a resident inverse diagonal matching rhs")
+
+    def precondition(r):
+        if inverse_diagonal is None:
+            return r, squared_sum(r, 0, parallel=True)
+        z = r * inverse_diagonal
+        return z, sum_axis(r * z, 0, parallel=True)
+
     x = zeros(rhs.shape)
-    residual = direction = rhs
-    norm = squared_sum(rhs, 0, parallel=True)
+    residual = rhs
+    direction, norm = precondition(rhs)
     limit = norm * (rtol * rtol)
     with compile_graph(_same_shape(product), direction, *args) as graph:
         for _ in range(steps):
@@ -63,9 +95,9 @@ def conjugate_gradient(product, rhs, *args, steps=50, rtol=1e-5):
             alpha = where(active, norm / curvature, 0)
             x = x + direction * alpha
             residual = residual - image * alpha
-            updated = squared_sum(residual, 0, parallel=True)
+            scaled, updated = precondition(residual)
             beta = where(active, updated / norm, 0)
-            direction = residual + direction * beta
+            direction = scaled + direction * beta
             norm = updated
     return x
 
@@ -89,13 +121,17 @@ def _inverse_hessian(g, pairs):
     return direction
 
 
-def lbfgs_metal(objective, gradient, initial, *args, steps=50, history=8, tol=1e-5):
+def lbfgs_metal(
+    objective, gradient, initial, *args, steps=50, history=8, tol=1e-5
+):
     """Minimise a sum of resident losses with Metal L-BFGS and host scalar Armijo decisions."""
     steps, history = index(steps), index(history)
     if not isinstance(initial, Tensor):
         raise TypeError("expected resident float32 parameters")
     if min(steps, history) < 1 or not 0 < tol < float("inf"):
-        raise ValueError("expected positive steps, history and finite positive tolerance")
+        raise ValueError(
+            "expected positive steps, history and finite positive tolerance"
+        )
     evaluate = compile_expression(_same_shape(gradient))
     pairs = deque(maxlen=history)
     x = initial

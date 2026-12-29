@@ -2,4 +2,4 @@
 
 from ._core.scientific import interp, interp_grid
 
-__all__ = ["interp", "interp_grid"]
+__all__ = ("interp", "interp_grid")

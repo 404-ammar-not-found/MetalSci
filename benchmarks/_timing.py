@@ -1,4 +1,5 @@
 """Timing for synchronous benchmarks. best returns seconds; measure reports median and MAD in microseconds."""
+
 from statistics import median
 from time import perf_counter, perf_counter_ns
 
@@ -33,5 +34,8 @@ def measure(calls, reps):
     rows = {}
     for name, times in samples.items():
         center = median(times)
-        rows[name] = {"median_us": center, "mad_us": median(abs(t - center) for t in times)}
+        rows[name] = {
+            "median_us": center,
+            "mad_us": median(abs(t - center) for t in times),
+        }
     return rows

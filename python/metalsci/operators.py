@@ -11,7 +11,7 @@ from ._core import ops, specs
 from .dtypes import Precision
 from ._dispatch.matmul import HOST_MATMUL, RESIDENT_MATMUL
 
-__all__ = ["Operator", "registered", "lookup"]
+__all__ = ("Operator", "registered", "lookup")
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +45,13 @@ def _register(entries: Iterable[Operator]) -> Mapping[str, Operator]:
             raise ValueError(f"duplicate operator: {op.name}")
         if not op.resident or "auto" in op.resident or "auto" in op.host:
             raise ValueError(f"expected concrete operator backends: {op.name}")
-        if op.spec.backend not in op.resident or op.precision.storage != op.dtype:
-            raise RuntimeError(f"resident operator contract mismatch: {op.name}")
+        if (
+            op.spec.backend not in op.resident
+            or op.precision.storage != op.dtype
+        ):
+            raise RuntimeError(
+                f"resident operator contract mismatch: {op.name}"
+            )
         table[op.name] = op
     return MappingProxyType(table)
 
@@ -63,8 +68,14 @@ _HOST_DEVICES = {
 def _bind(spec: specs.Spec) -> Operator:
     namespace, _, name = spec.name.rpartition(".")
     function = getattr(linalg if namespace == "linalg" else ops, name)
-    resident = RESIDENT_MATMUL if function is linalg.matmul else (spec.backend,)
-    host = tuple(device for device in _HOST_DEVICES.get(function, ()) if device != "auto")
+    resident = (
+        RESIDENT_MATMUL if function is linalg.matmul else (spec.backend,)
+    )
+    host = tuple(
+        device
+        for device in _HOST_DEVICES.get(function, ())
+        if device != "auto"
+    )
     return Operator(spec.name, function, resident, host)
 
 

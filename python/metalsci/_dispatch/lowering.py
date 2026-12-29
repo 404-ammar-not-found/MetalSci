@@ -35,7 +35,11 @@ def _chain_instruction(steps):
 
 
 def lower(
-    root: _Value, symbols: list[_Value], inputs: tuple[Tensor, ...], *, optimize: bool
+    root: _Value,
+    symbols: list[_Value],
+    inputs: tuple[Tensor, ...],
+    *,
+    optimize: bool,
 ) -> Graph:
     order = _order(root)
     if len(order) > 1024 or any(math.prod(v.shape) >= 2**32 for v in order):
@@ -45,11 +49,11 @@ def lower(
     for v in order:
         deps = [ids.get(a, -1) for a in v.args if isinstance(a, _Value)]
         rows.append((math.prod(v.shape), *(deps + [-1, -1])[:2]))
-    live = dict(zip(symbols, inputs))
+    live = dict(zip(symbols, inputs, strict=True))
     graph = Graph()
     positions = {symbol: i for i, symbol in enumerate(symbols)}
     parameters: list[int] = []
-    for i, (v, slot) in enumerate(zip(order, slots(rows))):
+    for i, (v, slot) in enumerate(zip(order, slots(rows), strict=True)):
         if slot != i:
             out = live[order[slot]].reshape(v.shape)
         else:
@@ -58,7 +62,8 @@ def lower(
                 graph._scratch_bytes += out.size * 4
                 graph._scratch_slots += 1
         parameters.extend(
-            positions.get(a, -1) if isinstance(a, _Value) else -1 for a in (*v.args, None)[:2]
+            positions.get(a, -1) if isinstance(a, _Value) else -1
+            for a in (*v.args, None)[:2]
         )
         args = [live[a] if isinstance(a, _Value) else a for a in v.args]
         if v.op == "transpose":
@@ -74,25 +79,49 @@ def lower(
             )
         elif v.op == "matmul_layout":
             a, b, dims, ta, tb = args
-            graph._record(MATMUL.opcode, a, b, v.shape, out, **matrix_instruction(dims, ta, tb))
+            graph._record(
+                MATMUL.opcode,
+                a,
+                b,
+                v.shape,
+                out,
+                **matrix_instruction(dims, ta, tb),
+            )
         elif v.op in ("fir", "bmm", "biquad", "matmul"):
             getattr(graph, v.op)(*args, out=out)
         elif v.op == "binary_map":
             a, b, mapping = args
             assert isinstance(mapping, BinaryMap)
             graph._record(
-                GraphOp.BINARY_MAP, a, b, v.shape, out, **_map_instruction(mapping, a.shape)
+                GraphOp.BINARY_MAP,
+                a,
+                b,
+                v.shape,
+                out,
+                **_map_instruction(mapping, a.shape),
             )
         elif v.op in ("std", "variance"):
             getattr(graph, v.op)(
-                args[0], v.args[1], ddof=v.args[2], keepdims=v.args[3], parallel=v.args[4], out=out
+                args[0],
+                v.args[1],
+                ddof=v.args[2],
+                keepdims=v.args[3],
+                parallel=v.args[4],
+                out=out,
             )
         elif v.op == "simpson":
-            graph.simpson(args[0], v.args[1], dx=v.args[2], keepdims=v.args[3], out=out)
+            graph.simpson(
+                args[0], v.args[1], dx=v.args[2], keepdims=v.args[3], out=out
+            )
         elif v.op == "scalar_chain":
             source, steps = args
             graph._record(
-                GraphOp.SCALAR_CHAIN, source, None, v.shape, out, **_chain_instruction(steps)
+                GraphOp.SCALAR_CHAIN,
+                source,
+                None,
+                v.shape,
+                out,
+                **_chain_instruction(steps),
             )
         elif v.op in ("reduce", "square_reduce"):
             graph.reduce(

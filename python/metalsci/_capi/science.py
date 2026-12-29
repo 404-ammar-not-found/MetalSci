@@ -12,7 +12,9 @@ _free = _bind("metal_fftn_free", None, _p)
 _csr = _bind("metal_csr_create", _p, _i, _i, _i, _p, _p, _p)
 _drop = _bind("metal_csr_free", None, _p)
 _mul = _bind("metal_csr_scheduled", _i, _p, _p, _p, _i)
-_metrics = _bind("metal_csr_cg_metrics", _i, _p, _p, _p, _i, c_float, _i, POINTER(c_double))
+_metrics = _bind(
+    "metal_csr_cg_metrics", _i, _p, _p, _p, _i, c_float, _i, POINTER(c_double)
+)
 _cg = _bind("metal_csr_cg", _i, _p, _p, _p, _i, c_float, _i)
 
 
@@ -22,7 +24,12 @@ _ilu = _bind("metal_csr_ilu0", _i, _p, _p)
 
 def pivoted(n, panel, a, packed, perm, inverse):
     status = _lu(
-        n, panel, a.handle, packed.handle, perm.handle, inverse.handle if inverse else None
+        n,
+        panel,
+        a.handle,
+        packed.handle,
+        perm.handle,
+        inverse.handle if inverse else None,
     )
     if status == 3:
         raise ArithmeticError("singular or nonfinite LU")
@@ -41,11 +48,19 @@ def small_factors(symmetric, n, a, first, second):
         raise ExecutionError("small factorisation failed")
 
 
-_dense = _bind("metal_factor_dense", _i, _i, _i, _i, c_float, _p, _p, _p, _p, _p)
+_dense = _bind(
+    "metal_factor_dense", _i, _i, _i, _i, c_float, _p, _p, _p, _p, _p
+)
 
 
 def factor_dense(mode, m, n, cutoff, *buffers):
-    status = _dense(mode, m, n, cutoff, *(x.handle if x is not None else None for x in buffers))
+    status = _dense(
+        mode,
+        m,
+        n,
+        cutoff,
+        *(x.handle if x is not None else None for x in buffers),
+    )
     if status == 3:
         raise ArithmeticError("nonfinite or unconverged factorisation")
     if status:
@@ -60,7 +75,11 @@ class _Owner:
 class Transform(_Owner):
     def __init__(self, shape, axes, inverse):
         self.handle = _create(
-            len(shape), (c_int64 * len(shape))(*shape), len(axes), (_i * len(axes))(*axes), inverse
+            len(shape),
+            (c_int64 * len(shape))(*shape),
+            len(axes),
+            (_i * len(axes))(*axes),
+            inverse,
         )
         if not self.handle:
             raise ShapeError("invalid FFT shape or axes")
@@ -76,7 +95,13 @@ class Transform(_Owner):
 
 class Sparse(_Owner):
     def __init__(self, shape, ptr, col, data):
-        self.handle = _csr(*shape, data.size, ptr.ctypes.data, col.ctypes.data, data.ctypes.data)
+        self.handle = _csr(
+            *shape,
+            data.size,
+            ptr.ctypes.data,
+            col.ctypes.data,
+            data.ctypes.data,
+        )
         if not self.handle:
             raise ShapeError("invalid CSR structure or allocation failure")
 
@@ -85,7 +110,9 @@ class Sparse(_Owner):
         if status == 3:
             raise ArithmeticError("missing, nonfinite or zero ILU pivot")
         if status:
-            raise ShapeError("ILU requires strictly increasing columns per row")
+            raise ShapeError(
+                "ILU requires strictly increasing columns per row"
+            )
 
     def multiply(self, x, out, schedule):
         if _mul(self.handle, x.handle, out.handle, schedule):
@@ -93,7 +120,15 @@ class Sparse(_Owner):
 
     def metrics(self, rhs, out, steps, tol, jacobi):
         residual = c_double()
-        status = _metrics(self.handle, rhs.handle, out.handle, steps, tol, jacobi, byref(residual))
+        status = _metrics(
+            self.handle,
+            rhs.handle,
+            out.handle,
+            steps,
+            tol,
+            jacobi,
+            byref(residual),
+        )
         if status < -1:
             raise ExecutionError("CG breakdown or invalid diagonal")
         return status, residual.value

@@ -13,14 +13,16 @@ using namespace metalsci;
 
 namespace {
 
-std::vector<float> ref_matmul(const std::vector<float>& a, const std::vector<float>& b,
-                              int64_t M, int64_t K, int64_t N) {
+std::vector<float> ref_matmul(const std::vector<float> &a,
+                              const std::vector<float> &b, int64_t M, int64_t K,
+                              int64_t N) {
   std::vector<float> c(static_cast<size_t>(M * N), 0.0f);
   for (int64_t i = 0; i < M; ++i)
     for (int64_t j = 0; j < N; ++j) {
       double acc = 0.0;
       for (int64_t k = 0; k < K; ++k)
-        acc += static_cast<double>(a[i * K + k]) * static_cast<double>(b[k * N + j]);
+        acc += static_cast<double>(a[i * K + k]) *
+               static_cast<double>(b[k * N + j]);
       c[i * N + j] = static_cast<float>(acc);
     }
   return c;
@@ -30,15 +32,16 @@ std::vector<float> rnd(int64_t n, uint32_t seed) {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> d(-1.0f, 1.0f);
   std::vector<float> v(n);
-  for (auto& x : v) x = d(rng);
+  for (auto &x : v)
+    x = d(rng);
   return v;
 }
 
-}  // namespace
+} // namespace
 
 TEST(CpuMatmulSmallExact) {
-  std::vector<float> a = {1, 2, 3, 4, 5, 6};     // 2x3
-  std::vector<float> b = {7, 8, 9, 10, 11, 12};  // 3x2
+  std::vector<float> a = {1, 2, 3, 4, 5, 6};    // 2x3
+  std::vector<float> b = {7, 8, 9, 10, 11, 12}; // 3x2
   std::vector<float> c(4, 0.0f);
   cpu_matmul_f32(a.data(), b.data(), c.data(), 2, 3, 2);
   // [[58,64],[139,154]]
@@ -56,6 +59,7 @@ TEST(CpuMatmulRandomMatchesReference) {
   auto ref = ref_matmul(a, b, M, K, N);
   double e = 0.0;
   for (int64_t i = 0; i < M * N; ++i)
-    e = std::fmax(e, std::fabs(static_cast<double>(c[i]) - static_cast<double>(ref[i])));
+    e = std::fmax(
+        e, std::fabs(static_cast<double>(c[i]) - static_cast<double>(ref[i])));
   CHECK_NEAR(e, 0.0, 1e-3);
 }

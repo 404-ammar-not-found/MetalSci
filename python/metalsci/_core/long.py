@@ -77,7 +77,11 @@ class LongTensor:
             from .pointwise import _binary
 
             code = (add, sub, mul, truediv).index(op)
-            return _binary(code, other, self, out) if reverse else _binary(code, self, other, out)
+            return (
+                _binary(code, other, self, out)
+                if reverse
+                else _binary(code, self, other, out)
+            )
         if op is truediv:
             raise TypeError("integer division is not supported")
         if isinstance(other, IntTensor):
@@ -93,7 +97,9 @@ class LongTensor:
             or (result._live() is a._live() or result._live() is b._live())
         ):
             raise ShapeError("expected disjoint int64 output")
-        program = Expression(2, (0, 1, 9 + (add, sub, mul).index(op)), (0, 0, 0))
+        program = Expression(
+            2, (0, 1, 9 + (add, sub, mul).index(op)), (0, 0, 0)
+        )
         program.run(
             (a._live(), b._live()),
             result._live(),
@@ -165,7 +171,9 @@ class LongTensor:
             or result._live() is self._live()
         ):
             raise ShapeError("expected disjoint int64 sum output")
-        native.single(GraphOp.INTEGER_SUM, self._live(), None, result._live(), left=dims)
+        native.single(
+            GraphOp.INTEGER_SUM, self._live(), None, result._live(), left=dims
+        )
         return result
 
     def close(self):

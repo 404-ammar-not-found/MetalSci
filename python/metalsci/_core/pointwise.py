@@ -18,25 +18,42 @@ def _binary(op, a, b, out=None):
     from .long import LongTensor
 
     if isinstance(a, EmptyTensor) or isinstance(b, EmptyTensor):
-        result = a._binary(b, op == 3) if isinstance(a, EmptyTensor) else b._binary(a, op == 3)
+        result = (
+            a._binary(b, op == 3)
+            if isinstance(a, EmptyTensor)
+            else b._binary(a, op == 3)
+        )
         return result._destination(out)
     from ..dtypes import _promote, result_type, float32, complex64
 
     if _promote.get() and (
-        isinstance(a, (IntTensor, LongTensor)) or isinstance(b, (IntTensor, LongTensor))
+        isinstance(a, (IntTensor, LongTensor))
+        or isinstance(b, (IntTensor, LongTensor))
     ):
         if result_type(a, b) == float32:
             from .packed import astype
 
-            a = astype(a, float32) if isinstance(a, (IntTensor, LongTensor)) else a
-            b = astype(b, float32) if isinstance(b, (IntTensor, LongTensor)) else b
+            a = (
+                astype(a, float32)
+                if isinstance(a, (IntTensor, LongTensor))
+                else a
+            )
+            b = (
+                astype(b, float32)
+                if isinstance(b, (IntTensor, LongTensor))
+                else b
+            )
     if isinstance(a, LongTensor) or isinstance(b, LongTensor):
         from operator import add, sub, mul
 
         if op not in (0, 1, 2):
             raise TypeError("unsupported int64 operation")
         fn = (add, sub, mul)[op]
-        return a._apply(fn, b, out=out) if isinstance(a, LongTensor) else b._apply(fn, a, True, out)
+        return (
+            a._apply(fn, b, out=out)
+            if isinstance(a, LongTensor)
+            else b._apply(fn, a, True, out)
+        )
     if (
         getattr(b, "dtype", None) == complex64
         and getattr(b, "device", None) == "gpu"
@@ -120,42 +137,60 @@ def transpose(a: Tensor, *, out: Tensor | None = None) -> Tensor:
 
 
 def add(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Add broadcast-compatible tensors or a tensor and a scalar on the GPU."""
     return _binary(POINTWISE["add"].opcode, a, b, out)
 
 
 def sub(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Subtract in operand order on the GPU."""
     return _binary(POINTWISE["sub"].opcode, a, b, out)
 
 
 def mul(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Multiply elementwise on the GPU."""
     return _binary(POINTWISE["mul"].opcode, a, b, out)
 
 
 def div(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Divide in operand order on the GPU."""
     return _binary(POINTWISE["div"].opcode, a, b, out)
 
 
 def fmax(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Elementwise maximum, ignoring a single NaN like numpy.fmax."""
     return _binary(POINTWISE["fmax"].opcode, a, b, out)
 
 
 def fmin(
-    a: Tensor | StridedView | Scalar, b: Tensor | StridedView | Scalar, *, out: Tensor | None = None
+    a: Tensor | StridedView | Scalar,
+    b: Tensor | StridedView | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Elementwise minimum, ignoring a single NaN like numpy.fmin."""
     return _binary(POINTWISE["fmin"].opcode, a, b, out)

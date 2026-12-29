@@ -33,7 +33,7 @@ from functools import cache
 
 import numpy as np
 
-__all__ = ["batched_solve", "MAX_N", "DEFAULT_ITERS", "CONVERGED_CORR"]
+__all__ = ("batched_solve", "MAX_N", "DEFAULT_ITERS", "CONVERGED_CORR")
 
 MAX_N = 8
 DEFAULT_ITERS = 5
@@ -62,7 +62,14 @@ def _lib():
     )
 
 
-def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3, return_info: bool = False):
+def batched_solve(
+    A,
+    b,
+    *,
+    iters: int = DEFAULT_ITERS,
+    limbs: int = 3,
+    return_info: bool = False,
+):
     """Solve ``A[i] x[i] = b[i]`` for every leading index ``i``, to f64 accuracy.
 
     A: ``[..., n, n]``, b: ``[..., n]``, any real dtype (computed from its f64 value).
@@ -109,7 +116,9 @@ def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3, return_in
         if rc == 2:
             raise ValueError("refine.batched_solve: invalid argument (rc=2)")
         if rc == 3:
-            raise RuntimeError("refine.batched_solve: no Metal GPU available (rc=3)")
+            raise RuntimeError(
+                "refine.batched_solve: no Metal GPU available (rc=3)"
+            )
         if rc != 0:
             raise RuntimeError(f"refine.batched_solve: failed (rc={rc})")
 
@@ -118,5 +127,7 @@ def batched_solve(A, b, *, iters: int = DEFAULT_ITERS, limbs: int = 3, return_in
         return x
     pivmin = pivmin.reshape(batch_shape)
     corr = corr.reshape(batch_shape)
-    converged = (pivmin > 0) & np.isfinite(x).all(axis=-1) & (corr <= CONVERGED_CORR)
+    converged = (
+        (pivmin > 0) & np.isfinite(x).all(axis=-1) & (corr <= CONVERGED_CORR)
+    )
     return x, {"pivmin": pivmin, "corr": corr, "converged": converged}

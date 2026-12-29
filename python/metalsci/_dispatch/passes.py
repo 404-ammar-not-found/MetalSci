@@ -11,7 +11,10 @@ _ARITHMETIC = ("add", "sub", "mul", "div")
 
 
 def _profitable(source: _Value, result: _Value) -> bool:
-    return 8 * math.prod(source.shape) >= 1024 * 1024 and math.prod(result.shape) >= 256
+    return (
+        8 * math.prod(source.shape) >= 1024 * 1024
+        and math.prod(result.shape) >= 256
+    )
 
 
 def _intern(root: _Value) -> _Value:
@@ -20,8 +23,14 @@ def _intern(root: _Value) -> _Value:
     canonical: dict[_Value, _Value] = {}
     table: dict[tuple, _Value] = {}
     for v in _order(root):
-        args = tuple(canonical.get(a, a) if isinstance(a, _Value) else a for a in v.args)
-        key = (v.op, v.shape, *(pack("=f", a) if isinstance(a, float) else a for a in args))
+        args = tuple(
+            canonical.get(a, a) if isinstance(a, _Value) else a for a in v.args
+        )
+        key = (
+            v.op,
+            v.shape,
+            *(pack("=f", a) if isinstance(a, float) else a for a in args),
+        )
         canonical[v] = table.setdefault(key, _Value(v.shape, v.op, args))
     return canonical[root]
 
@@ -75,7 +84,13 @@ def _optimize(root: _Value, fusion: str) -> _Value:
                 op = "matmul_layout"
                 a, b = args
                 dims = (a.shape[0], a.shape[1], b.shape[1])
-                args = (a.args[0] if ta else a, b.args[0] if tb else b, dims, ta, tb)
+                args = (
+                    a.args[0] if ta else a,
+                    b.args[0] if tb else b,
+                    dims,
+                    ta,
+                    tb,
+                )
         if op == "reduce":
             src = args[0]
             # Removing a square saves a write and a read, but few outputs
@@ -87,7 +102,9 @@ def _optimize(root: _Value, fusion: str) -> _Value:
                 and (fusion == "force" or _profitable(src, v))
             ):
                 op, args = "square_reduce", (src.args[0], *args[1:])
-        args = tuple(rewritten.get(a, a) if isinstance(a, _Value) else a for a in args)
+        args = tuple(
+            rewritten.get(a, a) if isinstance(a, _Value) else a for a in args
+        )
         if op == v.op and (op in _ARITHMETIC or op == "reduce"):
             mapped = _binary_map(v, args, uses, fusion)
             if mapped is not None:

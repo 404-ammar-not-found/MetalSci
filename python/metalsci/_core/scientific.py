@@ -70,22 +70,38 @@ def _moments(x, axis, ddof, keepdims, root, parallel, out):
     plan = moments(x.shape, axis, ddof, keepdims, root, parallel)
     source = x._buffer()
     result, target = prepare_output(plan.shape, out, source)
-    native.single(plan.opcode, source, None, target, left=plan.dimensions, flags=plan.flags)
+    native.single(
+        plan.opcode,
+        source,
+        None,
+        target,
+        left=plan.dimensions,
+        flags=plan.flags,
+    )
     return result
 
 
-def covariance(x: Tensor, *, ddof: int = 1, out: Tensor | None = None) -> Tensor:
+def covariance(
+    x: Tensor, *, ddof: int = 1, out: Tensor | None = None
+) -> Tensor:
     """Feature covariance for a matrix of observations (rows) and features (columns)."""
     ddof = index(ddof)
     if x.ndim != 2 or not 0 <= ddof < x.shape[0]:
-        raise ShapeError("expected observations by features with rows > ddof >= 0")
+        raise ShapeError(
+            "expected observations by features with rows > ddof >= 0"
+        )
     result, _ = prepare_output((x.shape[1],) * 2, out, x._buffer())
     centered = x - mean(x, 0, keepdims=True)
     return div(centered.view().T @ centered, x.shape[0] - ddof, out=result)
 
 
 def trapezoid(
-    y: Tensor, *, dx: float = 1.0, axis: int = -1, keepdims: bool = False, out: Tensor | None = None
+    y: Tensor,
+    *,
+    dx: float = 1.0,
+    axis: int = -1,
+    keepdims: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Composite trapezoidal integral along a uniformly spaced axis of length >= 2."""
     axis = index(axis)
@@ -95,11 +111,20 @@ def trapezoid(
     _, shape, dims = reduction(y.shape, axis, keepdims)
     source = y._buffer()
     result, target = prepare_output(shape, out, source)
-    native.single(CONTRACTS["trapezoid"].opcode, source, None, target, left=dims, scalar=spacing)
+    native.single(
+        CONTRACTS["trapezoid"].opcode,
+        source,
+        None,
+        target,
+        left=dims,
+        scalar=spacing,
+    )
     return result
 
 
-def interp_grid(q: Tensor, x: Tensor, values: Tensor, *, out: Tensor | None = None) -> Tensor:
+def interp_grid(
+    q: Tensor, x: Tensor, values: Tensor, *, out: Tensor | None = None
+) -> Tensor:
     """Linear interpolation with clamped endpoints. Requires finite strictly increasing x."""
     if x.ndim != 1 or x.shape != values.shape:
         raise ShapeError("expected matching grid and sample vectors")

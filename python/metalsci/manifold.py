@@ -17,7 +17,7 @@ from ._validation import real_array, require_finite
 from .neighbors import FlatIndex
 from .spatial import _metric, _scores, cdist
 
-__all__ = [
+__all__ = (
     "radius_graph",
     "ApproximateIndex",
     "DBSCAN",
@@ -27,7 +27,7 @@ __all__ = [
     "umap",
     "umap_metal",
     "tsne",
-]
+)
 
 
 def radius_graph(x, radius, *, queries=None, block_size=512):
@@ -36,8 +36,15 @@ def radius_graph(x, radius, *, queries=None, block_size=512):
     q = data if queries is None else real_array(queries)
     block_size = index(block_size)
     if block_size < 1 or not np.isfinite(radius) or radius < 0:
-        raise ValueError("expected positive block size and finite nonnegative radius")
-    if q.ndim != 2 or data.ndim != 2 or not len(q) or q.shape[1] != data.shape[1]:
+        raise ValueError(
+            "expected positive block size and finite nonnegative radius"
+        )
+    if (
+        q.ndim != 2
+        or data.ndim != 2
+        or not len(q)
+        or q.shape[1] != data.shape[1]
+    ):
         raise ValueError("expected compatible nonempty matrices")
     db = tensor(data)
     offsets = [0]
@@ -50,7 +57,8 @@ def radius_graph(x, radius, *, queries=None, block_size=512):
         columns.append(ids)
         values.append(distances[rows, ids])
     graph = csr_matrix(
-        (np.concatenate(values), np.concatenate(columns), offsets), shape=(len(q), len(data))
+        (np.concatenate(values), np.concatenate(columns), offsets),
+        shape=(len(q), len(data)),
     )
     return sort_graph_by_row_values(graph, warn_when_not_sorted=False)
 
@@ -67,7 +75,10 @@ class ApproximateIndex:
             raise ValueError("expected 2 <= n_neighbors < number of rows")
         require_finite(x, "vectors")
         self._index = NNDescent(
-            x.copy(), n_neighbors=n_neighbors, random_state=random_state, n_jobs=1
+            x.copy(),
+            n_neighbors=n_neighbors,
+            random_state=random_state,
+            n_jobs=1,
         )
         self._shape = x.shape
 
@@ -101,7 +112,9 @@ class DBSCAN(ClusterMixin, BaseEstimator):
         """Set labels_ and core_sample_indices_; noise has label -1."""
         x = validate_data(self, X)
         graph = radius_graph(x, self.eps, block_size=self.block_size)
-        model = cluster.DBSCAN(eps=self.eps, min_samples=self.min_samples, metric="precomputed")
+        model = cluster.DBSCAN(
+            eps=self.eps, min_samples=self.min_samples, metric="precomputed"
+        )
         model.fit(graph, sample_weight=sample_weight)
         self.labels_ = model.labels_
         self.core_sample_indices_ = model.core_sample_indices_
@@ -113,17 +126,27 @@ class DBSCAN(ClusterMixin, BaseEstimator):
         x = validate_data(self, X)
         n, minimum = len(x), index(self.min_samples)
         if not 1 <= minimum < 2**31 or not 0 < self.eps < np.inf:
-            raise ValueError("expected positive min_samples and finite positive eps")
+            raise ValueError(
+                "expected positive min_samples and finite positive eps"
+            )
         rows = tensor(x)
         roots, labels = IntTensor((n,)), IntTensor((n,))
         learning.density(
-            n, x.shape[1], self.eps, minimum, rows._buffer(), roots._live(), labels._live()
+            n,
+            x.shape[1],
+            self.eps,
+            minimum,
+            rows._buffer(),
+            roots._live(),
+            labels._live(),
         )
         self.core_sample_indices_ = np.flatnonzero(roots.numpy() >= 0)
         self.components_ = x[self.core_sample_indices_]
         self.labels_ = labels.numpy()
         assigned = self.labels_ >= 0
-        self.labels_[assigned] = np.unique(self.labels_[assigned], return_inverse=True)[1]
+        self.labels_[assigned] = np.unique(
+            self.labels_[assigned], return_inverse=True
+        )[1]
         return self
 
 
@@ -152,7 +175,13 @@ def _tree_order(edges):
 class HDBSCAN(ClusterMixin, BaseEstimator):
     """Hierarchical density clustering with dense host linkage or a linear-storage Metal tree."""
 
-    def __init__(self, min_cluster_size=5, *, min_samples=None, cluster_selection_method="eom"):
+    def __init__(
+        self,
+        min_cluster_size=5,
+        *,
+        min_samples=None,
+        cluster_selection_method="eom",
+    ):
         self.min_cluster_size = min_cluster_size
         self.min_samples = min_samples
         self.cluster_selection_method = cluster_selection_method
@@ -167,7 +196,11 @@ class HDBSCAN(ClusterMixin, BaseEstimator):
 
     def fit_metal(self, X, y=None):
         """Build a Borůvka mutual-reachability MST on Metal; condense and select clusters on CPU."""
-        from sklearn.cluster._hdbscan.hdbscan import MST_edge_dtype, _process_mst, tree_to_labels
+        from sklearn.cluster._hdbscan.hdbscan import (
+            MST_edge_dtype,
+            _process_mst,
+            tree_to_labels,
+        )
 
         x = validate_data(self, X, ensure_min_samples=2)
         n, minimum = len(x), index(self.min_cluster_size)
@@ -182,13 +215,21 @@ class HDBSCAN(ClusterMixin, BaseEstimator):
         nearest, _ = _scores(rows, rows, _metric("euclidean"), k)
         pairs, weights = IntTensor((n - 1, 2)), Tensor((n - 1,))
         learning.mst(
-            n, x.shape[1], k, rows._buffer(), nearest._buffer(), pairs._live(), weights._buffer()
+            n,
+            x.shape[1],
+            k,
+            rows._buffer(),
+            nearest._buffer(),
+            pairs._live(),
+            weights._buffer(),
         )
         edges = np.empty(n - 1, dtype=MST_edge_dtype)
         edges["current_node"], edges["next_node"] = pairs.numpy().T
         edges["distance"] = weights.numpy()
         self.labels_, self.probabilities_ = tree_to_labels(
-            _process_mst(_tree_order(edges)), minimum, self.cluster_selection_method
+            _process_mst(_tree_order(edges)),
+            minimum,
+            self.cluster_selection_method,
         )
         return self
 
@@ -222,18 +263,19 @@ class LocalOutlierFactor(BaseEstimator):
         k = index(self.n_neighbors)
         if not 1 <= k <= min(31, len(x) - 1):
             raise ValueError("expected 1 <= n_neighbors <= min(31, rows-1)")
-        distances, ids = FlatIndex(x).search(x, k + 1)
-        other = ids != np.arange(len(x))[:, None]
-        keep = other & (other.cumsum(axis=1) <= k)
-        ids = ids[keep].reshape(len(x), k)
-        distances = distances[keep].reshape(len(x), k).astype(float)
+        distances, ids = _other_neighbors(x, k)
+        distances = distances.astype(float)
         reach = np.maximum(distances, distances[ids, -1])
         density = 1 / (reach.mean(axis=1) + 1e-10)
-        self.negative_outlier_factor_ = -(density[ids] / density[:, None]).mean(axis=1)
+        self.negative_outlier_factor_ = -(
+            density[ids] / density[:, None]
+        ).mean(axis=1)
         if self.contamination == "auto":
             self.offset_ = -1.5
         elif 0 < self.contamination <= 0.5:
-            self.offset_ = np.quantile(self.negative_outlier_factor_, self.contamination)
+            self.offset_ = np.quantile(
+                self.negative_outlier_factor_, self.contamination
+            )
         else:
             raise ValueError("expected contamination in (0, 0.5] or 'auto'")
         return self
@@ -244,17 +286,23 @@ class LocalOutlierFactor(BaseEstimator):
         return np.where(self.negative_outlier_factor_ < self.offset_, -1, 1)
 
 
+def _other_neighbors(data, k):
+    distances, ids = FlatIndex(data).search(data, k + 1)
+    keep = ids != np.arange(len(data))[:, None]
+    # If duplicate ties displaced self, drop the last candidate instead.
+    keep[:, -1] = ~keep[:, :-1].all(axis=1)
+    shape = (len(data), k)
+    return distances[keep].reshape(shape), ids[keep].reshape(shape)
+
+
 def _neighborhood(x, n_neighbors):
     data = real_array(x)
     n_neighbors = index(n_neighbors)
     if data.ndim != 2 or not 2 <= n_neighbors <= min(32, len(data) - 1):
         raise ValueError("expected 2 <= n_neighbors <= min(32, rows-1)")
-    distances, ids = FlatIndex(data).search(data, n_neighbors)
-    # UMAP reserves column zero for self, even when many vectors coincide.
-    rows = np.arange(len(data))
-    positions = (ids == rows[:, None]).argmax(axis=1)
-    ids[rows, positions] = ids[:, 0]
-    ids[:, 0] = rows
+    distances, ids = _other_neighbors(data, n_neighbors - 1)
+    ids = np.column_stack((np.arange(len(data), dtype=ids.dtype), ids))
+    distances = np.pad(distances, ((0, 0), (1, 0)))
     return data, ids, distances
 
 
@@ -273,14 +321,25 @@ def umap_metal(
     from umap.umap_ import fuzzy_simplicial_set, find_ab_params
 
     epochs, negatives = index(n_epochs), index(negative_sample_rate)
-    if not 0 <= min_dist <= spread or not 0 < spread < np.inf or not 0 < learning_rate < np.inf:
-        raise ValueError("expected 0 <= min_dist <= spread and positive finite spread and rate")
+    if (
+        not 0 <= min_dist <= spread
+        or not 0 < spread < np.inf
+        or not 0 < learning_rate < np.inf
+    ):
+        raise ValueError(
+            "expected 0 <= min_dist <= spread and positive finite spread and rate"
+        )
     if epochs < 1 or negatives < 1:
         raise ValueError("expected positive epoch and negative sample counts")
     data, ids, distances = _neighborhood(x, n_neighbors)
     rng = np.random.RandomState(random_state)
     graph, _, _ = fuzzy_simplicial_set(
-        data, ids.shape[1], rng, "euclidean", knn_indices=ids, knn_dists=distances
+        data,
+        ids.shape[1],
+        rng,
+        "euclidean",
+        knn_indices=ids,
+        knn_dists=distances,
     )
     graph = graph.tocsr()
     graph.eliminate_zeros()
@@ -289,7 +348,9 @@ def umap_metal(
     graph.data /= graph.data.max()
     a, b = find_ab_params(spread, min_dist)
     xy = rng.uniform(-10, 10, (len(data), 2)).astype(np.float32)
-    learning.layout(graph, xy, epochs, negatives, a, b, learning_rate, rng.randint(2**32))
+    learning.layout(
+        graph, xy, epochs, negatives, a, b, learning_rate, rng.randint(2**32)
+    )
     require_finite(xy, "UMAP coordinates")
     return xy
 

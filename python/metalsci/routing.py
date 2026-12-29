@@ -49,10 +49,18 @@ kBatchedSolveMinBatchResident = 2500
 kBatchedSolveMinBatchHost = 5000
 
 
-def prefer_gpu_batched_solve(batch: int, n: int, resident: bool = False) -> bool:
+def prefer_gpu_batched_solve(
+    batch: int, n: int, resident: bool = False
+) -> bool:
     if n < 2 or n > 8:
-        return False  # outside the kernel's range; caller must use another path
-    floor = kBatchedSolveMinBatchResident if resident else kBatchedSolveMinBatchHost
+        return (
+            False  # outside the kernel's range; caller must use another path
+        )
+    floor = (
+        kBatchedSolveMinBatchResident
+        if resident
+        else kBatchedSolveMinBatchHost
+    )
     return batch >= floor
 
 

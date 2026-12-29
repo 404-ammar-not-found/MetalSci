@@ -17,7 +17,7 @@ import mlx.core as mx
 
 from ..optimize._policy import _dimensions
 
-__all__ = ["fit_params"]
+__all__ = ("fit_params",)
 
 
 def _stationarity(model, p, x, y):
@@ -41,21 +41,33 @@ def _stationarity(model, p, x, y):
 def _fit(model, max_iter):
     @mx.custom_function
     def fit(x, y, initial):
-        from ..mlx import curve_fit  # local import: metalsci.mlx re-exports this module
+        from ..mlx import (
+            curve_fit,
+        )  # local import: metalsci.mlx re-exports this module
 
         r = curve_fit(model, x, y, initial, max_iter=max_iter)
-        return mx.where(r.converged[..., None], r.params, mx.array(float("nan")))
+        return mx.where(
+            r.converged[..., None], r.params, mx.array(float("nan"))
+        )
 
     @fit.vjp
     def fit_vjp(primals, p_bar, p):
         x, y, initial = primals
         n = p.shape[-1]
-        g = lambda q: _stationarity(model, q, x, y)
+
+        def g(q):
+            return _stationarity(model, q, x, y)
+
         eye = mx.eye(n, dtype=mx.float32)
-        cols = [mx.jvp(g, [p], [mx.broadcast_to(eye[k], p.shape)])[1][0] for k in range(n)]
+        cols = [
+            mx.jvp(g, [p], [mx.broadcast_to(eye[k], p.shape)])[1][0]
+            for k in range(n)
+        ]
         h = mx.stack(cols, axis=-1)  # h[..., i, k] = dg_i/dp_k
         v = mx.linalg.solve(h, p_bar[..., None], stream=mx.cpu)[..., 0]
-        _, (x_bar, y_bar) = mx.vjp(lambda xx, yy: [_stationarity(model, p, xx, yy)], [x, y], [-v])
+        _, (x_bar, y_bar) = mx.vjp(
+            lambda xx, yy: [_stationarity(model, p, xx, yy)], [x, y], [-v]
+        )
         return x_bar, y_bar, mx.zeros_like(initial)
 
     return fit
@@ -67,7 +79,9 @@ def fit_params(model, x, y, initial, *, max_iter=40):
     Same models, parameter order and validation as metalsci.optimize.curve_fit.
     Non-converged rows are NaN in the output and in their cotangents.
     """
-    x, y, initial = (a if isinstance(a, mx.array) else mx.array(a) for a in (x, y, initial))
+    x, y, initial = (
+        a if isinstance(a, mx.array) else mx.array(a) for a in (x, y, initial)
+    )
     shape, _, n, limit = _dimensions(model, x, y, initial, max_iter)
     x, y, initial = (a.astype(mx.float32) for a in (x, y, initial))
     initial = mx.broadcast_to(initial, shape + (n,))

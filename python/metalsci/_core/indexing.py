@@ -22,14 +22,22 @@ def _arg(op, x, axis, keepdims, out):
 
 
 def argmin(
-    x: Tensor, axis: int = -1, *, keepdims: bool = False, out: Tensor | None = None
+    x: Tensor,
+    axis: int = -1,
+    *,
+    keepdims: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Resident float32 index of the first minimum, or first NaN, along axis."""
     return _arg(CONTRACTS["argmin"].opcode, x, axis, keepdims, out)
 
 
 def argmax(
-    x: Tensor, axis: int = -1, *, keepdims: bool = False, out: Tensor | None = None
+    x: Tensor,
+    axis: int = -1,
+    *,
+    keepdims: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Resident float32 index of the first maximum, or first NaN, along axis."""
     return _arg(CONTRACTS["argmax"].opcode, x, axis, keepdims, out)
@@ -53,7 +61,13 @@ def _group(name, ids, values, bins, out, tiled):
     source = None if values is None else values._buffer()
     result, target = prepare_output(shape, out, labels, source)
     spec = CONTRACTS[name]
-    native.single(spec.opcode, labels, source, target, flags=spec.flags | (4 if tiled else 0))
+    native.single(
+        spec.opcode,
+        labels,
+        source,
+        target,
+        flags=spec.flags | (4 if tiled else 0),
+    )
     return result
 
 
@@ -72,14 +86,24 @@ def histogram(
 
 
 def segment_sum(
-    values: Tensor, ids: Tensor, segments: int, *, tiled: bool = False, out: Tensor | None = None
+    values: Tensor,
+    ids: Tensor,
+    segments: int,
+    *,
+    tiled: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Sum rows by unsorted integer ID; empty groups are zero. Ignore invalid labels."""
     return _group("segment_sum", ids, values, segments, out, tiled)
 
 
 def scatter_add(
-    ids: Tensor, values: Tensor, size: int, *, tiled: bool = False, out: Tensor | None = None
+    ids: Tensor,
+    values: Tensor,
+    size: int,
+    *,
+    tiled: bool = False,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Scatter rows into a zero-based sum, overwriting out. Ignore invalid labels."""
     return _group("scatter_add", ids, values, size, out, tiled)

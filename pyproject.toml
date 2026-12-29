@@ -79,12 +79,21 @@ ignore_missing_imports = true
 
 [tool.ruff]
 target-version = "py310"
-line-length = 100
+line-length = 79
 src = ["python"]
 
+[tool.ruff.format]
+# Generated contracts and source-hashed website captures have separate checks.
+exclude = ["python/metalsci/_core/_contracts.py", "site-src/examples/*.py"]
+
 [tool.ruff.lint]
-# Catch invalid syntax, broken imports and undefined names across the mixed tree.
-select = ["E9", "F"]
+# Apply correctness checks to the library and its supporting scripts.
+select = ["E", "W", "F", "PLE", "B"]
+# Ruff wraps code, not long strings or comments. B007 misses returned loop counters.
+ignore = ["E501", "B007"]
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,tools,benchmarks,examples,site-src}/**" = ["B023", "B905"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

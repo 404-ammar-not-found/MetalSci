@@ -4,14 +4,23 @@ import math
 import operator
 
 
-def _bootstrap_options(n_resamples, chunk_size, confidence, min_success, method, sigma):
-    n_resamples, chunk_size = operator.index(n_resamples), operator.index(chunk_size)
+def _bootstrap_options(
+    n_resamples, chunk_size, confidence, min_success, method, sigma
+):
+    n_resamples, chunk_size = (
+        operator.index(n_resamples),
+        operator.index(chunk_size),
+    )
     if n_resamples < 2 or chunk_size < 1:
         raise ValueError("need n_resamples >= 2 and chunk_size >= 1")
     if not 0 < confidence < 1 or not 0 <= min_success <= 1:
         raise ValueError("invalid confidence or min_success")
-    if method not in ("parametric", "residual") or (method == "residual" and sigma is not None):
-        raise ValueError("use parametric (optional sigma) or residual (no sigma)")
+    if method not in ("parametric", "residual") or (
+        method == "residual" and sigma is not None
+    ):
+        raise ValueError(
+            "use parametric (optional sigma) or residual (no sigma)"
+        )
     return n_resamples, chunk_size
 
 

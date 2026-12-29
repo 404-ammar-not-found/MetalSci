@@ -7,6 +7,7 @@ kernel. Both are measured below; do not quote one for the other.
 
 Run: .venv/bin/python benchmarks/numerics/bench_df64.py
 """
+
 from __future__ import annotations
 
 
@@ -42,8 +43,10 @@ def accuracy() -> None:
     f32 = (a.astype(np.float32) + b.astype(np.float32)).astype(np.float64)
     e_df = np.abs(got - want).max() / np.abs(want).max()
     e_32 = np.abs(f32 - want).max() / np.abs(want).max()
-    print(f"{'a + b with b ~= -a (cancel 1e5)':<34} {e_df:>11.2e} {e_32:>11.2e} "
-          f"{e_32/max(e_df,1e-300):>11.0f}x")
+    print(
+        f"{'a + b with b ~= -a (cancel 1e5)':<34} {e_df:>11.2e} {e_32:>11.2e} "
+        f"{e_32 / max(e_df, 1e-300):>11.0f}x"
+    )
 
     # Products needing more than 24 bits.
     x = rng.uniform(0.5, 2.0, 1 << 20)
@@ -53,7 +56,9 @@ def accuracy() -> None:
     f32 = (x.astype(np.float32) * y.astype(np.float32)).astype(np.float64)
     e_df = np.abs(got - want).max() / np.abs(want).max()
     e_32 = np.abs(f32 - want).max() / np.abs(want).max()
-    print(f"{'a * b':<34} {e_df:>11.2e} {e_32:>11.2e} {e_32/max(e_df,1e-300):>11.0f}x")
+    print(
+        f"{'a * b':<34} {e_df:>11.2e} {e_32:>11.2e} {e_32 / max(e_df, 1e-300):>11.0f}x"
+    )
 
     # Second difference of a smooth field: the PDE case. Normwise error, because the
     # second difference of a sinusoid legitimately passes through zero.
@@ -66,17 +71,23 @@ def accuracy() -> None:
     scale = np.abs(want[1:-1]).max()
     e_df = np.abs(g_df[1:-1] - want[1:-1]).max() / scale
     e_32 = np.abs(g_32[1:-1] - want[1:-1]).max() / scale
-    print(f"{'3-pt stencil (1,-2,1), h=0.01':<34} {e_df:>11.2e} {e_32:>11.2e} "
-          f"{e_32/max(e_df,1e-300):>11.0f}x")
+    print(
+        f"{'3-pt stencil (1,-2,1), h=0.01':<34} {e_df:>11.2e} {e_32:>11.2e} "
+        f"{e_32 / max(e_df, 1e-300):>11.0f}x"
+    )
 
-    print("\nf32 eps is 1.19e-07; df64 targets ~48 bits (~3.6e-15). NOT IEEE float64:")
+    print(
+        "\nf32 eps is 1.19e-07; df64 targets ~48 bits (~3.6e-15). NOT IEEE float64:"
+    )
     print("f32's exponent range, no guaranteed correct rounding.")
 
 
 def cost() -> None:
     print("\n=== cost: the same work in float64 on the CPU ===\n")
-    hdr = (f"{'n':>10} {'df64 resident':>14} {'df64 host':>11} {'CPU f64':>10} "
-           f"{'GPU f32':>10} {'res vs CPU':>11}")
+    hdr = (
+        f"{'n':>10} {'df64 resident':>14} {'df64 host':>11} {'CPU f64':>10} "
+        f"{'GPU f32':>10} {'res vs CPU':>11}"
+    )
     print(hdr)
     print("-" * len(hdr))
     for n in (1 << 20, 1 << 22, 1 << 24, 1 << 26):
@@ -88,24 +99,46 @@ def cost() -> None:
         bA = metalsci.DeviceBuffer.from_numpy(metalsci.to_df64(a).ravel())
         bB = metalsci.DeviceBuffer.from_numpy(metalsci.to_df64(b).ravel())
         bO = metalsci.DeviceBuffer.from_numpy(np.zeros(2 * n, np.float32))
-        t_res = best(lambda: metalsci.df64_binop_resident(bA, bB, bO, n, "add"))
+        t_res = best(
+            lambda: metalsci.df64_binop_resident(bA, bB, bO, n, "add")
+        )
         t_df = best(lambda: metalsci.df64_binop(a, b, "add"))
         t_cpu = best(lambda: a + b)
         t_f32 = best(lambda: af + bf)
-        print(f"{n:>10,} {t_res*1e3:>12.2f}ms {t_df*1e3:>9.2f}ms {t_cpu*1e3:>8.2f}ms "
-              f"{t_f32*1e3:>8.2f}ms {t_cpu/t_res:>10.2f}x")
+        print(
+            f"{n:>10,} {t_res * 1e3:>12.2f}ms {t_df * 1e3:>9.2f}ms {t_cpu * 1e3:>8.2f}ms "
+            f"{t_f32 * 1e3:>8.2f}ms {t_cpu / t_res:>10.2f}x"
+        )
         for buf in (bA, bB, bO):
             buf.free()
 
-    print("\nThe crossover is ~4M elements: below it the command-buffer round trip")
-    print("dominates, above it df64 beats CPU float64 outright while carrying ~48 bits.")
-    print("\nCompare the two df64 columns. They run the SAME kernel; the host one just")
-    print("copies 2*n floats in and out, and that is 36x the cost at 16.7M elements.")
-    print("\nNote GPU f32: df64 costs only ~12% more than plain f32 on the GPU despite")
-    print("moving twice the bytes. Larger accesses use the memory system better, so the")
-    print("emulation is close to free once you are bandwidth-bound. Unified memory does")
-    print("mean there is no raw bandwidth RATIO to exploit -- but the GPU still achieves")
-    print("higher streaming bandwidth on this access pattern than the CPU does.")
+    print(
+        "\nThe crossover is ~4M elements: below it the command-buffer round trip"
+    )
+    print(
+        "dominates, above it df64 beats CPU float64 outright while carrying ~48 bits."
+    )
+    print(
+        "\nCompare the two df64 columns. They run the SAME kernel; the host one just"
+    )
+    print(
+        "copies 2*n floats in and out, and that is 36x the cost at 16.7M elements."
+    )
+    print(
+        "\nNote GPU f32: df64 costs only ~12% more than plain f32 on the GPU despite"
+    )
+    print(
+        "moving twice the bytes. Larger accesses use the memory system better, so the"
+    )
+    print(
+        "emulation is close to free once you are bandwidth-bound. Unified memory does"
+    )
+    print(
+        "mean there is no raw bandwidth RATIO to exploit -- but the GPU still achieves"
+    )
+    print(
+        "higher streaming bandwidth on this access pattern than the CPU does."
+    )
 
 
 def main() -> None:

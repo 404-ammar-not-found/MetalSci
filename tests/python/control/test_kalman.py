@@ -7,6 +7,7 @@ fail, so a filter with Q mistuned by 100x must fail them.
 
 Run: .venv/bin/python -m pytest tests/python/control/test_kalman.py -q
 """
+
 from __future__ import annotations
 
 import os
@@ -15,13 +16,14 @@ import sys
 import numpy as np
 import pytest
 
+from metalsci import bsolve
+
 HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "examples", "control"))
 
-from metalsci import bsolve
-
-pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetalsci built without the FFI handler")
+pytestmark = pytest.mark.skipif(
+    not bsolve.available(), reason="libmetalsci built without the FFI handler"
+)
 
 import kalman  # noqa: E402
 
@@ -44,7 +46,9 @@ def mistuned():
 def consistency(avg_per_step, dof):
     lo, hi = kalman.chi2_interval(dof * N_TRACKS, N_TRACKS)
     inside = (avg_per_step >= lo) & (avg_per_step <= hi)
-    return bool(inside.mean() >= MIN_FRACTION_INSIDE and inside[-1]), inside.mean()
+    return bool(
+        inside.mean() >= MIN_FRACTION_INSIDE and inside[-1]
+    ), inside.mean()
 
 
 def nees_passes(r):
@@ -58,10 +62,14 @@ def nis_passes(r):
 
 def test_kalman_matches_reference(tuned):
     r = tuned
-    xr, Pr = kalman.kf_numpy(r["zs"], r["x0"], r["P0"], r["F"], r["Q"], r["H"], r["R"])
+    xr, Pr = kalman.kf_numpy(
+        r["zs"], r["x0"], r["P0"], r["F"], r["Q"], r["H"], r["R"]
+    )
     rel = np.linalg.norm(r["xhat"] - xr, axis=-1) / np.linalg.norm(xr, axis=-1)
     assert rel.max() <= 1e-4, f"max rel {rel.max():.2e}"
-    relP = np.linalg.norm(r["P"] - Pr, axis=(-2, -1)) / np.linalg.norm(Pr, axis=(-2, -1))
+    relP = np.linalg.norm(r["P"] - Pr, axis=(-2, -1)) / np.linalg.norm(
+        Pr, axis=(-2, -1)
+    )
     assert relP.max() <= 1e-4, f"covariance max rel {relP.max():.2e}"
 
 
@@ -77,9 +85,13 @@ def test_kalman_nis(tuned):
 
 def test_kalman_mistuned_fails(mistuned):
     ok, frac = nees_passes(mistuned)
-    assert not ok, f"NEES test has no power: mistuned filter passed ({frac:.0%})"
+    assert not ok, (
+        f"NEES test has no power: mistuned filter passed ({frac:.0%})"
+    )
     ok, frac = nis_passes(mistuned)
-    assert not ok, f"NIS test has no power: mistuned filter passed ({frac:.0%})"
+    assert not ok, (
+        f"NIS test has no power: mistuned filter passed ({frac:.0%})"
+    )
 
 
 def test_kalman_innovation_solves_on_gpu(monkeypatch):

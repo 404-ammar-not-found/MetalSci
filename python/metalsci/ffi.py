@@ -33,7 +33,9 @@ def _register_target(target: str, symbol: str) -> None:
             "-DJAX_FFI_INCLUDE_DIR=$(python -c 'import jax.ffi; print(jax.ffi.include_dir())')"
         ) from exc
     handler.restype = ctypes.c_void_p
-    jax.ffi.register_ffi_target(target, jax.ffi.pycapsule(handler()), platform="cpu")
+    jax.ffi.register_ffi_target(
+        target, jax.ffi.pycapsule(handler()), platform="cpu"
+    )
 
 
 def matmul(a, b):
@@ -44,4 +46,6 @@ def matmul(a, b):
     m, _ = a.shape
     n = b.shape[1]
     out_type = jax.ShapeDtypeStruct((m, n), jnp.float32)
-    return jax.ffi.ffi_call("metalsci_matmul", out_type, vmap_method="sequential")(a, b)
+    return jax.ffi.ffi_call(
+        "metalsci_matmul", out_type, vmap_method="sequential"
+    )(a, b)

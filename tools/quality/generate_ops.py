@@ -68,7 +68,10 @@ def main():
     cpp.append("}  // namespace graph_code")
     for path, lines in [
         ("python/metalsci/_core/_contracts.py", py),
-        ("include/metalsci/core/contracts.h", cpp + ["}  // namespace metalsci::ops"]),
+        (
+            "include/metalsci/core/contracts.h",
+            cpp + ["}  // namespace metalsci::ops"],
+        ),
     ]:
         content = "\n".join(lines) + "\n"
         if "--check" in sys.argv:

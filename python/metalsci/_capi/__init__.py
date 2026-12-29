@@ -12,11 +12,21 @@ from .matmul import (
 )
 from .reduce import reduce_sum, reduce_sum_resident
 from .cholesky import cholesky, cholesky_resident
-from .batched_solve import batched_solve, batched_solve_cpu, batched_solve_resident
-from .df64 import df64_binop, df64_binop_resident, df64_stencil3, to_df64, from_df64
+from .batched_solve import (
+    batched_solve,
+    batched_solve_cpu,
+    batched_solve_resident,
+)
+from .df64 import (
+    df64_binop,
+    df64_binop_resident,
+    df64_stencil3,
+    to_df64,
+    from_df64,
+)
 from .mlp import Mlp
 
-__all__ = [
+__all__ = (
     "lib",
     "dylib_path",
     "library_path",
@@ -41,4 +51,4 @@ __all__ = [
     "to_df64",
     "from_df64",
     "Mlp",
-]
+)

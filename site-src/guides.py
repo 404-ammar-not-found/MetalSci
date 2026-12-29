@@ -11,18 +11,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def guides(link, github, code):
-    md = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
+    md = MarkdownIt("commonmark", {"html": False}).enable(
+        ["table", "strikethrough"]
+    )
     files = sorted((ROOT / "docs").rglob("*.md")) + [
         ROOT / "CONTRIBUTING.md",
         ROOT / "kernels/README.md",
     ]
-    destinations = {f: f.relative_to(ROOT).with_suffix(".html").as_posix() for f in files}
+    destinations = {
+        f: f.relative_to(ROOT).with_suffix(".html").as_posix() for f in files
+    }
 
     def fence(tokens, i, options, env):
         token = tokens[i]
         lang = token.info.split()[0] if token.info else "text"
         return (
-            code(lang if re.fullmatch(r"[a-zA-Z0-9_+-]+", lang) else "text", token.content) + "\n"
+            code(
+                lang if re.fullmatch(r"[a-zA-Z0-9_+-]+", lang) else "text",
+                token.content,
+            )
+            + "\n"
         )
 
     md.renderer.rules["fence"] = md.renderer.rules["code_block"] = fence
@@ -47,7 +55,9 @@ def guides(link, github, code):
                     value = link(path, name)
                 else:
                     value = github(name, "tree" if target.is_dir() else "blob")
-                child.attrSet(attr, value + ("#" + url.fragment if url.fragment else ""))
+                child.attrSet(
+                    attr, value + ("#" + url.fragment if url.fragment else "")
+                )
         body = md.renderer.render(tokens[3:], md.options, {})
         body = (
             f'<p class="trail"><a href="{link(path, "docs.html")}">Guide library</a> / {html.escape(source.parent.name)}</p>'
@@ -55,7 +65,9 @@ def guides(link, github, code):
         )
         yield (
             path,
-            dict(title=title, description=title + " · MetalSci technical guide"),
+            dict(
+                title=title, description=title + " · MetalSci technical guide"
+            ),
             body,
             source.relative_to(ROOT).as_posix(),
         )

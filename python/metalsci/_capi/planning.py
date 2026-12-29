@@ -15,7 +15,9 @@ _drop = _bind("metal_tensor_free", None, _p)
 _shape = _bind("metal_broadcast_shape", _i, _i, _dims, _i, _dims, _dims)
 _binary = _bind("metal_tensor_binary", _i, _i, _p, _p, _p)
 _assign = _bind("metal_assign_slots", _i, _i, _dims, ct.POINTER(_i))
-_plan = _bind("metal_plan_parameters", _p, ct.POINTER(Node), _i, _i, ct.POINTER(_i))
+_plan = _bind(
+    "metal_plan_parameters", _p, ct.POINTER(Node), _i, _i, ct.POINTER(_i)
+)
 _size = _bind("metal_plan_size", _i, _p)
 _rebind = _bind("metal_plan_apply", _p, _p, ct.POINTER(_p), _i)
 _submit = _bind("metal_plan_submit", _p, _p, _p)
@@ -31,7 +33,9 @@ def layout(storage, shape, strides=(), offset=0):
         try:
             return accelerator._layout(storage.handle, shape, strides, offset)
         except (ValueError, TypeError, IndexError, OverflowError) as exc:
-            raise ShapeError(f"cannot reshape or address storage with {shape}") from exc
+            raise ShapeError(
+                f"cannot reshape or address storage with {shape}"
+            ) from exc
     return Layout(storage, shape, strides or None, offset)
 
 
@@ -46,7 +50,17 @@ _words = ct.POINTER(ct.c_uint32)
 _expr_new = _bind("metal_expression_new", _p, _i, _i, _words, _words)
 _expr_run = _bind("metal_expression_run", _i, _p, _i, ct.POINTER(_p), _p)
 _expr_sum = _bind(
-    "metal_expression_sum", _i, _p, _i, ct.POINTER(_p), _p, _i, _dims, _p, _long, _long
+    "metal_expression_sum",
+    _i,
+    _p,
+    _i,
+    ct.POINTER(_p),
+    _p,
+    _i,
+    _dims,
+    _p,
+    _long,
+    _long,
 )
 _expr_free = _bind("metal_expression_free", None, _p)
 
@@ -68,7 +82,12 @@ class DynamicPlan(_NativeOwner):
             raise ShapeError("dynamic rank mismatch")
         dims = (_long * self.rank)(*shape)
         if _dynamic_run(
-            self.handle, a.handle, b.handle if b is not None else None, out.handle, dims, k
+            self.handle,
+            a.handle,
+            b.handle if b is not None else None,
+            out.handle,
+            dims,
+            k,
         ):
             raise ExecutionError("dynamic execution failed")
 
@@ -76,31 +95,48 @@ class DynamicPlan(_NativeOwner):
         free(getattr(self, "handle", None))
 
 
-_stages_new = _bind("metal_stages_new", _p, _i, _i, ct.POINTER(_p), ct.POINTER(_i))
-_stages_run = _bind("metal_stages_run", _i, _p, _i, ct.POINTER(_p), _p, _i, _dims)
+_stages_new = _bind(
+    "metal_stages_new", _p, _i, _i, ct.POINTER(_p), ct.POINTER(_i)
+)
+_stages_run = _bind(
+    "metal_stages_run", _i, _p, _i, ct.POINTER(_p), _p, _i, _dims
+)
 _stages_free = _bind("metal_stages_free", None, _p)
+
+
+def _broadcast_layouts(shape, layouts, arity):
+    if not shape:
+        return 0, None
+    rank = len(shape)
+    if len(layouts) != arity or any(len(layout) > rank for layout in layouts):
+        raise ShapeError("invalid expression layouts")
+    dims = list(shape)
+    for layout in layouts:
+        dims.extend((1,) * (rank - len(layout)) + layout)
+    return rank, (_long * len(dims))(*dims)
 
 
 class Stages(_NativeOwner):
     def __init__(self, arity, stages):
         count = len(stages)
         programs = (_p * count)(*(p.handle for p, _ in stages))
-        ids = [
-            i for _, operands in stages for i in (*operands, *([-(2**31)] * (8 - len(operands))))
-        ]
-        self.handle = _stages_new(arity, count, programs, (_i * len(ids))(*ids))
+        ids = []
+        for _, operands in stages:
+            if not 1 <= len(operands) <= 8:
+                raise ValueError("invalid stage operand count")
+            ids.extend(operands)
+            ids.extend([-(2**31)] * (8 - len(operands)))
+        self.handle = _stages_new(
+            arity, count, programs, (_i * len(ids))(*ids)
+        )
         if not self.handle:
             raise ValueError("invalid DAG schedule")
 
     def run(self, args, out, shape, layouts):
         buffers = (_p * len(args))(*(x.handle for x in args))
-        dims = list(shape or ())
-        rank = len(dims)
-        if rank:
-            for layout in layouts:
-                dims.extend((1,) * (rank - len(layout)) + layout)
+        rank, dims = _broadcast_layouts(shape, layouts, len(args))
         if _stages_run(
-            self.handle, len(args), buffers, out.handle, rank, (_long * len(dims))(*dims)
+            self.handle, len(args), buffers, out.handle, rank, dims
         ):
             raise ExecutionError("native DAG failed")
 
@@ -110,28 +146,26 @@ class Stages(_NativeOwner):
 
 class Expression(_NativeOwner):
     def __init__(self, arity, codes, bits):
+        if len(codes) != len(bits):
+            raise ValueError("expected one word per instruction")
         words = ct.c_uint32 * len(codes)
         self.handle = _expr_new(arity, len(codes), words(*codes), words(*bits))
         if not self.handle:
             raise ValueError("invalid expression program")
 
-    def run(self, args, out, shape=None, layouts=(), reduced=None, axis_dims=(0, 0)):
+    def run(
+        self, args, out, shape=None, layouts=(), reduced=None, axis_dims=(0, 0)
+    ):
         buffers = (_p * len(args))(*(x.handle for x in args))
         if shape is not None or reduced is not None:
-            if shape is None:
-                shape, layouts = (), ()
-            dims = list(shape)
-            for layout in layouts:
-                dims.extend((1,) * (len(shape) - len(layout)) + layout)
-            if len(dims) != (len(args) + 1) * len(shape):
-                raise ShapeError("invalid expression layouts")
+            rank, dims = _broadcast_layouts(shape, layouts, len(args))
             status = _expr_sum(
                 self.handle,
                 len(args),
                 buffers,
                 out.handle,
-                len(shape),
-                (_long * len(dims))(*dims),
+                rank,
+                dims,
                 reduced.handle if reduced else None,
                 *axis_dims,
             )
@@ -149,15 +183,29 @@ class Layout(_NativeOwner):
 
     def __init__(self, storage, shape, strides=None, offset=0):
         n = len(shape)
-        if any(not -(1 << 63) <= d < 1 << 63 for d in (*shape, *(strides or ()), offset)):
+        if any(
+            not -(1 << 63) <= d < 1 << 63
+            for d in (*shape, *(strides or ()), offset)
+        ):
             raise ShapeError("layout exceeds int64 range")
         dims = (_long * n)(*shape)
         steps = (_long * n)(*(strides or ()))
         start = _long(offset)
-        self.handle = _create(storage.handle, n, dims, steps, ct.byref(start), strides is not None)
+        self.handle = _create(
+            storage.handle,
+            n,
+            dims,
+            steps,
+            ct.byref(start),
+            strides is not None,
+        )
         if not self.handle:
             raise ShapeError(f"cannot reshape or address storage with {shape}")
-        self.shape, self.strides, self.offset = tuple(dims), tuple(steps), start.value
+        self.shape, self.strides, self.offset = (
+            tuple(dims),
+            tuple(steps),
+            start.value,
+        )
 
     def __del__(self, drop=_drop):
         if getattr(self, "handle", None):
@@ -167,8 +215,12 @@ class Layout(_NativeOwner):
 @lru_cache(512)
 def broadcast(a, b):
     dims = (_long * max(len(a), len(b)))()
-    if _shape(len(a), (_long * len(a))(*a), len(b), (_long * len(b))(*b), dims):
-        raise ShapeError(f"cannot broadcast {a} with {b}: rank <= 16 and uint32 count required")
+    if _shape(
+        len(a), (_long * len(a))(*a), len(b), (_long * len(b))(*b), dims
+    ):
+        raise ShapeError(
+            f"cannot broadcast {a} with {b}: rank <= 16 and uint32 count required"
+        )
     return tuple(dims)
 
 
@@ -182,7 +234,9 @@ def binary(op, a, b, out):
 def slots(rows):
     n = len(rows)
     result = (_i * n)()
-    if _assign(n, (_long * (3 * n))(*(i for row in rows for i in row)), result):
+    if _assign(
+        n, (_long * (3 * n))(*(i for row in rows for i in row)), result
+    ):
         raise ShapeError("invalid execution order")
     return list(result)
 
@@ -216,13 +270,24 @@ class Plan(_NativeOwner):
         return _size(self.handle)
 
     def __init__(self, nodes, expression=False, parameters=None):
-        slots = None if parameters is None else (_i * (2 * len(nodes)))(*parameters)
-        self.handle = _plan((Node * len(nodes))(*nodes), len(nodes), expression, slots)
+        slots = (
+            None
+            if parameters is None
+            else (_i * (2 * len(nodes)))(*parameters)
+        )
+        self.handle = _plan(
+            (Node * len(nodes))(*nodes), len(nodes), expression, slots
+        )
         if not self.handle:
             raise ExecutionError("native graph creation failed")
 
     def run(self, initial=None, state=None, steps=1):
-        if _run(self.handle, initial and initial.handle, state and state.handle, steps):
+        if _run(
+            self.handle,
+            initial and initial.handle,
+            state and state.handle,
+            steps,
+        ):
             raise ExecutionError("native graph failed")
 
     def __del__(self, free=_free):

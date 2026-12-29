@@ -1,4 +1,5 @@
 """Check the actual shared ctypes functions, not a parallel binding registry."""
+
 import ctypes as ct
 import subprocess
 import sys
@@ -15,11 +16,11 @@ def test_redeclaration_cannot_change_a_shared_handle_signature():
     alloc = _capi.lib.metal_buffer_alloc
     assert alloc.restype is ct.c_void_p
     assert alloc.argtypes == [ct.c_int64]
-    assert _bind('metal_buffer_alloc', ct.c_void_p, ct.c_int64) is alloc
-    with pytest.raises(TypeError, match='metal_buffer_alloc'):
-        _bind('metal_buffer_alloc', ct.c_int, ct.c_int64)
-    with pytest.raises(TypeError, match='metal_buffer_alloc'):
-        _bind('metal_buffer_alloc', ct.c_void_p, ct.c_int)
+    assert _bind("metal_buffer_alloc", ct.c_void_p, ct.c_int64) is alloc
+    with pytest.raises(TypeError, match="metal_buffer_alloc"):
+        _bind("metal_buffer_alloc", ct.c_int, ct.c_int64)
+    with pytest.raises(TypeError, match="metal_buffer_alloc"):
+        _bind("metal_buffer_alloc", ct.c_void_p, ct.c_int)
     assert alloc.restype is ct.c_void_p
     assert alloc.argtypes == [ct.c_int64]
 
@@ -56,7 +57,11 @@ def test_fit_variants_share_only_the_common_prefix():
 
 def test_loss_binding_is_lazy_and_independent_of_plain_curve():
     # Use a fresh CDLL cache regardless of the order of the other tests.
-    subprocess.run([sys.executable, '-c', '''
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
 import sys
 for module in ('jax', 'mlx', 'scipy'):
     sys.modules[module] = None
@@ -68,7 +73,10 @@ fn = _bindings.loss()
 assert fn is symbols['metal_fit_loss_f32']
 assert 'metal_curve_fit_f32' not in symbols
 assert _bindings.loss() is fn
-'''], check=True)
+""",
+        ],
+        check=True,
+    )
 
 
 def test_resident_roundtrip_and_exact_reductions():

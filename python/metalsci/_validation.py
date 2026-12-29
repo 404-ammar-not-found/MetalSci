@@ -28,11 +28,15 @@ def dimensions(shape: Shape) -> tuple[int, ...]:
     """Bound a single float32 allocation, not the operation's work count."""
     dims = shape_tuple(shape)
     if not dims or min(dims) < 1 or math.prod(dims) > sys.maxsize // 4:
-        raise ShapeError(f"expected positive dimensions fitting float32 storage, got {dims}")
+        raise ShapeError(
+            f"expected positive dimensions fitting float32 storage, got {dims}"
+        )
     return dims
 
 
-def matrix_product(left: tuple[int, ...], right: tuple[int, ...]) -> tuple[int, int, int]:
+def matrix_product(
+    left: tuple[int, ...], right: tuple[int, ...]
+) -> tuple[int, int, int]:
     if len(left) != 2 or len(right) != 2 or left[1] != right[0]:
         raise ShapeError(f"expected compatible matrices, got {left} @ {right}")
     return left[0], left[1], right[1]
@@ -87,17 +91,23 @@ def mlp_batch(model, x, y, *, chunk=False):
 
 def mlp_rows(model, batch, *, train=False, steps=1) -> int:
     if not model._ready or model._X is None or (train and model._y is None):
-        raise RuntimeError("set parameters and upload inputs (with labels for training) first")
+        raise RuntimeError(
+            "set parameters and upload inputs (with labels for training) first"
+        )
     rows = len(model._X) if batch is None else operator.index(batch)
     if (
         not 0 < operator.index(steps) <= model.chunk_steps
         or not 0 < rows <= model.max_batch
         or rows * steps > len(model._X)
     ):
-        raise ValueError("invalid step count, batch size or insufficient uploaded rows")
+        raise ValueError(
+            "invalid step count, batch size or insufficient uploaded rows"
+        )
     return rows
 
 
 def check_device(device: str, choices: tuple[str, ...]) -> None:
     if device not in choices:
-        raise ValueError(f"unknown device {device!r}; expected one of {choices}")
+        raise ValueError(
+            f"unknown device {device!r}; expected one of {choices}"
+        )

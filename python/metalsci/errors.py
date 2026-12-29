@@ -1,6 +1,12 @@
 """Catchable framework errors; individual APIs also expose standard Python exceptions."""
 
-__all__ = ["MetalSciError", "ShapeError", "BackendError", "ClosedTensorError", "ExecutionError"]
+__all__ = (
+    "MetalSciError",
+    "ShapeError",
+    "BackendError",
+    "ClosedTensorError",
+    "ExecutionError",
+)
 
 
 class MetalSciError(Exception):

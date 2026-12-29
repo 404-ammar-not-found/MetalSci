@@ -17,8 +17,14 @@ def gpu(d, s, g):
         for a in (d, s, g)
     ]
     np.concatenate([d.ravel(), s.ravel(), g.ravel()]).tofile(tmp / "in.bin")
-    subprocess.run([tmp / "host", KER, tmp / "in.bin", tmp / "out.bin"], check=True)
-    return np.fromfile(tmp / "out.bin", np.float32).reshape(-1, 4).astype(np.float64)
+    subprocess.run(
+        [tmp / "host", KER, tmp / "in.bin", tmp / "out.bin"], check=True
+    )
+    return (
+        np.fromfile(tmp / "out.bin", np.float32)
+        .reshape(-1, 4)
+        .astype(np.float64)
+    )
 
 
 SP = 1 / np.sqrt(np.pi)
@@ -48,7 +54,9 @@ def faddeeva64(z):
 
 def ref(d, s, g):
     d, s, g = [
-        np.broadcast_to(np.asarray(a, np.float32).astype(np.float64), np.shape(d))
+        np.broadcast_to(
+            np.asarray(a, np.float32).astype(np.float64), np.shape(d)
+        )
         for a in (d, s, g)
     ]
     sq = s * np.sqrt(2)
@@ -56,7 +64,9 @@ def ref(d, s, g):
     _, dw, gg = faddeeva64(z)
     c = SP / sq
     V = voigt_profile(d, s, g)
-    return np.stack([V, -dw.real * c / sq, -gg.real * c / s, -dw.imag * c / sq], 1)
+    return np.stack(
+        [V, -dw.real * c / sq, -gg.real * c / s, -dw.imag * c / sq], 1
+    )
 
 
 names = ["V", "dcenter", "dsigma", "dgamma"]
@@ -136,13 +146,13 @@ if __name__ == "__main__":
 
         def mpv(di, si, gi):
             di, si, gi = [mp.mpf(float(np.float32(t))) for t in (di, si, gi)]
-            f = lambda dd, ss, gg: (
-                mp.re(
+
+            def f(dd, ss, gg):
+                return mp.re(
                     mp.exp(-(((dd + 1j * gg) / (ss * mp.sqrt(2))) ** 2))
                     * mp.erfc(-1j * (dd + 1j * gg) / (ss * mp.sqrt(2)))
-                )
-                / (ss * mp.sqrt(2 * mp.pi))
-            )
+                ) / (ss * mp.sqrt(2 * mp.pi))
+
             return [
                 float(f(di, si, gi)),
                 -float(mp.diff(lambda t: f(t, si, gi), di)),
@@ -165,7 +175,11 @@ if __name__ == "__main__":
         gam = np.float32(1.0)
         sb = np.float32(1e-4)
         sl = np.array(
-            [np.nextafter(sb, np.float32(0)), sb, np.nextafter(sb, np.float32(1))],
+            [
+                np.nextafter(sb, np.float32(0)),
+                sb,
+                np.nextafter(sb, np.float32(1)),
+            ],
             np.float32,
         )
         dd = np.array([0, 0.5, 3, 1e3], np.float32)
@@ -175,7 +189,9 @@ if __name__ == "__main__":
             "Lorentz-switch rel err (V,dc,ds,dg):",
             [
                 f"{x:.1e}"
-                for x in (np.abs(Gb - Rb) / np.maximum(np.abs(Rb), 1e-30)).max(0)
+                for x in (np.abs(Gb - Rb) / np.maximum(np.abs(Rb), 1e-30)).max(
+                    0
+                )
             ],
         )
         th = np.linspace(0, np.pi / 2, 200)
@@ -202,5 +218,6 @@ if __name__ == "__main__":
             np.concatenate([d, s, g]).astype(np.float32).tofile(tmp / "in.bin")
             for _ in range(3):
                 subprocess.run(
-                    [tmp / "host", KER, tmp / "in.bin", tmp / "out.bin"], check=True
+                    [tmp / "host", KER, tmp / "in.bin", tmp / "out.bin"],
+                    check=True,
                 )

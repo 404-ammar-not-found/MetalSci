@@ -26,21 +26,29 @@ def test_matmul_implementations(device, shape):
         assert plan.execute(x, y, out=out) is out
         np.testing.assert_allclose(out.numpy(), ref, rtol=1e-5, atol=1e-5)
         direct = ms.matmul(x, y, device=device)
-        np.testing.assert_array_equal(out.numpy().view("u4"), direct.numpy().view("u4"))
+        np.testing.assert_array_equal(
+            out.numpy().view("u4"), direct.numpy().view("u4")
+        )
         assert ms.matmul(x, y, device, out=out) is out
         assert direct.dtype == np.float32 and direct.device == "gpu"
 
 
 def test_preallocated_plan_never_transfers_or_allocates(monkeypatch):
     def unexpected(*args, **kwargs):
-        pytest.fail("unexpected transfer, allocation or second dispatch resolution")
+        pytest.fail(
+            "unexpected transfer, allocation or second dispatch resolution"
+        )
 
     x = ms.tensor(np.eye(3))
     out = ms.empty((3, 3))
     plan = ms.linalg.matmul_plan((3, 3, 3))
     assert plan.backend == "mps"
     with monkeypatch.context() as patch:
-        for fn in ("metal_buffer_alloc", "metal_buffer_download", "metal_buffer_upload"):
+        for fn in (
+            "metal_buffer_alloc",
+            "metal_buffer_download",
+            "metal_buffer_upload",
+        ):
             patch.setattr(ms._capi.lib, fn, unexpected)
         patch.setattr(ms.linalg, "plan_for", unexpected)
         for _ in range(3):

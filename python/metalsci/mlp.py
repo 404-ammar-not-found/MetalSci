@@ -44,11 +44,25 @@ from __future__ import annotations
 import math
 import os
 
-from ._validation import check_device, mlp_dimensions, mlp_params, mlp_batch, mlp_rows
+from ._validation import (
+    check_device,
+    mlp_dimensions,
+    mlp_params,
+    mlp_batch,
+    mlp_rows,
+)
 
 from . import reference as _ref
 
-__all__ = ["Mlp", "CpuMlp", "DEVICES", "prefer_gpu", "make_mlp", "step_work", "crossover_work"]
+__all__ = (
+    "Mlp",
+    "CpuMlp",
+    "DEVICES",
+    "prefer_gpu",
+    "make_mlp",
+    "step_work",
+    "crossover_work",
+)
 
 DEVICES = ("auto", "gpu", "cpu")
 
@@ -78,12 +92,16 @@ def crossover_work(chunk_steps: int = 1) -> float:
     return base * inflate
 
 
-def prefer_gpu(in_dim: int, hidden: int, out_dim: int, batch: int, chunk_steps: int = 1) -> bool:
+def prefer_gpu(
+    in_dim: int, hidden: int, out_dim: int, batch: int, chunk_steps: int = 1
+) -> bool:
     """Whether the GPU arm is predicted to be faster for this shape."""
     env = os.environ.get("METALSCI_MLP_DEVICE")
     if env in ("gpu", "cpu"):
         return env == "gpu"
-    return step_work(in_dim, hidden, out_dim, batch) >= crossover_work(chunk_steps)
+    return step_work(in_dim, hidden, out_dim, batch) >= crossover_work(
+        chunk_steps
+    )
 
 
 class CpuMlp:
@@ -96,9 +114,13 @@ class CpuMlp:
     """
 
     def __init__(self, in_dim, hidden, out_dim, max_batch, chunk_steps=1):
-        self.in_dim, self.hidden, self.out_dim, self.max_batch, self.chunk_steps = mlp_dimensions(
-            in_dim, hidden, out_dim, max_batch, chunk_steps
-        )
+        (
+            self.in_dim,
+            self.hidden,
+            self.out_dim,
+            self.max_batch,
+            self.chunk_steps,
+        ) = mlp_dimensions(in_dim, hidden, out_dim, max_batch, chunk_steps)
         self._ready = False
         self._p = None
         self._X = self._y = None
@@ -106,7 +128,13 @@ class CpuMlp:
 
     def set_params(self, W1, b1, W2, b2):
         arrays = mlp_params(self, W1, b1, W2, b2)
-        self._p = dict(zip(("W1", "b1", "W2", "b2"), (a.copy() for a in arrays)))
+        self._p = dict(
+            zip(
+                ("W1", "b1", "W2", "b2"),
+                (a.copy() for a in arrays),
+                strict=True,
+            )
+        )
         self._ready = True
 
     def get_params(self):
@@ -149,7 +177,15 @@ class CpuMlp:
         return self._loss
 
 
-def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=None):
+def make_mlp(
+    in_dim,
+    hidden,
+    out_dim,
+    max_batch,
+    chunk_steps=1,
+    device="auto",
+    batch=None,
+):
     """Build the GPU or CPU MLP trainer.
 
     device: "auto" picks with `prefer_gpu`, "gpu" and "cpu" force an arm. `batch` is
@@ -160,7 +196,11 @@ def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", b
 
     if device == "auto":
         b = batch or max_batch
-        device = "gpu" if prefer_gpu(in_dim, hidden, out_dim, b, chunk_steps) else "cpu"
+        device = (
+            "gpu"
+            if prefer_gpu(in_dim, hidden, out_dim, b, chunk_steps)
+            else "cpu"
+        )
 
     if device == "cpu":
         return CpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps), "cpu"
@@ -170,7 +210,15 @@ def make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", b
     return _GpuMlp(in_dim, hidden, out_dim, max_batch, chunk_steps), "gpu"
 
 
-def Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=None):
+def Mlp(
+    in_dim,
+    hidden,
+    out_dim,
+    max_batch,
+    chunk_steps=1,
+    device="auto",
+    batch=None,
+):
     """Resident MLP trainer (in_dim -> hidden -> out_dim, ReLU, softmax-xent, SGD).
 
     device: "auto" (default) picks GPU or CPU from a measured cost model, "gpu"
@@ -181,6 +229,8 @@ def Mlp(in_dim, hidden, out_dim, max_batch, chunk_steps=1, device="auto", batch=
     `chunk_steps` lets train_steps() amortise the command-buffer round trip
     and shifts the crossover down. See metalsci/mlp.py for the measurements.
     """
-    trainer, chosen = make_mlp(in_dim, hidden, out_dim, max_batch, chunk_steps, device, batch)
+    trainer, chosen = make_mlp(
+        in_dim, hidden, out_dim, max_batch, chunk_steps, device, batch
+    )
     trainer.device = chosen
     return trainer

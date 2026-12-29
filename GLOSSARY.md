@@ -22,5 +22,8 @@ A snapshot of checked CPU and Metal timings for specific fit workloads on one de
 **Row filter**:
 A filter applied independently along the last axis, with initial state reset for every row.
 
+**Self-neighbourhood**:
+The nearest rows when a dataset is queried against itself. Exclude the query row by ID, not by distance: other identical rows remain eligible. UMAP reserves the first slot for the query row; the remaining slots follow distance then row ID.
+
 **Binary map**:
 A fused operation on two equal-shaped inputs, optionally followed by a scalar-right operation and a sum or mean along one axis. The order of operations is preserved.

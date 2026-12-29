@@ -21,10 +21,14 @@ def layout(model, x, y):
     if model == "gaussian2d":
         u, v = map(real, x)
         if u.ndim != 1 or v.ndim != 1 or min(u.size, v.size) < 3:
-            raise ValueError("gaussian2d requires (x_axis, y_axis), each with at least 3 points")
+            raise ValueError(
+                "gaussian2d requires (x_axis, y_axis), each with at least 3 points"
+            )
         if y.shape[-2:] != (v.size, u.size):
             raise ValueError("expected images [..., len(y_axis), len(x_axis)]")
-        return np.stack(np.meshgrid(u, v)).reshape(2, -1), y.reshape(*y.shape[:-2], -1)
+        return np.stack(np.meshgrid(u, v)).reshape(2, -1), y.reshape(
+            *y.shape[:-2], -1
+        )
     x = real(x)
     if x.ndim != 1 or not y.ndim or y.shape[-1] != x.size:
         raise ValueError("expected x[samples] and y[..., samples]")
@@ -40,7 +44,11 @@ def evaluate(model, x, p):
         return a * np.exp(-x / t) + rest[0]
     if model == "gaussian2d":
         cy, sx, sy, b = rest
-        return a * np.exp(-0.5 * (((x[0] - t) / sx) ** 2 + ((x[1] - cy) / sy) ** 2)) + b
+        return (
+            a
+            * np.exp(-0.5 * (((x[0] - t) / sx) ** 2 + ((x[1] - cy) / sy) ** 2))
+            + b
+        )
     if model == "voigt":
         from scipy.special import voigt_profile
 
@@ -48,7 +56,9 @@ def evaluate(model, x, p):
         return a * voigt_profile(x - t, sigma, gamma) + b
     w, b = rest
     z = (x - t) / w
-    return (a / (1 + z * z) if model == "lorentzian" else a * np.exp(-0.5 * z * z)) + b
+    return (
+        a / (1 + z * z) if model == "lorentzian" else a * np.exp(-0.5 * z * z)
+    ) + b
 
 
 def despike(model, x, y):
@@ -73,7 +83,9 @@ def despike(model, x, y):
         return y
     order = np.argsort(x)
     ordered = y[..., order]
-    filtered = np.median(np.lib.stride_tricks.sliding_window_view(ordered, 3, axis=-1), axis=-1)
+    filtered = np.median(
+        np.lib.stride_tricks.sliding_window_view(ordered, 3, axis=-1), axis=-1
+    )
     # Extend the first/last window to suppress isolated endpoint spikes too.
     ordered[..., 1:-1] = filtered
     ordered[..., 0], ordered[..., -1] = filtered[..., 0], filtered[..., -1]
@@ -96,7 +108,9 @@ def estimate(model, x, y):
     # Estimate the baseline from the border, not the tallest sample.
     if model == "gaussian2d":
         border = np.any(
-            (x == x.min(axis=1, keepdims=True)) | (x == x.max(axis=1, keepdims=True)), axis=0
+            (x == x.min(axis=1, keepdims=True))
+            | (x == x.max(axis=1, keepdims=True)),
+            axis=0,
         )
     else:
         border = np.argsort(x)[[0, -1]]

@@ -35,7 +35,9 @@ def _gate(seed: int, batch: int, hidden: int, lr: float = 0.1) -> None:
         "W2": (theta0["W2"] - W2.reshape(theta0["W2"].shape)) / lr,
         "b2": (theta0["b2"] - b2) / lr,
     }
-    assert abs(gpu_loss - float(ref_loss)) < 1e-3, f"loss {gpu_loss} vs {ref_loss}"
+    assert abs(gpu_loss - float(ref_loss)) < 1e-3, (
+        f"loss {gpu_loss} vs {ref_loss}"
+    )
     for k in ("W1", "b1", "W2", "b2"):
         d = float(np.max(np.abs(gpu_g[k] - ref_g[k])))
         thr = 2e-4 + 1e-3 * float(np.max(np.abs(ref_g[k])))
@@ -50,5 +52,7 @@ def test_gate():
 
 if __name__ == "__main__":
     test_gate()
-    print("gate OK — resident GPU MLP matches the NumPy/jax.grad golden reference "
-          "across seeds x batch x hidden.")
+    print(
+        "gate OK — resident GPU MLP matches the NumPy/jax.grad golden reference "
+        "across seeds x batch x hidden."
+    )

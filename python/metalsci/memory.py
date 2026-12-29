@@ -2,7 +2,7 @@
 
 from ._capi.buffers import clear_workspace, memory_stats
 
-__all__ = ["stats", "reset_peak_stats", "empty_cache"]
+__all__ = ("stats", "reset_peak_stats", "empty_cache")
 
 
 def stats() -> dict[str, int]:
@@ -17,6 +17,7 @@ def stats() -> dict[str, int]:
                 "workspace_hits",
             ),
             memory_stats(),
+            strict=True,
         )
     )
 

@@ -4,6 +4,7 @@ Reference: a double-double iterative refinement of LAPACK's f64 solve (exact pro
 by Dekker splitting), itself checked against exact rational Gaussian elimination
 (fractions.Fraction) on a subset. Errors are relative inf-norm forward errors.
 """
+
 import time
 from fractions import Fraction
 
@@ -25,6 +26,7 @@ def _gpu():
 
 # ---------------------------------------------------------------- data and oracles
 
+
 def general_batch(count, n, cmax, seed):
     """Batched U diag(s) V^T (Haar U, V as in oracles.general_with_cond), with
     log10(cond) uniform in [0, log10(cmax)] and a random power-of-two scale."""
@@ -43,7 +45,7 @@ def general_batch(count, n, cmax, seed):
     return A, b
 
 
-_SPLIT = 134217729.0   # 2^27 + 1
+_SPLIT = 134217729.0  # 2^27 + 1
 
 
 def _split(x):
@@ -88,7 +90,10 @@ def fwd(x, xh, xl):
 def fraction_solve(A, b):
     """Exact solution of the f64 system, by rational Gaussian elimination."""
     n = len(b)
-    M = [[Fraction(float(v)) for v in row] + [Fraction(float(bi))] for row, bi in zip(A, b)]
+    M = [
+        [Fraction(float(v)) for v in row] + [Fraction(float(bi))]
+        for row, bi in zip(A, b)
+    ]
     for k in range(n):
         p = next(i for i in range(k, n) if M[i][k] != 0)
         M[k], M[p] = M[p], M[k]
@@ -97,7 +102,9 @@ def fraction_solve(A, b):
             M[i] = [a - f * c for a, c in zip(M[i], M[k])]
     x = [Fraction(0)] * n
     for i in reversed(range(n)):
-        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][i]
+        x[i] = (M[i][n] - sum(M[i][j] * x[j] for j in range(i + 1, n))) / M[i][
+            i
+        ]
     return x
 
 
@@ -120,6 +127,7 @@ def s6_data():
 
 # ------------------------------------------------------------------------- tests
 
+
 def test_reference_matches_exact_rationals():
     """The double-double reference, and our GPU answer, against exact arithmetic."""
     worst_ref = worst_ours = 0.0
@@ -129,12 +137,15 @@ def test_reference_matches_exact_rationals():
         x = batched_solve(A, b)
         for i in range(len(b)):
             xe = fraction_solve(A[i], b[i])
-            ref = [Fraction(float(h)) + Fraction(float(lo)) for h, lo in zip(xh[i], xl[i])]
+            ref = [
+                Fraction(float(h)) + Fraction(float(lo))
+                for h, lo in zip(xh[i], xl[i])
+            ]
             num = max(abs(r - e) for r, e in zip(ref, xe))
             worst_ref = max(worst_ref, float(num / max(abs(e) for e in xe)))
             worst_ours = max(worst_ours, _rel_err_exact(x[i], xe))
     assert worst_ref <= 1e-25
-    assert worst_ours <= 2.0 ** -50
+    assert worst_ours <= 2.0**-50
 
 
 def test_s6_acceptance_against_lapack(s6_data):
@@ -152,8 +163,10 @@ def test_s6_acceptance_against_lapack(s6_data):
     assert conds.max() <= 1e4 * 1.001
     med_o, med_l = np.median(ours), np.median(lapack)
     p_o, p_l = np.quantile(ours, 0.999), np.quantile(lapack, 0.999)
-    print(f"\nmedian ours {med_o:.3e} lapack {med_l:.3e} | p99.9 ours {p_o:.3e} lapack {p_l:.3e}"
-          f" | max ours {ours.max():.3e}")
+    print(
+        f"\nmedian ours {med_o:.3e} lapack {med_l:.3e} | p99.9 ours {p_o:.3e} lapack {p_l:.3e}"
+        f" | max ours {ours.max():.3e}"
+    )
     assert med_o <= 10 * med_l
     assert p_o <= 100 * p_l
 
@@ -163,10 +176,14 @@ def test_plain_f32_is_much_worse(s6_data):
     ours, f32 = [], []
     for n, A, b, xh, xl in s6_data:
         ours.append(fwd(batched_solve(A, b), xh, xl))
-        xf = _capi.batched_solve(A.astype(np.float32), b.astype(np.float32), device="gpu")
+        xf = _capi.batched_solve(
+            A.astype(np.float32), b.astype(np.float32), device="gpu"
+        )
         f32.append(fwd(xf.astype(np.float64), xh, xl))
     m_o, m_f = np.median(np.concatenate(ours)), np.median(np.concatenate(f32))
-    print(f"\nmedian f32 GPU {m_f:.3e} vs refined {m_o:.3e} ratio {m_f / m_o:.2e}")
+    print(
+        f"\nmedian f32 GPU {m_f:.3e} vs refined {m_o:.3e} ratio {m_f / m_o:.2e}"
+    )
     assert m_f >= 1e5 * m_o
 
 
@@ -178,9 +195,11 @@ def test_two_limbs_miss_the_target(s6_data):
         three.append(fwd(batched_solve(A, b), xh, xl))
         lapack.append(fwd(np.linalg.solve(A, b[..., None])[..., 0], xh, xl))
     m2, m3, ml = (np.median(np.concatenate(v)) for v in (two, three, lapack))
-    print(f"\nmedian two limbs {m2:.3e}, three limbs {m3:.3e}, lapack {ml:.3e}")
+    print(
+        f"\nmedian two limbs {m2:.3e}, three limbs {m3:.3e}, lapack {ml:.3e}"
+    )
     assert m2 >= 10 * m3
-    assert m2 > ml          # two limbs are worse than LAPACK; three are better
+    assert m2 > ml  # two limbs are worse than LAPACK; three are better
 
 
 def test_converged_flag_is_never_wrong():
@@ -201,8 +220,8 @@ def test_singular_flagged_without_leak():
     A, b = general_batch(200, n, 1e3, seed=77)
     Am, bm = A.copy(), b.copy()
     bad = [0, 41, 100, 199]
-    Am[0, 1] = Am[0, 0]                    # duplicate row
-    Am[41] = 0.0                           # zero matrix
+    Am[0, 1] = Am[0, 0]  # duplicate row
+    Am[41] = 0.0  # zero matrix
     Am[100, 2, 3] = np.nan
     bm[199, 4] = np.inf
     x, info = batched_solve(A, b, return_info=True)
@@ -219,9 +238,14 @@ def test_bitwise_independent_of_batch():
     A, b = general_batch(20000, 7, 1e4, seed=5)
     x = batched_solve(A, b)
     for i in (0, 12345, 19999):
-        xi = batched_solve(A[i:i + 1], b[i:i + 1])
-        assert xi.view(np.uint64).tolist() == x[i:i + 1].view(np.uint64).tolist()
-    assert np.array_equal(batched_solve(A, b).view(np.uint64), x.view(np.uint64))
+        xi = batched_solve(A[i : i + 1], b[i : i + 1])
+        assert (
+            xi.view(np.uint64).tolist()
+            == x[i : i + 1].view(np.uint64).tolist()
+        )
+    assert np.array_equal(
+        batched_solve(A, b).view(np.uint64), x.view(np.uint64)
+    )
 
 
 def test_exponent_range_outside_f32():
@@ -249,7 +273,10 @@ def test_subnormal_f64_inputs():
         # At 2^-1073 most entries round to 0 or one ulp, so many systems are exactly
         # singular IN f64; those must be flagged, never returned as converged.
         bad = ~np.isfinite(xs).all(axis=1)
-        assert not info["converged"][bad].any() and (info["pivmin"][bad] == 0).all()
+        assert (
+            not info["converged"][bad].any()
+            and (info["pivmin"][bad] == 0).all()
+        )
         if e > -1070:
             assert not bad.any() and info["converged"].all()
 
@@ -260,7 +287,7 @@ def test_shapes_and_errors():
     assert x.shape == (24, 3) and x.dtype == np.float64
     x4 = batched_solve(A.reshape(2, 3, 4, 3, 3), b.reshape(2, 3, 4, 3))
     assert np.array_equal(x4.reshape(24, 3), x)
-    assert np.array_equal(batched_solve(A[0], b[0]), x[0])     # unbatched
+    assert np.array_equal(batched_solve(A[0], b[0]), x[0])  # unbatched
     x32 = batched_solve(A.astype(np.float32), b.astype(np.float32))
     assert x32.dtype == np.float64
     assert batched_solve(np.zeros((0, 3, 3)), np.zeros((0, 3))).shape == (0, 3)
@@ -287,6 +314,7 @@ def test_iters_zero_is_plain_f32_lu():
 @pytest.mark.perf
 def test_timing_table():
     """End-to-end (host f64 in, f64 out) per call; prints the table in REFINED_BATCH.md."""
+
     def best(f, reps=5):
         f()
         ts = []
@@ -306,10 +334,12 @@ def test_timing_table():
             t_f32 = best(lambda: _capi.batched_solve(A32, b32, device="gpu"))
             rows.append((n, B, t_ours, t_lapack, t_f32))
     print("\n  n       B   refined ms   numpy f64 ms   f32 GPU ms")
-    for n, B, a, l, f in rows:
-        print(f"{n:3d} {B:7d} {a * 1e3:12.2f} {l * 1e3:14.2f} {f * 1e3:12.2f}")
+    for n, B, a, lapack, f in rows:
+        print(
+            f"{n:3d} {B:7d} {a * 1e3:12.2f} {lapack * 1e3:14.2f} {f * 1e3:12.2f}"
+        )
     # At large batch the refined GPU solve beats LAPACK f64 (measured 15-31x; the
     # bound leaves room for run-to-run noise of up to 2x).
-    for n, B, a, l, f in rows:
+    for n, B, a, lapack, f in rows:
         if B == 100_000:
-            assert 3 * a <= l, (n, a, l)
+            assert 3 * a <= lapack, (n, a, lapack)

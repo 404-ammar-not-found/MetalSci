@@ -28,9 +28,17 @@ class Node(Structure):
     ]
 
 
-def node(op, a, b, out, *, left=(), right=(), rank=0, flags=0, offset=0, scalar=0.0):
+def node(
+    op, a, b, out, *, left=(), right=(), rank=0, flags=0, offset=0, scalar=0.0
+):
     command = Node(
-        Step(a.handle, b.handle if b is not None else None, out.handle, op, scalar),
+        Step(
+            a.handle,
+            b.handle if b is not None else None,
+            out.handle,
+            op,
+            scalar,
+        ),
         rank,
         flags,
         offset=offset,
@@ -41,7 +49,16 @@ def node(op, a, b, out, *, left=(), right=(), rank=0, flags=0, offset=0, scalar=
 
 
 def layout_pair(op, a, b, out, shape, left, right):
-    lhs = node(op, a, b, out, rank=len(shape), left=shape, offset=left[0], right=left[1])
+    lhs = node(
+        op,
+        a,
+        b,
+        out,
+        rank=len(shape),
+        left=shape,
+        offset=left[0],
+        right=left[1],
+    )
     rhs = node(op, a, b, out, offset=right[0], right=right[1])
     _run("layout_pair", lhs, rhs)
 
@@ -70,7 +87,15 @@ def single(op, a, b, out, **kwargs):
 
 
 def corrections(a, lower, b, out, steps, parallel):
-    _run("corrections", a.handle, lower.handle, b.handle, out.handle, steps, bool(parallel))
+    _run(
+        "corrections",
+        a.handle,
+        lower.handle,
+        b.handle,
+        out.handle,
+        steps,
+        bool(parallel),
+    )
 
 
 def fft(x, out, inverse):
@@ -78,7 +103,13 @@ def fft(x, out, inverse):
 
 
 def residual(a, x, b, out, parallel=False):
-    _run("parallel_residual" if parallel else "residual", a.handle, x.handle, b.handle, out.handle)
+    _run(
+        "parallel_residual" if parallel else "residual",
+        a.handle,
+        x.handle,
+        b.handle,
+        out.handle,
+    )
 
 
 @cache
@@ -86,17 +117,33 @@ def _functions():
     try:
         return {
             "fft": _bind("metal_fft_into", c_int, c_void_p, c_void_p, c_int),
-            "corrections": _bind("metal_spd_corrections", c_int, *([c_void_p] * 4), c_int, c_int),
-            "layout_pair": _bind("metal_layout_pair", c_int, POINTER(Node), POINTER(Node)),
+            "corrections": _bind(
+                "metal_spd_corrections", c_int, *([c_void_p] * 4), c_int, c_int
+            ),
+            "layout_pair": _bind(
+                "metal_layout_pair", c_int, POINTER(Node), POINTER(Node)
+            ),
             "arrays": _bind("metal_array_ops", c_int, POINTER(Node), c_int),
             "repeat": _bind(
-                "metal_graph_repeat", c_int, POINTER(Node), c_int, c_void_p, c_void_p, c_int64
+                "metal_graph_repeat",
+                c_int,
+                POINTER(Node),
+                c_int,
+                c_void_p,
+                c_void_p,
+                c_int64,
             ),
             "graph": _bind("metal_graph", c_int, POINTER(Node), c_int),
-            "parallel_residual": _bind("metal_parallel_residual", c_int, *([c_void_p] * 4)),
-            "residual": _bind("metal_resident_residual", c_int, *([c_void_p] * 4)),
+            "parallel_residual": _bind(
+                "metal_parallel_residual", c_int, *([c_void_p] * 4)
+            ),
+            "residual": _bind(
+                "metal_resident_residual", c_int, *([c_void_p] * 4)
+            ),
             "copy": _bind("metal_copy_into", c_int, c_void_p, c_void_p),
-            "batch": _bind("metal_pointwise_batch", c_int, POINTER(Step), c_int),
+            "batch": _bind(
+                "metal_pointwise_batch", c_int, POINTER(Step), c_int
+            ),
             "broadcast": _bind(
                 "metal_broadcast_into",
                 c_int,
@@ -108,15 +155,36 @@ def _functions():
                 POINTER(c_int64),
                 POINTER(c_int64),
             ),
-            "axis": _bind("metal_axis_into", c_int, c_void_p, c_void_p, c_int64, c_int64, c_int),
-            "elementwise": _bind(
-                "metal_elementwise_into", c_int, c_int, c_void_p, c_void_p, c_void_p, c_float, c_int
+            "axis": _bind(
+                "metal_axis_into",
+                c_int,
+                c_void_p,
+                c_void_p,
+                c_int64,
+                c_int64,
+                c_int,
             ),
-            "fill": _bind("metal_fill_into", c_int, c_void_p, c_float, c_int64),
-            "transpose": _bind("metal_transpose_into", c_int, c_void_p, c_void_p, c_int64),
+            "elementwise": _bind(
+                "metal_elementwise_into",
+                c_int,
+                c_int,
+                c_void_p,
+                c_void_p,
+                c_void_p,
+                c_float,
+                c_int,
+            ),
+            "fill": _bind(
+                "metal_fill_into", c_int, c_void_p, c_float, c_int64
+            ),
+            "transpose": _bind(
+                "metal_transpose_into", c_int, c_void_p, c_void_p, c_int64
+            ),
         }
     except AttributeError as exc:
-        raise ExecutionError("rebuild libmetalsci for resident tensor operations") from exc
+        raise ExecutionError(
+            "rebuild libmetalsci for resident tensor operations"
+        ) from exc
 
 
 def _run(name, *args):
@@ -126,7 +194,15 @@ def _run(name, *args):
 
 
 def elementwise(op, a, b, out, scalar=0.0, first=False):
-    _run("elementwise", op, a.handle, None if b is None else b.handle, out.handle, scalar, first)
+    _run(
+        "elementwise",
+        op,
+        a.handle,
+        None if b is None else b.handle,
+        out.handle,
+        scalar,
+        first,
+    )
 
 
 def broadcast(op, a, b, out, left, right):

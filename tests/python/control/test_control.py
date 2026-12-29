@@ -7,6 +7,7 @@ Everything is simulation against closed-form or library references, fixed seeds:
 
 Run: .venv/bin/python -m pytest tests/python/control/test_control.py -q
 """
+
 from __future__ import annotations
 
 import os
@@ -15,20 +16,21 @@ import sys
 import numpy as np
 import pytest
 
-HERE = os.path.dirname(__file__)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "examples", "control"))
-
 import jax
 import jax.numpy as jnp
 
 from metalsci import bsolve
 
-pytestmark = pytest.mark.skipif(not bsolve.available(),
-                                reason="libmetalsci built without the FFI handler")
+HERE = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "examples", "control"))
 
-import lqr     # noqa: E402
-import mppi    # noqa: E402
-import sysid   # noqa: E402
+pytestmark = pytest.mark.skipif(
+    not bsolve.available(), reason="libmetalsci built without the FFI handler"
+)
+
+import lqr  # noqa: E402
+import mppi  # noqa: E402
+import sysid  # noqa: E402
 
 HORIZON = 500
 
@@ -40,23 +42,32 @@ def lqr_runs():
     out = []
     for gi, (nx, nu) in enumerate(lqr.GROUPS):
         sc = lqr.make_scenarios(nx, nu, lqr.PER_GROUP, seed=gi)
-        Ks, P0 = jax.jit(lambda A, B: lqr.riccati(A, B, sc["Q"], sc["R"], sc["Q"], HORIZON))(
-            sc["A"], sc["B"])
+        Ks, P0 = jax.jit(
+            lambda A, B: lqr.riccati(A, B, sc["Q"], sc["R"], sc["Q"], HORIZON)
+        )(sc["A"], sc["B"])
         out.append((sc, np.asarray(Ks), np.asarray(P0)))
     return out
 
 
 def test_lqr_scenario_count_and_mix(lqr_runs):
     assert sum(sc["A"].shape[0] for sc, _, _ in lqr_runs) == 4096
-    rho = np.concatenate([np.max(np.abs(np.linalg.eigvals(sc["A"])), -1) for sc, _, _ in lqr_runs])
-    assert (rho > 1).mean() > 0.4, "scenario set must include open-loop unstable systems"
+    rho = np.concatenate(
+        [
+            np.max(np.abs(np.linalg.eigvals(sc["A"])), -1)
+            for sc, _, _ in lqr_runs
+        ]
+    )
+    assert (rho > 1).mean() > 0.4, (
+        "scenario set must include open-loop unstable systems"
+    )
 
 
 def test_lqr_matches_dare(lqr_runs):
     for sc, Ks, _ in lqr_runs:
         K0 = Ks[0].astype(np.float64)
-        rel = (np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2))
-               / np.linalg.norm(sc["K_dare"], axis=(1, 2)))
+        rel = np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2)) / np.linalg.norm(
+            sc["K_dare"], axis=(1, 2)
+        )
         assert rel.max() <= 1e-3, f"nx={K0.shape[2]}: max rel {rel.max():.2e}"
 
 
@@ -65,7 +76,9 @@ def test_lqr_short_horizon_does_not_match():
     sc = lqr.make_scenarios(4, 2, 256, seed=1)
     Ks, _ = lqr.riccati(sc["A"], sc["B"], sc["Q"], sc["R"], sc["Q"], 3)
     K0 = np.asarray(Ks[0], np.float64)
-    rel = np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2)) / np.linalg.norm(sc["K_dare"], axis=(1, 2))
+    rel = np.linalg.norm(K0 - sc["K_dare"], axis=(1, 2)) / np.linalg.norm(
+        sc["K_dare"], axis=(1, 2)
+    )
     assert rel.max() > 1e-3
 
 
@@ -73,12 +86,21 @@ def test_lqr_closed_loop_stable(lqr_runs):
     rng = np.random.default_rng(7)
     for sc, Ks, _ in lqr_runs:
         K0 = Ks[0].astype(np.float64)
-        rad = np.max(np.abs(np.linalg.eigvals(sc["A"] - sc["B"] @ K0)), axis=-1)
+        rad = np.max(
+            np.abs(np.linalg.eigvals(sc["A"] - sc["B"] @ K0)), axis=-1
+        )
         assert rad.max() < 1.0
         x0 = rng.standard_normal((sc["A"].shape[0], sc["A"].shape[1]))
-        _, norms = lqr.rollout_cost(sc["A"], sc["B"], sc["Q"], sc["R"], sc["Q"],
-                                    np.broadcast_to(K0, (200,) + K0.shape), x0)
-        worst = np.max(norms[200] / norms[0])          # norms[200] may underflow to 0
+        _, norms = lqr.rollout_cost(
+            sc["A"],
+            sc["B"],
+            sc["Q"],
+            sc["R"],
+            sc["Q"],
+            np.broadcast_to(K0, (200,) + K0.shape),
+            x0,
+        )
+        worst = np.max(norms[200] / norms[0])  # norms[200] may underflow to 0
         assert worst <= 1e-3, f"worst decay only {1 / worst:.1f}x"
 
 
@@ -86,8 +108,9 @@ def test_lqr_cost_matches(lqr_runs):
     rng = np.random.default_rng(8)
     for sc, Ks, P0 in lqr_runs:
         x0 = rng.standard_normal((sc["A"].shape[0], sc["A"].shape[1]))
-        cost, _ = lqr.rollout_cost(sc["A"], sc["B"], sc["Q"], sc["R"], sc["Q"],
-                                   Ks, x0)
+        cost, _ = lqr.rollout_cost(
+            sc["A"], sc["B"], sc["Q"], sc["R"], sc["Q"], Ks, x0
+        )
         pred = np.einsum("si,sij,sj->s", x0, P0.astype(np.float64), x0)
         rel = np.abs(cost - pred) / pred
         assert rel.max() <= 0.01, f"max cost mismatch {rel.max():.2e}"
@@ -133,17 +156,19 @@ def test_sysid_batched():
     data = sysid.make_data(rng.uniform(0.8, 2.0, size=1024), seed=1)
     m, _ = sysid.fit(data, m_init=0.5, iters=500)
     err = np.abs(m - data["m_true"])
-    assert err.max() < 1e-3, f"max {err.max():.2e}, {np.sum(err >= 1e-3)} systems off"
+    assert err.max() < 1e-3, (
+        f"max {err.max():.2e}, {np.sum(err >= 1e-3)} systems off"
+    )
 
 
 # ------------------------------------------------------------------------------ MPPI
 def test_mppi_stabilises():
     r = mppi.run(n_episodes=20, ticks=300, n_samples=4096, seed=0)
-    th = r["qs"][..., 1]                              # [ticks, episodes]
-    assert np.abs(r["q0"][:, 1]).max() > 0.3          # starts well outside the band
+    th = r["qs"][..., 1]  # [ticks, episodes]
+    assert np.abs(r["q0"][:, 1]).max() > 0.3  # starts well outside the band
     assert np.all(np.isfinite(th))
     assert np.abs(th[-1]).max() <= 0.1, np.abs(th[-1])
-    assert np.abs(th[-50:]).max() <= 0.1               # and stays there
+    assert np.abs(th[-50:]).max() <= 0.1  # and stays there
 
 
 @pytest.mark.slow
@@ -167,12 +192,17 @@ def test_mppi_dynamics_match_mujoco():
     rng = np.random.default_rng(0)
     for _ in range(20):
         th, xd, thd, u = rng.uniform(-1, 1, 4)
-        data.qpos[:] = [0.0, th]; data.qvel[:] = [xd, thd]; data.ctrl[:] = [u]
+        data.qpos[:] = [0.0, th]
+        data.qvel[:] = [xd, thd]
+        data.ctrl[:] = [u]
         mujoco.mj_forward(model, data)
-        q = jnp.array([[0.0, th]], jnp.float32); v = jnp.array([[xd, thd]], jnp.float32)
+        q = jnp.array([[0.0, th]], jnp.float32)
+        v = jnp.array([[xd, thd]], jnp.float32)
         M = sysid.mass_matrix(jnp.array([mppi.M_CART], jnp.float32), q[:, 1])
         f = sysid.forces(q, v, jnp.array([u], jnp.float32), gravity_sign=+1.0)
-        f = f + jnp.array([[sysid.C_X * xd, sysid.C_TH * thd]], jnp.float32)  # MuJoCo model is undamped
+        f = f + jnp.array(
+            [[sysid.C_X * xd, sysid.C_TH * thd]], jnp.float32
+        )  # MuJoCo model is undamped
         acc = np.asarray(bsolve.solve(M, f, spd=True))[0]
         # Hinge about +y with the pole along +z: tip x = l sin(theta), our convention.
         np.testing.assert_allclose(acc, data.qacc, rtol=1e-3, atol=1e-3)

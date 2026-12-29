@@ -8,6 +8,69 @@ def no_read(*args):
     pytest.fail("unexpected host read")
 
 
+@pytest.mark.parametrize(
+    "n,d,outputs,bias",
+    [
+        (257, 19, 3, True),
+        (61, 7, 1, False),
+        (4103, 32, 2, False),
+        (512, 255, 9, True),
+    ],
+)
+def test_batched_cholesky(n, d, outputs, bias, monkeypatch):
+    pytest.importorskip("sklearn", minversion="1.6")
+    from metalsci import ml
+
+    rng = np.random.default_rng(71)
+    x = rng.normal(size=(3, n, d))
+    y = rng.normal(size=(3, n, outputs))
+    design = np.concatenate((x, np.ones((3, n, 1))), axis=2) if bias else x
+    xt = design.swapaxes(1, 2)
+    ref = np.linalg.solve(xt @ design + np.diag([2] * d + [0] * bias), xt @ y)
+    a, b = ms.tensor(x), ms.tensor(y.squeeze(-1) if outputs == 1 else y)
+    with monkeypatch.context() as patch:
+        patch.setattr(ms.DeviceBuffer, "download", no_read)
+        patch.setattr(ms.DeviceBuffer, "upload", no_read)
+        weights = ml.fit_resident(
+            a, b, solver="cholesky", fit_intercept=bias, l2=2
+        )
+    np.testing.assert_allclose(weights.numpy(), ref, atol=3e-6)
+    plan = ml.RidgePlan(x, y, fit_intercept=bias, l2=2)
+    np.testing.assert_allclose(plan.fit(x, y, device="cpu"), ref, atol=3e-6)
+
+
+def test_ridge_plan():
+    pytest.importorskip("sklearn", minversion="1.6")
+    from metalsci import ml
+
+    rng = np.random.default_rng(7)
+    x, y = rng.normal(size=(513, 12)), rng.normal(size=513)
+    plan = ml.RidgePlan(x, y)
+    assert plan.device == "cpu"
+    times = plan.calibrate(x, y, reps=3)
+    assert plan.device == min(times, key=times.__getitem__)
+    w = plan.fit(x, y, device="metal")
+    np.testing.assert_allclose(plan.fit(x, 2 * y), 2 * w, atol=1e-6)
+    with pytest.raises(ValueError):
+        plan.fit(x.T, y)
+    with pytest.raises(np.linalg.LinAlgError):
+        ml.fit_resident(ms.zeros((10, 3)), ms.ones((10,)), solver="cholesky")
+    with pytest.raises(ValueError):
+        ml.fit_resident(ms.ones((10, 256)), ms.ones((10,)), solver="cholesky")
+
+
+def test_jacobi_pcg():
+    diag = np.logspace(-4, 4, 32, dtype="f")
+    result = ms.optimize.conjugate_gradient(
+        lambda x, a: x * a,
+        ms.ones(diag.shape),
+        ms.tensor(diag),
+        steps=1,
+        inverse_diagonal=ms.tensor(1 / diag),
+    )
+    np.testing.assert_allclose(result.numpy(), 1 / diag, rtol=1e-6)
+
+
 def test_gradient_replay(monkeypatch):
     calls = []
 
@@ -26,13 +89,18 @@ def test_gradient_replay(monkeypatch):
     np.testing.assert_allclose(result.numpy(), 1, atol=1e-6)
     np.testing.assert_array_equal(initial.numpy(), 0)
     with pytest.raises(ValueError):
-        ms.optimize.gradient_descent(lambda x: x.sum(0), initial, learning_rate=0.1, steps=2)
+        ms.optimize.gradient_descent(
+            lambda x: x.sum(0), initial, learning_rate=0.1, steps=2
+        )
     with pytest.raises(ValueError):
-        ms.optimize.gradient_descent(lambda x: x, initial, learning_rate=np.nan, steps=1)
+        ms.optimize.gradient_descent(
+            lambda x: x, initial, learning_rate=np.nan, steps=1
+        )
 
 
 @pytest.mark.parametrize(
-    "loss,intercept", [("logistic", True), ("squared", True), ("squared", False)]
+    "loss,intercept",
+    [("logistic", True), ("squared", True), ("squared", False)],
 )
 def test_resident_training(monkeypatch, loss, intercept):
     pytest.importorskip("sklearn", minversion="1.6")
@@ -77,7 +145,9 @@ def test_cg_ridge(n, d, monkeypatch):
     y = rng.normal(size=(n, 3))
     y[:, 1] = 0
     design = np.column_stack((x, np.ones(n)))
-    expected = np.linalg.solve(design.T @ design + np.diag([2] * d + [0]), design.T @ y)
+    expected = np.linalg.solve(
+        design.T @ design + np.diag([2] * d + [0]), design.T @ y
+    )
     data, targets = ms.tensor(x), ms.tensor(y)
     with monkeypatch.context() as patch:
         patch.setattr(ms.DeviceBuffer, "download", no_read)
@@ -94,7 +164,9 @@ def test_resident_solvers(monkeypatch):
     initial = ms.zeros(target.shape)
     with monkeypatch.context() as patch:
         patch.setattr(ms.DeviceBuffer, "download", no_read)
-        cg = ms.optimize.conjugate_gradient(lambda p, a: p * a, rhs, diagonal, steps=32, rtol=1e-7)
+        cg = ms.optimize.conjugate_gradient(
+            lambda p, a: p * a, rhs, diagonal, steps=32, rtol=1e-7
+        )
         solution = ms.optimize.lbfgs_metal(
             lambda p, t, a: (p - t) * (p - t) * a * 0.5,
             lambda p, t, a: (p - t) * a,
@@ -109,7 +181,9 @@ def test_resident_solvers(monkeypatch):
     with pytest.raises(ValueError):
         ms.optimize.conjugate_gradient(lambda x: x.sum(0), initial, steps=1)
     with pytest.raises(ValueError):
-        ms.optimize.lbfgs_metal(lambda x: x * x, lambda x: x * 2, initial, history=0)
+        ms.optimize.lbfgs_metal(
+            lambda x: x * x, lambda x: x * 2, initial, history=0
+        )
 
 
 def test_wide_training_step():
@@ -118,7 +192,9 @@ def test_wide_training_step():
 
     x = np.random.default_rng(1).normal(size=(5, 10))
     y = np.arange(5)
-    weights = ml.fit_resident(ms.tensor(x), ms.tensor(y), steps=1, learning_rate=0.1)
+    weights = ml.fit_resident(
+        ms.tensor(x), ms.tensor(y), steps=1, learning_rate=0.1
+    )
     expected = 0.1 * np.column_stack([x, np.ones(5)]).T @ y / 5
     np.testing.assert_allclose(weights.numpy()[:, 0], expected, atol=2e-7)
 
@@ -127,7 +203,9 @@ def test_dynamic_unary_retrace():
     fn = ms.compile(lambda x: (x.exp() + 1).sqrt(), dynamic=True)
     for n in (3, 11):
         x = np.linspace(-3, 3, n)
-        np.testing.assert_allclose(fn(ms.tensor(x)).numpy(), np.sqrt(np.exp(x) + 1), rtol=2e-6)
+        np.testing.assert_allclose(
+            fn(ms.tensor(x)).numpy(), np.sqrt(np.exp(x) + 1), rtol=2e-6
+        )
 
 
 def test_ivf(monkeypatch):
@@ -149,7 +227,9 @@ def test_ivf(monkeypatch):
     np.testing.assert_array_equal(tiny.search([[2]], 4)[1], [[1, 2, 0, 3]])
 
 
-@pytest.mark.parametrize("eps,minimum", [(0.05, 1), (0.45, 5), (1.1, 10), (10, 400)])
+@pytest.mark.parametrize(
+    "eps,minimum", [(0.05, 1), (0.45, 5), (1.1, 10), (10, 400)]
+)
 def test_gpu_connected_components(eps, minimum):
     pytest.importorskip("sklearn", minversion="1.6")
     from sklearn.cluster import DBSCAN
@@ -159,7 +239,9 @@ def test_gpu_connected_components(eps, minimum):
     x[0] = x[1]
     ref = DBSCAN(eps=eps, min_samples=minimum).fit(x)
     fit = manifold.DBSCAN(eps=eps, min_samples=minimum).fit_metal(x)
-    np.testing.assert_array_equal(fit.core_sample_indices_, ref.core_sample_indices_)
+    np.testing.assert_array_equal(
+        fit.core_sample_indices_, ref.core_sample_indices_
+    )
     np.testing.assert_array_equal(fit.labels_, ref.labels_)
 
 
@@ -172,11 +254,15 @@ def test_metal_tree(method):
     from metalsci import manifold
 
     x, _ = make_blobs(n_samples=544, n_features=5, centers=5, random_state=5)
-    kwargs = dict(min_cluster_size=30, min_samples=6, cluster_selection_method=method)
+    kwargs = dict(
+        min_cluster_size=30, min_samples=6, cluster_selection_method=method
+    )
     fit = manifold.HDBSCAN(**kwargs).fit_metal(x)
     ref = HDBSCAN(**kwargs).fit(x)
     assert adjusted_rand_score(fit.labels_, ref.labels_) == 1
-    np.testing.assert_allclose(fit.probabilities_, ref.probabilities_, atol=2e-6)
+    np.testing.assert_allclose(
+        fit.probabilities_, ref.probabilities_, atol=2e-6
+    )
     with pytest.raises(ValueError):
         manifold.HDBSCAN(min_samples=33).fit_metal(x)
 
@@ -191,7 +277,9 @@ def test_sparse_density_overflow_and_tree(monkeypatch):
     ref = DBSCAN(eps=1, min_samples=75).fit(x)
     fit = manifold.DBSCAN(eps=1, min_samples=75).fit_metal(x)
     np.testing.assert_array_equal(fit.labels_, ref.labels_)
-    np.testing.assert_array_equal(fit.core_sample_indices_, ref.core_sample_indices_)
+    np.testing.assert_array_equal(
+        fit.core_sample_indices_, ref.core_sample_indices_
+    )
     fit = manifold.HDBSCAN(min_samples=3).fit_metal(x)
     assert len(fit.labels_) == len(x)
 
@@ -215,7 +303,9 @@ def test_l2_tiles(width, k):
     d = np.linalg.norm(q[:, None] - x, axis=2)
     values, ids = ms.neighbors.FlatIndex(x).search(q, k)
     np.testing.assert_array_equal(ids, np.argsort(d, kind="stable")[:, :k])
-    np.testing.assert_allclose(values, np.take_along_axis(d, ids, 1), rtol=1e-6)
+    np.testing.assert_allclose(
+        values, np.take_along_axis(d, ids, 1), rtol=1e-6
+    )
 
 
 def test_ivf_resident_training(monkeypatch):
@@ -241,6 +331,8 @@ def test_metal_layout():
     coords = manifold.umap_metal(x, random_state=2)
     assert coords.shape == (300, 2)
     assert trustworthiness(x, coords) > 0.9
-    np.testing.assert_array_equal(manifold.umap_metal(x, random_state=2), coords)
+    np.testing.assert_array_equal(
+        manifold.umap_metal(x, random_state=2), coords
+    )
     with pytest.raises(ValueError):
         manifold.umap_metal(x, negative_sample_rate=0)

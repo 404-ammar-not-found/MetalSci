@@ -19,7 +19,9 @@ def scan(a, gain, observations, initial):
     for x in inputs:
         require_finite(x, "Metal filter inputs")
     states = np.empty((steps, batch, n), np.float32)
-    status = _scan(steps, batch, n, m, schedules, *map(_ptr, inputs), _ptr(states))
+    status = _scan(
+        steps, batch, n, m, schedules, *map(_ptr, inputs), _ptr(states)
+    )
     if status == 2:
         raise ShapeError("invalid Metal Kalman dimensions")
     if status:

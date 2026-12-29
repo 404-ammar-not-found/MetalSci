@@ -9,7 +9,15 @@ from .. import routing as _routing
 from ._runtime import lib, _bind, _f32, _ptr
 
 _bind("metal_df64_binop", c_int, _f32, _f32, _f32, c_int64, c_int)
-_bind("metal_df64_binop_resident", c_int, c_void_p, c_void_p, c_void_p, c_int64, c_int)
+_bind(
+    "metal_df64_binop_resident",
+    c_int,
+    c_void_p,
+    c_void_p,
+    c_void_p,
+    c_int64,
+    c_int,
+)
 _bind("metal_df64_stencil3", c_int, _f32, _f32, _f32, c_int64, c_int)
 
 
@@ -42,7 +50,9 @@ def df64_binop(a, b, op: str = "add", device: str = "auto"):
     has no way to exceed f32 without round-tripping to the host.
     """
     if op not in _DF64_OPS:
-        raise ValueError(f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}")
+        raise ValueError(
+            f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}"
+        )
 
     # HOST operands. The copies are ~41x the kernel, so this path never beats numpy
     # float64 on speed at any size -- `auto` routes it to the CPU, and the GPU is
@@ -52,14 +62,18 @@ def df64_binop(a, b, op: str = "add", device: str = "auto"):
     b = np.asarray(b, dtype=np.float64)
     if a.shape != b.shape:
         raise ValueError("df64 operands must have identical shapes")
-    chosen = _routing.resolve(device, lambda: _routing.prefer_gpu_df64(a.size, resident=False))
+    chosen = _routing.resolve(
+        device, lambda: _routing.prefer_gpu_df64(a.size, resident=False)
+    )
     if chosen == "cpu":
         return {"add": np.add, "mul": np.multiply, "div": np.divide}[op](a, b)
 
     av, bv = to_df64(a), to_df64(b)
     n = av.size // 2
     out = np.empty_like(av)
-    rc = lib.metal_df64_binop(_ptr(av), _ptr(bv), _ptr(out), c_int64(n), c_int(_DF64_OPS[op]))
+    rc = lib.metal_df64_binop(
+        _ptr(av), _ptr(bv), _ptr(out), c_int64(n), c_int(_DF64_OPS[op])
+    )
     if rc:
         raise RuntimeError(f"metal_df64_binop rc={rc}")
     return from_df64(out)
@@ -70,15 +84,25 @@ def df64_binop_resident(bufA, bufB, bufOut, n: int, op: str = "add"):
     interleaved (hi, lo) pairs. df64 moves 2x the bytes of f32 for the same element
     count, so the host copies dominate `df64_binop`; use this when data stays put."""
     if op not in _DF64_OPS:
-        raise ValueError(f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}")
+        raise ValueError(
+            f"unknown op {op!r}; expected one of {sorted(_DF64_OPS)}"
+        )
     n = index(n)
     buffers = (bufA, bufB, bufOut)
-    if not 0 <= n < 2**31 or any(not buf.handle or buf.nelem < 2 * n for buf in buffers):
-        raise ValueError("expected live buffers with capacity for n limb pairs")
+    if not 0 <= n < 2**31 or any(
+        not buf.handle or buf.nelem < 2 * n for buf in buffers
+    ):
+        raise ValueError(
+            "expected live buffers with capacity for n limb pairs"
+        )
     if bufOut.handle in (bufA.handle, bufB.handle):
         raise ValueError("df64 destination must not alias inputs")
     rc = lib.metal_df64_binop_resident(
-        bufA.handle, bufB.handle, bufOut.handle, c_int64(n), c_int(_DF64_OPS[op])
+        bufA.handle,
+        bufB.handle,
+        bufOut.handle,
+        c_int64(n),
+        c_int(_DF64_OPS[op]),
     )
     if rc:
         raise RuntimeError(f"metal_df64_binop_resident rc={rc}")

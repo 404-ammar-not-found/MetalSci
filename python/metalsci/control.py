@@ -8,7 +8,7 @@ from ._capi.kalman import scan
 from ._validation import check_device, real_array, require_finite
 from .errors import ShapeError
 
-__all__ = [
+__all__ = (
     "KalmanResult",
     "kalman_filter",
     "extended_kalman",
@@ -16,7 +16,7 @@ __all__ = [
     "rts_smooth",
     "particle_filter",
     "particle_filter_metal",
-]
+)
 
 
 @dataclass(frozen=True)
@@ -53,7 +53,9 @@ def _correct(prior, h, r, step):
     try:
         lower = np.linalg.cholesky(innovation)
     except np.linalg.LinAlgError as exc:
-        raise ValueError(f"innovation covariance is not positive definite at step {step}") from exc
+        raise ValueError(
+            f"innovation covariance is not positive definite at step {step}"
+        ) from exc
     gain = np.linalg.solve(lower.T, np.linalg.solve(lower, hp)).T
     residual = np.eye(len(prior)) - gain @ h
     p = residual @ prior @ residual.T + gain @ r @ gain.T
@@ -73,7 +75,9 @@ def _schedule(steps, f, h, q, r, p, observed):
         else:
             use = observed[t]
             if use.any():
-                k, residual, p = _correct(prior, h[use], r[np.ix_(use, use)], t)
+                k, residual, p = _correct(
+                    prior, h[use], r[np.ix_(use, use)], t
+                )
                 gains[t][:, use] = k
                 a[t] = residual @ f
             else:
@@ -108,7 +112,9 @@ def kalman_filter(
         raise ValueError("expected missing='raise' or 'skip'")
     z = real_array(observations)
     if z.ndim not in (2, 3) or not all(z.shape):
-        raise ShapeError("expected observations (steps, m) or (steps, tracks, m)")
+        raise ShapeError(
+            "expected observations (steps, m) or (steps, tracks, m)"
+        )
     single = z.ndim == 2
     if single:
         z = z[:, None, :]
@@ -122,9 +128,13 @@ def kalman_filter(
     individual = not single and (p.ndim == 3 or absent)
     schedules = batch if individual else 1
     if device == "metal" and (
-        n > 16 or max(z.shape) >= 2**31 or steps * max(n * schedules, batch) * max(n, m) >= 2**32
+        n > 16
+        or max(z.shape) >= 2**31
+        or steps * max(n * schedules, batch) * max(n, m) >= 2**32
     ):
-        raise ShapeError("Metal requires at most 16 states and uint32 buffer sizes")
+        raise ShapeError(
+            "Metal requires at most 16 states and uint32 buffer sizes"
+        )
     f = _array(f, "transition", (n, n))
     h = _array(observation, "observation", (m, n))
     q = _covariance(process_noise, "process_noise", n)
@@ -146,7 +156,9 @@ def kalman_filter(
         for i, prior in enumerate(np.broadcast_to(p, (batch, n, n))):
             mask = None if observed is None else observed[:, i]
             prior = _covariance(prior, "initial_covariance", n)
-            a[:, i], gains[:, i], covariances[:, i] = _schedule(steps, f, h, q, r, prior, mask)
+            a[:, i], gains[:, i], covariances[:, i] = _schedule(
+                steps, f, h, q, r, prior, mask
+            )
     else:
         p = _covariance(p, "initial_covariance", n)
         mask = None if observed is None else observed[:, 0]
@@ -166,12 +178,19 @@ def kalman_filter(
 
 
 def _nonlinear(
-    observations, process_noise, measurement_noise, initial_state, initial_covariance, step
+    observations,
+    process_noise,
+    measurement_noise,
+    initial_state,
+    initial_covariance,
+    step,
 ):
     z = real_array(observations)
     x = real_array(initial_state).astype(float)
     if z.ndim != 2 or x.ndim != 1 or not all(z.shape) or not len(x):
-        raise ShapeError("expected observations (steps, m) and initial_state (n,)")
+        raise ShapeError(
+            "expected observations (steps, m) and initial_state (n,)"
+        )
     require_finite(x, "initial_state")
     require_finite(z, "observations")
     n = len(x)
@@ -205,13 +224,22 @@ def extended_kalman(
     def step(x, p, z, q, r, t):
         f = _array(transition_jacobian(x), "transition Jacobian", p.shape)
         predicted = _array(transition(x), "transition", x.shape)
-        h = _array(observation_jacobian(predicted), "observation Jacobian", (len(z), len(x)))
+        h = _array(
+            observation_jacobian(predicted),
+            "observation Jacobian",
+            (len(z), len(x)),
+        )
         innovation = z - _array(observation(predicted), "observation", z.shape)
         gain, _, posterior = _correct(f @ p @ f.T + q, h, r, t)
         return predicted + gain @ innovation, posterior
 
     return _nonlinear(
-        observations, process_noise, measurement_noise, initial_state, initial_covariance, step
+        observations,
+        process_noise,
+        measurement_noise,
+        initial_state,
+        initial_covariance,
+        step,
     )
 
 
@@ -230,7 +258,9 @@ def unscented_kalman(
         n = len(x)
         roots = np.linalg.cholesky(n * p).T
         points = np.vstack((x, x + roots, x - roots))
-        values = np.stack([_array(fn(v), "sigma point output", (size,)) for v in points])
+        values = np.stack(
+            [_array(fn(v), "sigma point output", (size,)) for v in points]
+        )
         mean = values[1:].mean(axis=0)
         delta = values - mean
         weighted = delta / (2 * n)
@@ -246,7 +276,12 @@ def unscented_kalman(
         return predicted + gain @ (z - mean), (posterior + posterior.T) * 0.5
 
     return _nonlinear(
-        observations, process_noise, measurement_noise, initial_state, initial_covariance, step
+        observations,
+        process_noise,
+        measurement_noise,
+        initial_state,
+        initial_covariance,
+        step,
     )
 
 
@@ -285,11 +320,20 @@ def particle_filter_metal(
     from .random import MetalGenerator
 
     particles = (
-        initial_particles if isinstance(initial_particles, Tensor) else tensor(initial_particles)
+        initial_particles
+        if isinstance(initial_particles, Tensor)
+        else tensor(initial_particles)
     )
     z = real_array(observations)
-    if particles.ndim != 2 or particles.shape[0] > 2**24 or not z.ndim or not all(z.shape):
-        raise ShapeError("expected up to 2**24 particle rows and nonempty observations")
+    if (
+        particles.ndim != 2
+        or particles.shape[0] > 2**24
+        or not z.ndim
+        or not all(z.shape)
+    ):
+        raise ShapeError(
+            "expected up to 2**24 particle rows and nonempty observations"
+        )
     require_finite(z, "observations")
     count, n = particles.shape
     rng = MetalGenerator(seed)
@@ -299,11 +343,20 @@ def particle_filter_metal(
     for measurement in z:
         proposed = transition(particles, rng)
         if not isinstance(proposed, Tensor) or proposed.shape != (count, n):
-            raise ShapeError("transition must return a resident particle matrix")
+            raise ShapeError(
+                "transition must return a resident particle matrix"
+            )
         logw = log_likelihood(proposed, tensor(np.atleast_1d(measurement)))
-        if not isinstance(logw, Tensor) or logw.shape not in ((count,), (count, 1)):
+        if not isinstance(logw, Tensor) or logw.shape not in (
+            (count,),
+            (count, 1),
+        ):
             raise ShapeError("expected one resident log weight per particle")
-        particles, mean, covariance = Tensor(proposed.shape), Tensor((n,)), Tensor((n, n))
+        particles, mean, covariance = (
+            Tensor(proposed.shape),
+            Tensor((n,)),
+            Tensor((n, n)),
+        )
         resample(
             count,
             n,
@@ -327,23 +380,36 @@ def particle_filter_metal(
     return result
 
 
-def particle_filter(observations, initial_particles, transition, log_likelihood, *, seed=None):
+def particle_filter(
+    observations, initial_particles, transition, log_likelihood, *, seed=None
+):
     """Host bootstrap particle filter with log weights and systematic resampling every step."""
     rng = np.random.default_rng(seed)
     particles = real_array(initial_particles).astype(float)
     z = real_array(observations)
-    if particles.ndim != 2 or not all(particles.shape) or not z.ndim or not all(z.shape):
-        raise ShapeError("expected particles (count, n) and nonempty observations")
+    if (
+        particles.ndim != 2
+        or not all(particles.shape)
+        or not z.ndim
+        or not all(z.shape)
+    ):
+        raise ShapeError(
+            "expected particles (count, n) and nonempty observations"
+        )
     require_finite(z, "observations")
     require_finite(particles, "particles")
     count, n = particles.shape
     states = np.empty((len(z), n))
     cov = np.empty((len(z), n, n))
     for t, measurement in enumerate(z):
-        particles = _array(transition(particles, rng), "particles", particles.shape)
+        particles = _array(
+            transition(particles, rng), "particles", particles.shape
+        )
         logw = real_array(log_likelihood(particles, measurement)).astype(float)
         if logw.shape != (count,) or not np.isfinite(logw.max()):
-            raise ValueError("expected one log weight per particle with finite maximum")
+            raise ValueError(
+                "expected one log weight per particle with finite maximum"
+            )
         weights = np.exp(logw - logw.max())
         weights /= weights.sum()
         states[t] = weights @ particles

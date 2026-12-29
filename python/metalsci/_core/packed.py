@@ -21,7 +21,9 @@ class PackedTensor:
     __slots__ = ("_shape", "_dtype", "_storage")
 
     def __init__(self, source: Tensor, dtype: PackedDType):
-        if not isinstance(source, Tensor) or not isinstance(dtype, PackedDType):
+        if not isinstance(source, Tensor) or not isinstance(
+            dtype, PackedDType
+        ):
             raise TypeError("expected float32 Tensor and packed dtype")
         self._shape = source.shape
         self._dtype = dtype
@@ -60,7 +62,9 @@ class PackedTensor:
 
     def sum(self, axis, *, keepdims=False, parallel=False, out=None):
         """Accumulate widened values in float32, returning a resident Tensor."""
-        return self.float().sum(axis, keepdims=keepdims, parallel=parallel, out=out)
+        return self.float().sum(
+            axis, keepdims=keepdims, parallel=parallel, out=out
+        )
 
     def numpy(self):
         """Download widened float32 values, including for bfloat16."""
@@ -127,6 +131,8 @@ def astype(x: Tensor | IntTensor | LongTensor | PackedTensor, dtype):
     return x.reshape(x.shape)
 
 
-def promote(*inputs: Tensor | IntTensor | LongTensor | PackedTensor) -> tuple[Tensor, ...]:
+def promote(
+    *inputs: Tensor | IntTensor | LongTensor | PackedTensor,
+) -> tuple[Tensor, ...]:
     """Explicitly promote operands to float32. Integers beyond 2**24 can round."""
     return tuple(astype(x, float32) for x in inputs)

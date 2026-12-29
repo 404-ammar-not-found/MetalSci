@@ -12,12 +12,16 @@ from ._runtime import _bind, library_path
 def _accelerator():
     if os.getenv("METALSCI_NANOBIND") != "1":
         return None
-    path = Path(library_path()).with_name("_metalsci_core" + sysconfig.get_config_var("EXT_SUFFIX"))
+    path = Path(library_path()).with_name(
+        "_metalsci_core" + sysconfig.get_config_var("EXT_SUFFIX")
+    )
     if not path.exists():
         path = path.with_name("_metalsci_core.abi3.so")
     spec = spec_from_file_location("_metalsci_core", path)
     if not spec or not spec.loader or not path.exists():
-        raise ImportError(f"build the nanobind accelerator for this interpreter: {path}")
+        raise ImportError(
+            f"build the nanobind accelerator for this interpreter: {path}"
+        )
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

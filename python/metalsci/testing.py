@@ -7,7 +7,13 @@ import numpy as np
 from ._core.tensor import Tensor
 from ._core.views import StridedView
 
-__all__ = ["assert_close", "assert_same_bits", "relative_error", "assert_ulp", "backward_error"]
+__all__ = (
+    "assert_close",
+    "assert_same_bits",
+    "relative_error",
+    "assert_ulp",
+    "backward_error",
+)
 
 
 def _pair(actual, expected):
@@ -20,7 +26,9 @@ def _pair(actual, expected):
     return a, b
 
 
-def assert_close(actual, expected, *, rtol: float, atol: float, equal_nan: bool = False) -> None:
+def assert_close(
+    actual, expected, *, rtol: float, atol: float, equal_nan: bool = False
+) -> None:
     """Download Tensor operands and compare without broadcasting or implicit tolerances."""
     a, b = _pair(actual, expected)
     np.testing.assert_allclose(a, b, rtol=rtol, atol=atol, equal_nan=equal_nan)
@@ -30,7 +38,9 @@ def assert_same_bits(actual, expected) -> None:
     """Compare dtype, shape and C-order bytes, including NaN payloads and signed zeros."""
     a, b = _pair(actual, expected)
     if a.dtype.hasobject or a.dtype != b.dtype:
-        raise AssertionError(f"expected matching non-object dtypes, got {a.dtype} and {b.dtype}")
+        raise AssertionError(
+            f"expected matching non-object dtypes, got {a.dtype} and {b.dtype}"
+        )
     np.testing.assert_array_equal(a.ravel().view("u1"), b.ravel().view("u1"))
 
 
@@ -52,23 +62,33 @@ def assert_ulp(actual, expected, *, maxulp: int = 1) -> None:
 
     distance = np.abs(ordered(a) - ordered(b))
     if np.any(distance > maxulp):
-        raise AssertionError(f"maximum distance {distance.max()} ULP exceeds {maxulp}")
+        raise AssertionError(
+            f"maximum distance {distance.max()} ULP exceeds {maxulp}"
+        )
 
 
 def backward_error(a, x, b) -> float:
     """Download and evaluate normwise infinity backward error for Ax=b in host float64."""
     arrays = [
-        t.numpy() if isinstance(t, (Tensor, StridedView)) else np.asarray(t) for t in (a, x, b)
+        t.numpy() if isinstance(t, (Tensor, StridedView)) else np.asarray(t)
+        for t in (a, x, b)
     ]
-    if any(t.dtype.kind not in "fiu" or not t.size or not np.isfinite(t).all() for t in arrays):
+    if any(
+        t.dtype.kind not in "fiu" or not t.size or not np.isfinite(t).all()
+        for t in arrays
+    ):
         raise ValueError("expected finite real data")
     matrix, solution, rhs = (t.astype(float) for t in arrays)
-    if matrix.shape != (rhs.size, solution.size) or solution.ndim != 1 or rhs.ndim != 1:
+    if (
+        matrix.shape != (rhs.size, solution.size)
+        or solution.ndim != 1
+        or rhs.ndim != 1
+    ):
         raise ValueError("expected A[m,n], x[n], b[m]")
     residual = np.linalg.norm(rhs - matrix @ solution, np.inf)
-    scale = np.linalg.norm(matrix, np.inf) * np.linalg.norm(solution, np.inf) + np.linalg.norm(
-        rhs, np.inf
-    )
+    scale = np.linalg.norm(matrix, np.inf) * np.linalg.norm(
+        solution, np.inf
+    ) + np.linalg.norm(rhs, np.inf)
     if not np.isfinite(scale) or not np.isfinite(residual):
         raise ValueError("float64 diagnostic overflow")
     return float(residual / scale) if scale else 0.0

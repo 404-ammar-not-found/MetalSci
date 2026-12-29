@@ -13,7 +13,15 @@ from ._core.mask import BoolTensor
 from ._core.empty import EmptyTensor
 from ._core.views import StridedView
 
-__all__ = ["from_numpy", "to_numpy", "from_jax", "to_jax", "from_mlx", "to_mlx", "scipy_call"]
+__all__ = (
+    "from_numpy",
+    "to_numpy",
+    "from_jax",
+    "to_jax",
+    "from_mlx",
+    "to_mlx",
+    "scipy_call",
+)
 
 
 def from_numpy(x: np.ndarray) -> Tensor:
@@ -56,7 +64,9 @@ def from_jax(x) -> Tensor:
     import jax
 
     if isinstance(x, jax.core.Tracer) or not isinstance(x, jax.Array):
-        raise TypeError("expected a concrete JAX array; use metalsci.ffi for JIT")
+        raise TypeError(
+            "expected a concrete JAX array; use metalsci.ffi for JIT"
+        )
     if x.dtype.kind not in "biuf":
         raise TypeError("expected real numeric data")
     return from_numpy(np.asarray(jax.device_get(x)))
@@ -109,4 +119,6 @@ def scipy_call(function, *args, **kwargs):
             else value
         )
 
-    return function(*(host(a) for a in args), **{k: host(v) for k, v in kwargs.items()})
+    return function(
+        *(host(a) for a in args), **{k: host(v) for k, v in kwargs.items()}
+    )

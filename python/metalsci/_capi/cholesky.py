@@ -25,7 +25,9 @@ def cholesky(a, device: str = "auto"):
     # invoke. Note numpy is not the fastest CPU option -- direct spotrf on a
     # Fortran-ordered array is ~4x quicker -- so pass device="cpu" if your CPU path is
     # hand-tuned LAPACK. See python/metalsci/routing.py.
-    chosen = _routing.resolve(device, lambda: _routing.prefer_gpu_cholesky(a.shape[0]))
+    chosen = _routing.resolve(
+        device, lambda: _routing.prefer_gpu_cholesky(a.shape[0])
+    )
     if chosen == "cpu":
         return np.linalg.cholesky(a)
 
@@ -36,7 +38,9 @@ def cholesky(a, device: str = "auto"):
 
         raise ExecutionError("GPU Cholesky failed")
     if info != 0:
-        raise np.linalg.LinAlgError(f"matrix is not positive definite (failed at column {info})")
+        raise np.linalg.LinAlgError(
+            f"matrix is not positive definite (failed at column {info})"
+        )
     return out
 
 

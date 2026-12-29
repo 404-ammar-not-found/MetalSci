@@ -5,7 +5,6 @@
 Requires the metalsci[jax] extra and the native library.
 """
 
-
 import numpy as np
 
 import jax
@@ -16,22 +15,30 @@ import metalsci
 
 def check(device: str, m: int, k: int, n: int, seed: int) -> float:
     rng = np.random.default_rng(seed)
-    a = jnp.asarray(rng.standard_normal((m, k), dtype=np.float32))  # jax arrays in
+    a = jnp.asarray(
+        rng.standard_normal((m, k), dtype=np.float32)
+    )  # jax arrays in
     b = jnp.asarray(rng.standard_normal((k, n), dtype=np.float32))
 
-    out = metalsci.matmul(a, b, device=device)      # our front-end (returns jax array)
-    ref = jnp.matmul(a, b)                           # native JAX (CPU) reference
+    out = metalsci.matmul(
+        a, b, device=device
+    )  # our front-end (returns jax array)
+    ref = jnp.matmul(a, b)  # native JAX (CPU) reference
 
     err = float(np.max(np.abs(np.asarray(out) - np.asarray(ref))))
     rel = err / (float(np.max(np.abs(np.asarray(ref)))) + 1e-12)
     status = "OK " if rel < 1e-3 else "BAD"
-    print(f"  [{status}] device={device:<5} {m}x{k} @ {k}x{n}  max|Δ|={err:.2e}  rel={rel:.2e}")
+    print(
+        f"  [{status}] device={device:<5} {m}x{k} @ {k}x{n}  max|Δ|={err:.2e}  rel={rel:.2e}"
+    )
     return rel
 
 
 def main() -> int:
     print(f"Metal GPU  : {metalsci.device_name()}")
-    print(f"JAX backend: {jax.default_backend()}  (reference: jnp.matmul on CPU)")
+    print(
+        f"JAX backend: {jax.default_backend()}  (reference: jnp.matmul on CPU)"
+    )
     print(f"devices    : {metalsci.devices()}\n")
 
     print("metalsci.matmul(a, b, device=...) vs jnp.matmul:")

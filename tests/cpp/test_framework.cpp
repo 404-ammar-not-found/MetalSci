@@ -20,7 +20,7 @@ struct Case {
   std::function<void()> fn;
 };
 
-std::vector<Case>& registry() {
+std::vector<Case> &registry() {
   static std::vector<Case> r;
   return r;
 }
@@ -32,57 +32,66 @@ struct Failure {
 // Per-case outcome, distinct from the process exit code.
 enum class Status { kPass, kFail, kSkip };
 
-Status run_one(const Case& c) {
+Status run_one(const Case &c) {
   try {
     c.fn();
     std::printf("[ PASS ] %s\n", c.name.c_str());
     return Status::kPass;
-  } catch (const metalsci::MetalUnavailable& e) {
+  } catch (const metalsci::MetalUnavailable &e) {
     // No GPU on this host (e.g. a headless CI runner) — not a failure.
     std::printf("[ SKIP ] %s\n         %s\n", c.name.c_str(), e.what());
     return Status::kSkip;
-  } catch (const Failure& f) {
+  } catch (const Failure &f) {
     std::printf("[ FAIL ] %s\n         %s\n", c.name.c_str(), f.msg.c_str());
-  } catch (const std::exception& e) {
-    std::printf("[ FAIL ] %s\n         unexpected exception: %s\n", c.name.c_str(), e.what());
+  } catch (const std::exception &e) {
+    std::printf("[ FAIL ] %s\n         unexpected exception: %s\n",
+                c.name.c_str(), e.what());
   } catch (...) {
     std::printf("[ FAIL ] %s\n         unknown exception\n", c.name.c_str());
   }
   return Status::kFail;
 }
 
-}  // namespace
+} // namespace
 
-int register_test(const char* name, std::function<void()> fn) {
+int register_test(const char *name, std::function<void()> fn) {
   registry().push_back({name, std::move(fn)});
   return 0;
 }
 
-void fail(const std::string& msg) { throw Failure{msg}; }
+void fail(const std::string &msg) { throw Failure{msg}; }
 
-void check(bool cond, const char* expr, const char* file, int line) {
+void check(bool cond, const char *expr, const char *file, int line) {
   if (!cond)
-    fail(std::string("CHECK failed: ") + expr + " (" + file + ":" + std::to_string(line) + ")");
+    fail(std::string("CHECK failed: ") + expr + " (" + file + ":" +
+         std::to_string(line) + ")");
 }
 
-void check_near(double a, double b, double tol, const char* ea, const char* eb,
-                const char* file, int line) {
+void check_near(double a, double b, double tol, const char *ea, const char *eb,
+                const char *file, int line) {
   double d = std::fabs(a - b);
   if (!(d <= tol))
-    fail(std::string("CHECK_NEAR failed: |") + ea + " - " + eb + "| = " + std::to_string(d) +
-         " > " + std::to_string(tol) + " (" + file + ":" + std::to_string(line) + ")");
+    fail(std::string("CHECK_NEAR failed: |") + ea + " - " + eb +
+         "| = " + std::to_string(d) + " > " + std::to_string(tol) + " (" +
+         file + ":" + std::to_string(line) + ")");
 }
 
-int run(int argc, char** argv) {
+int run(int argc, char **argv) {
   std::string filter = (argc > 1) ? argv[1] : "";
   int failures = 0, skipped = 0, ran = 0;
-  for (const auto& c : registry()) {
-    if (!filter.empty() && c.name != filter) continue;
+  for (const auto &c : registry()) {
+    if (!filter.empty() && c.name != filter)
+      continue;
     ++ran;
     switch (run_one(c)) {
-      case Status::kFail: ++failures; break;
-      case Status::kSkip: ++skipped; break;
-      case Status::kPass: break;
+    case Status::kFail:
+      ++failures;
+      break;
+    case Status::kSkip:
+      ++skipped;
+      break;
+    case Status::kPass:
+      break;
     }
   }
   if (ran == 0) {
@@ -90,14 +99,17 @@ int run(int argc, char** argv) {
     return 2;
   }
   std::printf("\n%d/%d passed", ran - failures - skipped, ran);
-  if (skipped) std::printf(" (%d skipped)", skipped);
+  if (skipped)
+    std::printf(" (%d skipped)", skipped);
   std::printf("\n");
-  if (failures) return 1;
+  if (failures)
+    return 1;
   // Nothing failed but nothing ran for real (no GPU) -> tell CTest to skip.
-  if (skipped == ran) return kSkipReturnCode;
+  if (skipped == ran)
+    return kSkipReturnCode;
   return 0;
 }
 
-}  // namespace testing
+} // namespace testing
 
-int main(int argc, char** argv) { return ::testing::run(argc, argv); }
+int main(int argc, char **argv) { return ::testing::run(argc, argv); }

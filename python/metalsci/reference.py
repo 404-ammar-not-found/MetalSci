@@ -15,7 +15,10 @@ if __name__ == "__main__" and not __package__:
     from pathlib import Path
 
     # Direct execution puts sibling jax.py and random.py ahead of installed modules.
-    if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    if (
+        sys.path
+        and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent
+    ):
         sys.path.pop(0)
 
 import numpy as np
@@ -30,7 +33,9 @@ def init_params(seed: int, in_dim: int, hidden: int, out_dim: int) -> dict:
 
     def he(fan_in, fan_out):
         std = np.sqrt(2.0 / fan_in)
-        return (rng.standard_normal((fan_in, fan_out)) * std).astype(np.float32)
+        return (rng.standard_normal((fan_in, fan_out)) * std).astype(
+            np.float32
+        )
 
     W1 = he(in_dim, hidden)  # drawn first
     W2 = he(hidden, out_dim)  # then W2 (biases are zeros)
@@ -63,7 +68,9 @@ def backward(p, x, y, z1, h1, logits, probs):
     B = x.shape[0]
     onehot = np.zeros_like(logits)
     onehot[np.arange(B), y] = 1.0
-    dlogits = (probs - onehot).astype(np.float32) / B  # [B,out]  (only 1/B here)
+    dlogits = (probs - onehot).astype(
+        np.float32
+    ) / B  # [B,out]  (only 1/B here)
     dW2 = h1.T @ dlogits  # [H,out]
     db2 = dlogits.sum(axis=0)  # [out]
     dh1 = dlogits @ p["W2"].T  # [B,H]
@@ -103,7 +110,8 @@ def sgd_step(p, g, lr):
 
 if __name__ == "__main__":
     # Self-check against jax.grad (guard that the reference itself is correct).
-    import jax, jax.numpy as jnp
+    import jax
+    import jax.numpy as jnp
 
     rng = np.random.default_rng(123)
     B, IN, H, OUT = 32, 784, 64, 10
@@ -120,7 +128,9 @@ if __name__ == "__main__":
 
     loss_np, g_np = loss_and_grads(p, x, y)
     jp = {k: jnp.asarray(v) for k, v in p.items()}
-    loss_jx, g_jx = jax.value_and_grad(jax_loss)(jp, jnp.asarray(x), jnp.asarray(y))
+    loss_jx, g_jx = jax.value_and_grad(jax_loss)(
+        jp, jnp.asarray(x), jnp.asarray(y)
+    )
     print(
         f"loss np={float(loss_np):.6f} jax={float(loss_jx):.6f} d={abs(float(loss_np) - float(loss_jx)):.2e}"
     )

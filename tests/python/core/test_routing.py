@@ -11,6 +11,7 @@ never a numerical one.
 
 Run: .venv/bin/python tests/python/core/test_routing.py
 """
+
 from __future__ import annotations
 
 import os
@@ -37,8 +38,10 @@ def test_arms_agree_numerically():
     """Routing must never change the answer, only the runtime."""
     rng = np.random.default_rng(0)
 
-    A = np.ascontiguousarray(rng.standard_normal((4096, 5, 5)).astype(np.float32)
-                             + 5 * np.eye(5, dtype=np.float32))
+    A = np.ascontiguousarray(
+        rng.standard_normal((4096, 5, 5)).astype(np.float32)
+        + 5 * np.eye(5, dtype=np.float32)
+    )
     r = np.ascontiguousarray(rng.standard_normal((4096, 5)).astype(np.float32))
     g = metalsci.batched_solve(A, r, device="gpu")
     c = metalsci.batched_solve(A, r, device="cpu")
@@ -71,7 +74,9 @@ def test_router_is_monotonic():
         prev = False
         for batch in (64, 256, 1024, 4096, 16384, 65536, 262144):
             got = routing.prefer_gpu_batched_solve(batch, 6, resident=resident)
-            assert not (prev and not got), f"batched_solve flipped back at {batch}"
+            assert not (prev and not got), (
+                f"batched_solve flipped back at {batch}"
+            )
             prev = got
 
     prev = False
@@ -88,9 +93,13 @@ def test_router_is_monotonic():
 
     # Residency must never make the GPU look WORSE: copies can only cost time, so the
     # resident crossover has to be at or below the host one.
-    assert (routing.kBatchedSolveMinBatchResident
-            <= routing.kBatchedSolveMinBatchHost)
-    print("[ok] routers are monotonic in size, and residency only lowers thresholds")
+    assert (
+        routing.kBatchedSolveMinBatchResident
+        <= routing.kBatchedSolveMinBatchHost
+    )
+    print(
+        "[ok] routers are monotonic in size, and residency only lowers thresholds"
+    )
 
 
 def test_env_override():
@@ -112,17 +121,23 @@ def test_router_picks_the_faster_arm():
 
     for batch in (512, 65536):
         n = 6
-        A = np.ascontiguousarray(rng.standard_normal((batch, n, n)).astype(np.float32)
-                                 + n * np.eye(n, dtype=np.float32))
-        r = np.ascontiguousarray(rng.standard_normal((batch, n)).astype(np.float32))
+        A = np.ascontiguousarray(
+            rng.standard_normal((batch, n, n)).astype(np.float32)
+            + n * np.eye(n, dtype=np.float32)
+        )
+        r = np.ascontiguousarray(
+            rng.standard_normal((batch, n)).astype(np.float32)
+        )
         t_g = best(lambda: metalsci.batched_solve(A, r, device="gpu"))
         t_c = best(lambda: metalsci.batched_solve(A, r, device="cpu"))
         faster = "gpu" if t_g < t_c else "cpu"
         chose = "gpu" if routing.prefer_gpu_batched_solve(batch, n) else "cpu"
         ratio = (t_g if chose == "gpu" else t_c) / min(t_g, t_c)
         worst = max(worst, ratio)
-        print(f"[route] batched_solve batch={batch:<7} gpu={t_g*1e3:7.3f}ms "
-              f"cpu={t_c*1e3:7.3f}ms faster={faster} chose={chose} ({ratio:.2f}x)")
+        print(
+            f"[route] batched_solve batch={batch:<7} gpu={t_g * 1e3:7.3f}ms "
+            f"cpu={t_c * 1e3:7.3f}ms faster={faster} chose={chose} ({ratio:.2f}x)"
+        )
 
     for n in (256, 3072):
         b = rng.standard_normal((n, n)).astype(np.float32)
@@ -133,13 +148,17 @@ def test_router_picks_the_faster_arm():
         chose = "gpu" if routing.prefer_gpu_cholesky(n) else "cpu"
         ratio = (t_g if chose == "gpu" else t_c) / min(t_g, t_c)
         worst = max(worst, ratio)
-        print(f"[route] cholesky      N={n:<9} gpu={t_g*1e3:7.3f}ms "
-              f"cpu={t_c*1e3:7.3f}ms faster={faster} chose={chose} ({ratio:.2f}x)")
+        print(
+            f"[route] cholesky      N={n:<9} gpu={t_g * 1e3:7.3f}ms "
+            f"cpu={t_c * 1e3:7.3f}ms faster={faster} chose={chose} ({ratio:.2f}x)"
+        )
 
     # Near a crossover the arms are within noise, so choosing "wrong" costs nothing;
     # the band is what makes this a stable gate rather than a flaky one.
     assert worst < 1.35, f"router landed {worst:.2f}x off the faster arm"
-    print(f"[ok] router never landed more than {worst:.2f}x off the faster arm")
+    print(
+        f"[ok] router never landed more than {worst:.2f}x off the faster arm"
+    )
 
 
 if __name__ == "__main__":

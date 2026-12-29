@@ -54,7 +54,8 @@ class IntTensor:
     def upload(cls, data, *, device):
         host = np.asarray(data)
         if host.dtype.kind not in "iu" or (
-            host.size and (int(host.min()) < -(2**31) or int(host.max()) >= 2**31)
+            host.size
+            and (int(host.min()) < -(2**31) or int(host.max()) >= 2**31)
         ):
             raise TypeError("expected integers fitting int32")
         result = cls(host.shape, device=device)
@@ -111,7 +112,11 @@ class IntTensor:
         src = self._live()
         if out is None:
             out = IntTensor(shape)
-        if not isinstance(out, IntTensor) or out.shape != shape or out._live() is src:
+        if (
+            not isinstance(out, IntTensor)
+            or out.shape != shape
+            or out._live() is src
+        ):
             raise ShapeError("expected disjoint int32 sum output")
         native.single(GraphOp.INTEGER_SUM, src, None, out._live(), left=dims)
         return out
@@ -127,7 +132,11 @@ class IntTensor:
         ):
             from .pointwise import _binary
 
-            return _binary(op, other, self, out) if first else _binary(op, self, other, out)
+            return (
+                _binary(op, other, self, out)
+                if first
+                else _binary(op, self, other, out)
+            )
         if op not in (0, 1, 2, 4, 5, 6, 7):
             raise TypeError("unsupported int32 operation")
         if isinstance(other, LongTensor) and op in (0, 1, 2) and out is None:
@@ -145,8 +154,15 @@ class IntTensor:
             scalar = _scalar(other)
         if out is None:
             out = IntTensor(shape)
-        if not isinstance(out, IntTensor) or out.shape != shape or out is self or out is other:
-            raise ShapeError("expected disjoint int32 destination of matching shape")
+        if (
+            not isinstance(out, IntTensor)
+            or out.shape != shape
+            or out is self
+            or out is other
+        ):
+            raise ShapeError(
+                "expected disjoint int32 destination of matching shape"
+            )
         if rhs is not None and other.shape != self.shape:
             lhs.broadcast(op, self.shape, other.shape, rhs, out._live())
         else:
@@ -227,16 +243,25 @@ class IntView:
         return self._storage
 
     def __getitem__(self, key):
-        return IntView(self._live(), *slice_layout(self.shape, self.strides, self._offset, key))
+        return IntView(
+            self._live(),
+            *slice_layout(self.shape, self.strides, self._offset, key),
+        )
 
     @property
     def T(self):
-        return IntView(self._live(), self.shape[::-1], self.strides[::-1], self._offset)
+        return IntView(
+            self._live(), self.shape[::-1], self.strides[::-1], self._offset
+        )
 
     def contiguous(self):
         from .long import LongTensor
 
-        result = LongTensor(self.shape) if self.dtype == int64 else IntTensor(self.shape)
+        result = (
+            LongTensor(self.shape)
+            if self.dtype == int64
+            else IntTensor(self.shape)
+        )
         native.single(
             GraphOp.INTEGER_GATHER,
             self._live(),
@@ -258,7 +283,10 @@ class IntView:
     def sum(self, axis=None, *, keepdims=False, out=None):
         from .long import LongTensor
 
-        if isinstance(out, (LongTensor, IntTensor)) and out._live() is self._live():
+        if (
+            isinstance(out, (LongTensor, IntTensor))
+            and out._live() is self._live()
+        ):
             raise ShapeError("output aliases view")
         return self.contiguous().sum(axis, keepdims=keepdims, out=out)
 

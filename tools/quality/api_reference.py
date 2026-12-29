@@ -83,6 +83,8 @@ if __name__ == "__main__":
     content = render(not args.portable)
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != content:
-            raise SystemExit("Stale docs/API.md: run python tools/quality/api_reference.py")
+            raise SystemExit(
+                "Stale docs/API.md: run python tools/quality/api_reference.py"
+            )
     else:
         OUTPUT.write_text(content)

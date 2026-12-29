@@ -15,7 +15,15 @@ from ._core.creation import full, tensor, zeros
 from ._core.tensor import Tensor, prepare_output
 from .errors import ShapeError
 
-__all__ = ["fft", "ifft", "convolve", "ComplexTensor", "FFTPlan", "fftn", "ifftn"]
+__all__ = (
+    "fft",
+    "ifft",
+    "convolve",
+    "ComplexTensor",
+    "FFTPlan",
+    "fftn",
+    "ifftn",
+)
 
 
 class ComplexTensor:
@@ -25,7 +33,11 @@ class ComplexTensor:
     precision = spectral
 
     def __init__(self, pairs: Tensor):
-        if not isinstance(pairs, Tensor) or pairs.ndim < 2 or pairs.shape[-1] != 2:
+        if (
+            not isinstance(pairs, Tensor)
+            or pairs.ndim < 2
+            or pairs.shape[-1] != 2
+        ):
             raise ShapeError("expected resident [...,2] pairs")
         self._pairs = pairs
 
@@ -49,7 +61,11 @@ class ComplexTensor:
         if isinstance(other, (int, float, complex, np.number)):
             other = ComplexTensor(
                 stack(
-                    (full(self.shape, float(other.real)), full(self.shape, float(other.imag))), -1
+                    (
+                        full(self.shape, float(other.real)),
+                        full(self.shape, float(other.imag)),
+                    ),
+                    -1,
                 )
             )
         if isinstance(other, Tensor):
@@ -76,7 +92,9 @@ class ComplexTensor:
         from math import prod
 
         dims = (1,) * (len(shape) - self.pairs.ndim) + self.pairs.shape
-        strides = tuple(0 if n == 1 else prod(dims[i + 1 :]) for i, n in enumerate(dims))
+        strides = tuple(
+            0 if n == 1 else prod(dims[i + 1 :]) for i, n in enumerate(dims)
+        )
         result = Tensor(shape)
         native.single(
             GraphOp.GATHER,
@@ -120,7 +138,10 @@ class ComplexTensor:
         _, target = prepare_output(
             result.shape,
             out.pairs,
-            *((x.pairs if isinstance(x, ComplexTensor) else x)._buffer() for x in (a, b)),
+            *(
+                (x.pairs if isinstance(x, ComplexTensor) else x)._buffer()
+                for x in (a, b)
+            ),
         )
         from ._capi.planning import Expression
 
@@ -163,8 +184,12 @@ class ComplexTensor:
             raise ShapeError("invalid complex reduction axis")
         from ._core.reductions import sum_axis
 
-        result = sum_axis(self.pairs, axis % len(self.shape), keepdims=keepdims)
-        return ComplexTensor(result if result.ndim > 1 else result.reshape(1, 2))
+        result = sum_axis(
+            self.pairs, axis % len(self.shape), keepdims=keepdims
+        )
+        return ComplexTensor(
+            result if result.ndim > 1 else result.reshape(1, 2)
+        )
 
     def numpy(self) -> np.ndarray:
         """Download a complex64 copy."""
@@ -177,7 +202,9 @@ class FFTPlan:
     def __init__(self, shape, axes=None, *, inverse: bool = False):
         self._shape = dimensions(shape)
         rank = len(self.shape)
-        selected = tuple(range(rank)) if axes is None else tuple(map(index, axes))
+        selected = (
+            tuple(range(rank)) if axes is None else tuple(map(index, axes))
+        )
         if rank > 16 or any(not -rank <= a < rank for a in selected):
             raise ShapeError("invalid FFT rank or axis")
         self._axes = tuple(a % rank for a in selected)
@@ -221,9 +248,15 @@ def ifftn(x: Tensor | ComplexTensor, axes=None) -> ComplexTensor:
 def _transform(x: Tensor, inverse: bool) -> Tensor:
     n = x.shape[0]
     if x.shape not in ((n,), (n, 2)) or n & (n - 1) or n >= 2**31:
-        raise ShapeError("expected a power-of-two vector or [n,2] real/imaginary pairs")
+        raise ShapeError(
+            "expected a power-of-two vector or [n,2] real/imaginary pairs"
+        )
     if n == 1:
-        return stack([x, zeros(n)], axis=1) if x.ndim == 1 else x.view().contiguous()
+        return (
+            stack([x, zeros(n)], axis=1)
+            if x.ndim == 1
+            else x.view().contiguous()
+        )
     result = Tensor((n, 2))
     native.fft(x._buffer(), result._buffer(), inverse)
     return result

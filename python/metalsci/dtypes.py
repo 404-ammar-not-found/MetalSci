@@ -10,7 +10,7 @@ from contextvars import ContextVar
 
 import numpy as np
 
-__all__ = [
+__all__ = (
     "promotion",
     "Precision",
     "result_type",
@@ -25,7 +25,7 @@ __all__ = [
     "sparse_product",
     "float16",
     "bfloat16",
-]
+)
 
 
 class PackedDType(Enum):
@@ -84,11 +84,15 @@ def result_type(*operands) -> np.dtype:
     for value in operands:
         if isinstance(value, (int, float, np.integer, np.floating)):
             continue
-        if isinstance(value, PackedDType) or isinstance(getattr(value, "dtype", None), PackedDType):
+        if isinstance(value, PackedDType) or isinstance(
+            getattr(value, "dtype", None), PackedDType
+        ):
             storage.add(float32)
         elif isinstance(value, (str, np.dtype, type)):
             storage.add(np.dtype(value))
-        elif getattr(value, "device", None) == "gpu" and not isinstance(value, np.ndarray):
+        elif getattr(value, "device", None) == "gpu" and not isinstance(
+            value, np.ndarray
+        ):
             storage.add(value.dtype)
         else:
             raise TypeError(
@@ -103,13 +107,19 @@ def result_type(*operands) -> np.dtype:
     if (
         _promote.get()
         and storage <= {int64, int32, float32}
-        and (float32 in storage or any(isinstance(v, (float, np.floating)) for v in operands))
+        and (
+            float32 in storage
+            or any(isinstance(v, (float, np.floating)) for v in operands)
+        )
     ):
         return float32
     if int64 in storage and storage <= {int32, int64}:
         if any(
             isinstance(x, (float, np.floating))
-            or (isinstance(x, (int, np.integer)) and not -(2**63) <= int(x) < 2**63)
+            or (
+                isinstance(x, (int, np.integer))
+                and not -(2**63) <= int(x) < 2**63
+            )
             for x in operands
         ):
             raise TypeError("expected weak int64 scalar")
@@ -117,7 +127,8 @@ def result_type(*operands) -> np.dtype:
     if storage == {int32}:
         for value in operands:
             if isinstance(value, (float, np.floating)) or (
-                isinstance(value, (int, np.integer)) and not -(2**31) <= int(value) < 2**31
+                isinstance(value, (int, np.integer))
+                and not -(2**31) <= int(value) < 2**31
             ):
                 raise TypeError("expected weak int32 scalar")
         return int32
@@ -129,5 +140,7 @@ def result_type(*operands) -> np.dtype:
 def weak_scalar(value) -> float:
     """Match the ABI rounding point, including signed zero and overflow to infinity."""
     if not isinstance(value, (int, float, np.integer, np.floating)):
-        raise TypeError("expected a real scalar or Tensor; upload arrays explicitly with tensor()")
+        raise TypeError(
+            "expected a real scalar or Tensor; upload arrays explicitly with tensor()"
+        )
     return c_float(float(value)).value

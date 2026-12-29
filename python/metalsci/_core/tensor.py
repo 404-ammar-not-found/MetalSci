@@ -36,7 +36,9 @@ class Tensor:
         if hasattr(self, "_storage"):
             raise RuntimeError("Tensor storage cannot be rebound")
         if device != "gpu":
-            raise BackendError("Tensor storage requires device='gpu'; use NumPy for host arrays")
+            raise BackendError(
+                "Tensor storage requires device='gpu'; use NumPy for host arrays"
+            )
         dims = dimensions(shape)
         self._storage: DeviceBuffer | None = allocate(math.prod(dims))
         self._layout: Layout | None = layout(self._storage, dims)
@@ -60,7 +62,9 @@ class Tensor:
         dims = shape_tuple(shape[0] if len(shape) == 1 else shape)
         view = object.__new__(Tensor)
         view._storage = self._buffer()
-        view._layout = self._layout if dims == self.shape else layout(view._storage, dims)
+        view._layout = (
+            self._layout if dims == self.shape else layout(view._storage, dims)
+        )
         assert view._layout is not None
         view._shape = tuple(view._layout.shape)
         return view
@@ -116,14 +120,20 @@ class Tensor:
 
     def __repr__(self) -> str:
         status = ", closed" if self._storage is None else ""
-        return f"Tensor(shape={self.shape}, dtype=float32, device='gpu'{status})"
+        return (
+            f"Tensor(shape={self.shape}, dtype=float32, device='gpu'{status})"
+        )
 
     def __reduce_ex__(self, protocol):
         # Device pointers are process-local. Never pickle or duplicate an owner.
-        raise TypeError("cannot serialize GPU storage; download with tensor.numpy() first")
+        raise TypeError(
+            "cannot serialize GPU storage; download with tensor.numpy() first"
+        )
 
     def __array__(self, dtype=None, copy=None):
-        raise TypeError("implicit GPU transfer disabled; use tensor.numpy() to download")
+        raise TypeError(
+            "implicit GPU transfer disabled; use tensor.numpy() to download"
+        )
 
     def numpy(self) -> np.ndarray:
         """Download an independent, shape-preserving NumPy copy."""
@@ -240,7 +250,9 @@ class Tensor:
         from .._capi import tensor as native
         from .specs import fir
 
-        op, dims = fir(self.shape, taps.shape if isinstance(taps, Tensor) else None)
+        op, dims = fir(
+            self.shape, taps.shape if isinstance(taps, Tensor) else None
+        )
         source, weights = self._buffer(), taps._buffer()
         result, target = prepare_output(self.shape, out, source, weights)
         native.single(op, source, weights, target, left=dims)
@@ -258,7 +270,14 @@ class Tensor:
         """Centred two-pass variance along an axis."""
         from .scientific import variance
 
-        return variance(self, axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out)
+        return variance(
+            self,
+            axis,
+            ddof=ddof,
+            keepdims=keepdims,
+            parallel=parallel,
+            out=out,
+        )
 
     def std(
         self,
@@ -272,7 +291,14 @@ class Tensor:
         """Standard deviation over one axis, with a fused square root."""
         from .scientific import std
 
-        return std(self, axis, ddof=ddof, keepdims=keepdims, parallel=parallel, out=out)
+        return std(
+            self,
+            axis,
+            ddof=ddof,
+            keepdims=keepdims,
+            parallel=parallel,
+            out=out,
+        )
 
     def mean(
         self,
@@ -301,8 +327,12 @@ class Tensor:
             from .reductions import sum_axis
 
             if mode != "compensated":
-                raise ValueError("axis reductions support only compensated mode")
-            return sum_axis(self, axis, parallel=parallel, keepdims=keepdims, out=out)
+                raise ValueError(
+                    "axis reductions support only compensated mode"
+                )
+            return sum_axis(
+                self, axis, parallel=parallel, keepdims=keepdims, out=out
+            )
         if parallel or keepdims or out is not None:
             raise ValueError("parallel, keepdims and out require an axis")
         buf = self._buffer()
@@ -311,8 +341,12 @@ class Tensor:
 
             return float(sum_resident(buf, buf.nelem))
         if mode not in ("compensated", "tree"):
-            raise ValueError("mode must be 'compensated', 'tree' or 'reproducible'")
-        return reduce_sum_resident(buf, buf.nelem, compensated=mode == "compensated")
+            raise ValueError(
+                "mode must be 'compensated', 'tree' or 'reproducible'"
+            )
+        return reduce_sum_resident(
+            buf, buf.nelem, compensated=mode == "compensated"
+        )
 
 
 def prepare_output(
@@ -327,5 +361,7 @@ def prepare_output(
         raise ShapeError(f"expected out.shape={shape}, got {out.shape}")
     target = out._buffer()
     if any(target is source for source in inputs):
-        raise ShapeError("output must not alias an input, including through reshape")
+        raise ShapeError(
+            "output must not alias an input, including through reshape"
+        )
     return out, target

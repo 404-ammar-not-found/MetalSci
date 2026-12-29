@@ -1,11 +1,11 @@
 // Arithmetic smoke test: send arithmetic instructions to the GPU and verify the
 // results against a CPU reference. Exits non-zero on any mismatch.
 
-#include "metalsci/metal/metal_context.h"
-#include "metalsci/metal/metal_buffer.h"
 #include "metalsci/metal/kernel_library.h"
-#include "metalsci/runtime/dispatcher.h"
+#include "metalsci/metal/metal_buffer.h"
+#include "metalsci/metal/metal_context.h"
 #include "metalsci/ops/elementwise.h"
+#include "metalsci/runtime/dispatcher.h"
 
 #include <cmath>
 #include <cstdint>
@@ -15,7 +15,7 @@
 using namespace metalsci;
 
 int main() {
-  MetalContext& ctx = MetalContext::instance();
+  MetalContext &ctx = MetalContext::instance();
   std::printf("Metal device: %s\n\n", ctx.device_name().c_str());
 
   KernelLibrary lib(ctx);
@@ -26,8 +26,8 @@ int main() {
   std::vector<float> ha(n), hb(n), hc(n);
   for (int64_t i = 0; i < n; ++i) {
     ha[i] = static_cast<float>(i) * 0.5f - 100.0f;
-    hb[i] = static_cast<float>(n - i) * 0.25f + 1.0f;  // never 0 -> safe div
-    hc[i] = static_cast<float>(i % 200) / 100.0f - 1.0f;  // [-1, 1) -> safe exp
+    hb[i] = static_cast<float>(n - i) * 0.25f + 1.0f;    // never 0 -> safe div
+    hc[i] = static_cast<float>(i % 200) / 100.0f - 1.0f; // [-1, 1) -> safe exp
   }
   auto a = ctx.from_host(ha.data(), {n}, DType::F32);
   auto b = ctx.from_host(hb.data(), {n}, DType::F32);
@@ -36,18 +36,22 @@ int main() {
   int failures = 0;
   const float tol = 1e-5f;
 
-  auto check = [&](const char* name, const std::shared_ptr<MetalBuffer>& out,
+  auto check = [&](const char *name, const std::shared_ptr<MetalBuffer> &out,
                    auto ref) {
     disp.wait();
-    const float* ho = static_cast<const float*>(out->contents());
+    const float *ho = static_cast<const float *>(out->contents());
     double max_err = 0.0;
     for (int64_t i = 0; i < n; ++i) {
-      double e = std::fabs(static_cast<double>(ho[i]) - static_cast<double>(ref(i)));
-      if (e > max_err) max_err = e;
+      double e =
+          std::fabs(static_cast<double>(ho[i]) - static_cast<double>(ref(i)));
+      if (e > max_err)
+        max_err = e;
     }
     bool ok = max_err <= tol;
-    std::printf("  %-5s max_err=%.3e  %s\n", name, max_err, ok ? "PASS" : "FAIL");
-    if (!ok) ++failures;
+    std::printf("  %-5s max_err=%.3e  %s\n", name, max_err,
+                ok ? "PASS" : "FAIL");
+    if (!ok)
+      ++failures;
   };
 
   // Binary arithmetic instructions.
@@ -72,7 +76,8 @@ int main() {
   check("exp", elementwise_unary(ctx, lib, disp, UnaryOp::Exp, *c),
         [&](int64_t i) { return std::exp(hc[i]); });
 
-  std::printf("\n%s (%d failure%s)\n", failures ? "RESULT: FAIL" : "RESULT: PASS",
-              failures, failures == 1 ? "" : "s");
+  std::printf("\n%s (%d failure%s)\n",
+              failures ? "RESULT: FAIL" : "RESULT: PASS", failures,
+              failures == 1 ? "" : "s");
   return failures ? 1 : 0;
 }

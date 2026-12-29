@@ -27,7 +27,7 @@ import numpy as np
 from .optimize import curve_fit
 from .optimize._policy import _dimensions
 
-__all__ = ["fit_params"]
+__all__ = ("fit_params",)
 
 _NPARAMS = {"gaussian": 4, "exponential": 3}
 
@@ -60,16 +60,25 @@ def _host_fit(model, max_iter, x, y, initial):
         ys, ins = y.reshape(-1, s), initial.reshape(-1, n)
         params, ok = np.empty_like(ins), np.empty(len(ins), bool)
         for i, start in enumerate(ins):
-            r = curve_fit(model, xs[i], ys[i], start, max_iter=max_iter, backend="metal")
+            r = curve_fit(
+                model, xs[i], ys[i], start, max_iter=max_iter, backend="metal"
+            )
             params[i], ok[i] = r.params, r.converged
         params, ok = params.reshape(lead + (n,)), ok.reshape(lead)
-    return np.where(ok[..., None], params, np.float32(np.nan)).astype(np.float32)
+    return np.where(ok[..., None], params, np.float32(np.nan)).astype(
+        np.float32
+    )
 
 
 def _forward(model, x, y, initial, max_iter):
     out = jax.ShapeDtypeStruct(y.shape[:-1] + (_NPARAMS[model],), jnp.float32)
     return jax.pure_callback(
-        partial(_host_fit, model, max_iter), out, x, y, initial, vmap_method="expand_dims"
+        partial(_host_fit, model, max_iter),
+        out,
+        x,
+        y,
+        initial,
+        vmap_method="expand_dims",
     )
 
 
@@ -91,7 +100,9 @@ def _fit_bwd(model, max_iter, res, p_bar):
     def one(pi, yi, bi):
         h = jax.jacfwd(_stationarity, argnums=1)(model, pi, x, yi)
         v = jnp.linalg.solve(h, bi)
-        _, pull = jax.vjp(lambda xx, yy: _stationarity(model, pi, xx, yy), x, yi)
+        _, pull = jax.vjp(
+            lambda xx, yy: _stationarity(model, pi, xx, yy), x, yi
+        )
         return pull(-v)
 
     x_bar, y_bar = jax.vmap(one)(ps, ys, bars)

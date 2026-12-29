@@ -98,7 +98,9 @@ def fit_peaks(
     """
     if backend not in ("auto", "metal"):
         raise ValueError("fit_peaks supports auto or metal")
-    layout, initial = peak_layout(model, background, max_iter, n_peaks, initial, real)
+    layout, initial = peak_layout(
+        model, background, max_iter, n_peaks, initial, real
+    )
     k, fields, bg = layout.peaks, layout.fields, layout.background
     if initial is not None:
         initial = initial.astype(float, copy=False)
@@ -134,9 +136,13 @@ def fit_peaks(
         if initial is None:
             chunk = max(1, 1_000_000 // m)
             for i in range(0, batch, chunk):
-                shape[i : i + chunk] = _estimate(grid, data[i : i + chunk], k, model, bg == 2)
+                shape[i : i + chunk] = _estimate(
+                    grid, data[i : i + chunk], k, model, bg == 2
+                )
         else:
-            start = np.broadcast_to(initial, axes + (k, fields)).reshape(batch, k, fields)
+            start = np.broadcast_to(initial, axes + (k, fields)).reshape(
+                batch, k, fields
+            )
             p[:, :k] = start[..., 0] / scale / area_factor
             shape[..., 0] = (start[..., 1] - origin) / radius
             shape[..., 1:] = start[..., 2:] / radius
@@ -176,7 +182,9 @@ def fit_peaks(
         residuals = residuals * scale
         rss = np.sum(residuals**2, axis=1)
     for values in (centers, widths, amplitudes, coeff, rss):
-        status.reshape(-1)[~np.isfinite(values.reshape(batch, -1)).all(axis=1)] = 2
+        status.reshape(-1)[
+            ~np.isfinite(values.reshape(batch, -1)).all(axis=1)
+        ] = 2
     return PeakFitResult(
         centers.reshape(axes + (k,)),
         amplitudes.reshape(axes + (k,)),

@@ -37,7 +37,17 @@ def extended_metal_fit(
     if automatic:
         initial = np.clip(initial, *box)
     return metal_fit(
-        model, x, y, initial, max_iter, weights, box, covariance, absolute_sigma, loss, scale
+        model,
+        x,
+        y,
+        initial,
+        max_iter,
+        weights,
+        box,
+        covariance,
+        absolute_sigma,
+        loss,
+        scale,
     )
 
 
@@ -58,7 +68,9 @@ def metal_fit(
     batch, samples = math.prod(shape), y.shape[-1]
     if batch * max(samples, 36 if covariance else 32) > 2**31 - 1:
         raise ValueError("oversized batch")
-    x, y, initial = (np.ascontiguousarray(a, dtype=np.float32) for a in (x, y, initial))
+    x, y, initial = (
+        np.ascontiguousarray(a, dtype=np.float32) for a in (x, y, initial)
+    )
     params = np.empty_like(initial)
     rss = np.empty(shape, np.float32)
     status = np.empty(shape, np.int32)
@@ -104,4 +116,6 @@ def metal_fit(
         )
     if rc:
         raise RuntimeError(f"Metal curve fitting failed (rc={rc})")
-    return FitResult(params, rss, status, iterations, covariance=cov, objective=objective)
+    return FitResult(
+        params, rss, status, iterations, covariance=cov, objective=objective
+    )

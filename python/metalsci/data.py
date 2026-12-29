@@ -5,7 +5,15 @@ Cache dir: $METALMM_DATA_DIR or <repo>/data/mnist/.
 """
 
 from __future__ import annotations
-import gzip, os, struct, urllib.request
+
+import gzip
+from http.client import HTTPException
+import os
+from pathlib import Path
+import struct
+from tempfile import TemporaryDirectory
+import urllib.request
+
 import numpy as np
 
 _BASE = "https://storage.googleapis.com/cvdf-datasets/mnist/"
@@ -27,7 +35,9 @@ def _data_dir() -> str:
     d = os.environ.get("METALMM_DATA_DIR")
     if not d:
         # this file: <repo>/python/metalsci/data.py -> three dirnames to <repo>.
-        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        repo = os.path.dirname(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        )
         d = os.path.join(repo, "data", "mnist")
     os.makedirs(d, exist_ok=True)
     return d
@@ -35,15 +45,15 @@ def _data_dir() -> str:
 
 def _download(fname: str, dst: str):
     url = _BASE + fname
-    tmp = dst + ".part"
+    destination = Path(dst)
+    print(f"  downloading {url}")
     try:
-        print(f"  downloading {url}")
-        with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
-            f.write(r.read())
-        os.replace(tmp, dst)
-    except Exception as e:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        with TemporaryDirectory(dir=destination.parent) as staging:
+            tmp = Path(staging) / destination.name
+            with urllib.request.urlopen(url, timeout=60) as response:
+                tmp.write_bytes(response.read())
+            tmp.replace(destination)
+    except (OSError, HTTPException) as e:
         raise RuntimeError(
             f"Failed to download {url}: {e}\n"
             f"Check network access, or manually place {fname} in {os.path.dirname(dst)}"
@@ -73,7 +83,9 @@ def _get(key: str) -> np.ndarray:
     arr = _parse_idx(path)
     exp = _EXPECT[key]
     if arr.shape != exp:
-        raise ValueError(f"{key}: expected {exp}, got {arr.shape} (corrupt cache? delete {path})")
+        raise ValueError(
+            f"{key}: expected {exp}, got {arr.shape} (corrupt cache? delete {path})"
+        )
     if key.endswith("images"):
         return arr.astype(np.float32) / 255.0  # [N,784] in [0,1]
     return arr.astype(np.int32)  # [N]

@@ -75,8 +75,18 @@ def preprocess(y, weights, basis, height):
     degree = basis.shape[1] if basis is not None else 0
     return tuple(
         _kernel()(
-            inputs=[y, weights, basis if degree else weights, mx.array([height])],
-            template=[("N", n), ("W", weights.shape[0]), ("D", degree), ("THREADS", threads)],
+            inputs=[
+                y,
+                weights,
+                basis if degree else weights,
+                mx.array([height]),
+            ],
+            template=[
+                ("N", n),
+                ("W", weights.shape[0]),
+                ("D", degree),
+                ("THREADS", threads),
+            ],
             grid=(threads * (y.size // n), 1, 1),
             threadgroup=(threads, 1, 1),
             output_shapes=[y.shape, y.shape],

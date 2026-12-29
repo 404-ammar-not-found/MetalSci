@@ -37,7 +37,11 @@ def _environment():
 
 
 def _number(value):
-    return type(value) in (int, float) and 0 < value < 1e30 and math.isfinite(value)
+    return (
+        type(value) in (int, float)
+        and 0 < value < 1e30
+        and math.isfinite(value)
+    )
 
 
 def _summary(times):
@@ -48,7 +52,9 @@ def _summary(times):
 def _winner(cpu, metal):
     """Require a substantial lead outside both arms' typical timing noise."""
     if not all(
-        isinstance(t, list) and _MIN_REPS <= len(t) <= _MAX_REPS and all(map(_number, t))
+        isinstance(t, list)
+        and _MIN_REPS <= len(t) <= _MAX_REPS
+        and all(map(_number, t))
         for t in (cpu, metal)
     ) or len(cpu) != len(metal):
         raise ValueError("invalid paired fit timings")
@@ -60,11 +66,18 @@ def _winner(cpu, metal):
 
 
 def _valid_grid(batch, samples, minimum):
-    return batch > 0 and samples >= minimum and batch * max(samples, 32) <= 2**31 - 1
+    return (
+        batch > 0
+        and samples >= minimum
+        and batch * max(samples, 32) <= 2**31 - 1
+    )
 
 
 def _check_benchmark(args):
-    if not _MIN_REPS <= args.reps <= _MAX_REPS or not 1 <= args.max_iter <= _MAX_FIT_ITERATIONS:
+    if (
+        not _MIN_REPS <= args.reps <= _MAX_REPS
+        or not 1 <= args.max_iter <= _MAX_FIT_ITERATIONS
+    ):
         raise ValueError(
             f"need {_MIN_REPS}..{_MAX_REPS} repeats and 1..{_MAX_FIT_ITERATIONS} iterations"
         )
@@ -108,7 +121,9 @@ def _routes(profile):
         if (
             model not in ("gaussian", "exponential")
             or type(automatic) is not bool
-            or not all(type(n) is int and n > 0 for n in (batch, samples, limit))
+            or not all(
+                type(n) is int and n > 0 for n in (batch, samples, limit)
+            )
             or not _valid_grid(batch, samples, 4 if model == "gaussian" else 3)
             or limit > _MAX_FIT_ITERATIONS
             or key in routes
@@ -120,11 +135,17 @@ def _routes(profile):
 
 def _write_profile(path, records, seed):
     profile = dict(
-        schema=_SCHEMA, created=time.time(), environment=_environment(), seed=seed, records=records
+        schema=_SCHEMA,
+        created=time.time(),
+        environment=_environment(),
+        seed=seed,
+        records=records,
     )
     _routes(profile)
     data = json.dumps(profile, indent=2, allow_nan=False)
-    f = NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf8", delete=False)
+    f = NamedTemporaryFile(
+        dir=path.parent, mode="w", encoding="utf8", delete=False
+    )
     tmp = Path(f.name)
     try:
         with f:

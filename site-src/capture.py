@@ -31,7 +31,10 @@ def _versions() -> dict:
         "print(json.dumps(v))"
     )
     out = subprocess.run(
-        [sys.executable, "-c", code], check=True, capture_output=True, text=True
+        [sys.executable, "-c", code],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
     v = json.loads(out)
     v["python"] = platform.python_version()
@@ -49,7 +52,11 @@ def main(names: list[str]) -> int:
         script = EXAMPLES / f"{ex['id']}.py"
         print(f"running {script.name} ...", flush=True)
         r = subprocess.run(
-            [sys.executable, str(script)], capture_output=True, text=True, cwd=EXAMPLES, timeout=900
+            [sys.executable, str(script)],
+            capture_output=True,
+            text=True,
+            cwd=EXAMPLES,
+            timeout=900,
         )
         try:
             publish(script, r, env)

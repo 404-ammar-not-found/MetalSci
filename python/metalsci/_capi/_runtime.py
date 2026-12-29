@@ -21,7 +21,9 @@ def _find_dylib() -> str:
                 raise FileNotFoundError(f"{var}={override!r} does not exist")
             return override
 
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # .../metalsci
+    here = os.path.dirname(
+        os.path.dirname(os.path.abspath(__file__))
+    )  # .../metalsci
     repo_root = os.path.dirname(os.path.dirname(here))  # source checkout root
     candidates = [
         os.path.join(here, "libmetalsci.dylib"),  # bundled beside package

@@ -16,7 +16,7 @@ from ._validation import check_device, real_array, require_finite
 from .spatial import _matrix, _metric, _scores, cdist
 from .errors import ShapeError
 
-__all__ = ["emeans", "EMeansResult", "kmeans", "KMeansResult"]
+__all__ = ("emeans", "EMeansResult", "kmeans", "KMeansResult")
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,13 @@ def _seed_centers(data, rows, k, seed):
 
 
 def kmeans(
-    x: ArrayLike, k: int, *, initial=None, seed: int = 0, max_iter: int = 100, tol: float = 1e-4
+    x: ArrayLike,
+    k: int,
+    *,
+    initial=None,
+    seed: int = 0,
+    max_iter: int = 100,
+    tol: float = 1e-4,
 ) -> KMeansResult:
     """Full-batch Lloyd iterations with k-means++ seeds or explicit initial centers.
 
@@ -61,7 +67,9 @@ def kmeans(
     if data.ndim != 2 or not data.shape[1] or not 1 <= k <= len(data) <= 2**24:
         raise ShapeError("expected a matrix with 1 <= k <= rows <= 2**24")
     if max_iter < 1 or not math.isfinite(tol) or tol < 0:
-        raise ValueError("expected positive max_iter and finite nonnegative tol")
+        raise ValueError(
+            "expected positive max_iter and finite nonnegative tol"
+        )
     require_finite(data, "x")
     rows = _matrix(data)
     if initial is None:
@@ -79,7 +87,9 @@ def kmeans(
         counts = histogram(labels, k, tiled=True).numpy()
         sums = segment_sum(rows, labels, k, tiled=True).numpy()
         old = centers.copy()
-        np.divide(sums, counts[:, None], out=centers, where=counts[:, None] > 0)
+        np.divide(
+            sums, counts[:, None], out=centers, where=counts[:, None] > 0
+        )
         shift = np.subtract(centers, old, dtype=np.float64)
         if np.linalg.norm(shift, axis=1).max() <= tol:
             break
@@ -149,7 +159,9 @@ def emeans(
     data = real_array(x).astype(np.float64, copy=False)
     k, epochs = index(k), index(epochs)
     if data.ndim != 2 or not data.size or not 1 <= k <= len(data):
-        raise ShapeError("expected nonempty [samples, features] and 1 <= k <= samples")
+        raise ShapeError(
+            "expected nonempty [samples, features] and 1 <= k <= samples"
+        )
     require_finite(data, "x")
     if not 1 <= epochs < 2**63 or not 0 <= threshold < 1:
         raise ValueError("expected positive epochs and 0 <= threshold < 1")
@@ -162,7 +174,9 @@ def emeans(
     if batch < 1:
         raise ValueError("expected positive batch_size")
     if peak_step is None:
-        peak_step = min(1.0, 0.824 * k**-0.46 * batch**0.90 * n**-0.45 * epochs**-0.11)
+        peak_step = min(
+            1.0, 0.824 * k**-0.46 * batch**0.90 * n**-0.45 * epochs**-0.11
+        )
     if not 0 < peak_step <= 1:
         raise ValueError("expected 0 < peak_step <= 1")
     if device == "metal" and k > 2**24:
@@ -174,14 +188,29 @@ def emeans(
     centers = data[rng.choice(n, k, replace=False)]
     if device == "resident":
         centers, labels, revived = cluster.resident(
-            data, centers, batch, epochs, peak_step, threshold, rng, gpu_shuffle
+            data,
+            centers,
+            batch,
+            epochs,
+            peak_step,
+            threshold,
+            rng,
+            gpu_shuffle,
         )
         inertia = 0.0
         for start in range(0, n, batch):
-            diff = data[start : start + batch] - centers[labels[start : start + batch]]
+            diff = (
+                data[start : start + batch]
+                - centers[labels[start : start + batch]]
+            )
             inertia += float(np.sum(diff * diff))
         return EMeansResult(
-            centers * scale, labels, inertia * scale * scale, batch, peak_step, revived
+            centers * scale,
+            labels,
+            inertia * scale * scale,
+            batch,
+            peak_step,
+            revived,
         )
     counts = np.full(k, 1e-10)
     sums = centers * counts[:, None]
@@ -209,4 +238,6 @@ def emeans(
             revive,
             scale,
         )
-    return EMeansResult(centers * scale, labels, inertia, batch, peak_step, revivals)
+    return EMeansResult(
+        centers * scale, labels, inertia, batch, peak_step, revivals
+    )

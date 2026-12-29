@@ -47,7 +47,9 @@ class BoolTensor:
         return self._live().download(self.shape)
 
     def __bool__(self):
-        raise TypeError("mask truth is ambiguous; use where or download explicitly")
+        raise TypeError(
+            "mask truth is ambiguous; use where or download explicitly"
+        )
 
     def __array__(self, dtype=None, copy=None):
         raise TypeError("use numpy() explicitly")
@@ -102,7 +104,11 @@ def compare(a: Tensor, b: Tensor | Scalar, op: str) -> BoolTensor:
 
 
 def where(
-    mask: BoolTensor, a: Tensor | Scalar, b: Tensor | Scalar, *, out: Tensor | None = None
+    mask: BoolTensor,
+    a: Tensor | Scalar,
+    b: Tensor | Scalar,
+    *,
+    out: Tensor | None = None,
 ) -> Tensor:
     """Select float32 elements from equal-shaped tensors or scalar branches on device."""
     if not isinstance(mask, BoolTensor):

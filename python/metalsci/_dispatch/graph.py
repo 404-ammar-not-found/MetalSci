@@ -70,16 +70,26 @@ class Graph:
         self._count = self._compiled.count
         self._nodes.clear()
         del pins
-        self._tensors = list(dict.fromkeys(self._tensors[:-1])) + self._tensors[-1:]
+        self._tensors = (
+            list(dict.fromkeys(self._tensors[:-1])) + self._tensors[-1:]
+        )
 
     def _record(
-        self, op: int, a: Tensor, b: Tensor | None, shape: tuple[int, ...], out: Tensor, **params
+        self,
+        op: int,
+        a: Tensor,
+        b: Tensor | None,
+        shape: tuple[int, ...],
+        out: Tensor,
+        **params,
     ) -> Tensor:
         with self._lock:
             if self._closed or self._compiled is not None:
                 raise RuntimeError("graph closed or already executed")
             if len(self._nodes) >= 1024 or math.prod(shape) >= 2**32:
-                raise ShapeError("graph limited to 1024 nodes and uint32 element counts")
+                raise ShapeError(
+                    "graph limited to 1024 nodes and uint32 element counts"
+                )
             if not isinstance(out, Tensor):
                 raise TypeError("graph requires explicit Tensor destinations")
             left, right = a._buffer(), b._buffer() if b is not None else None
@@ -92,17 +102,32 @@ class Graph:
         """Record a two-dimensional MPS product."""
         dims = matrix_product(a.shape, b.shape)
         return self._record(
-            specs.MATMUL.opcode, a, b, (dims[0], dims[2]), out, **specs.matrix_instruction(dims)
+            specs.MATMUL.opcode,
+            a,
+            b,
+            (dims[0], dims[2]),
+            out,
+            **specs.matrix_instruction(dims),
         )
 
     def simpson(
-        self, x: Tensor, axis: int = -1, *, dx: float = 1.0, keepdims: bool = False, out: Tensor
+        self,
+        x: Tensor,
+        axis: int = -1,
+        *,
+        dx: float = 1.0,
+        keepdims: bool = False,
+        out: Tensor,
     ) -> Tensor:
         """Record compensated uniform-spacing Simpson quadrature."""
         _, shape, dims, step = specs.simpson(x.shape, axis, keepdims, dx)
-        return self._record(GraphOp.SIMPSON, x, None, shape, out, left=dims, scalar=step)
+        return self._record(
+            GraphOp.SIMPSON, x, None, shape, out, left=dims, scalar=step
+        )
 
-    def biquad(self, x: Tensor, coefficients: Tensor, *, out: Tensor) -> Tensor:
+    def biquad(
+        self, x: Tensor, coefficients: Tensor, *, out: Tensor
+    ) -> Tensor:
         """Record zero-state filtering with five normalised coefficients."""
         op, dims = specs.biquad(x.shape, coefficients.shape)
         return self._record(op, x, coefficients, x.shape, out, left=dims)
@@ -117,16 +142,29 @@ class Graph:
         batch, m, n = shape = specs.batch_product(a.shape, b.shape)
         spec = specs.SPECS["linalg.bmm"]
         return self._record(
-            spec.opcode, a, b, shape, out, flags=spec.flags, left=(m, a.shape[2], n, batch)
+            spec.opcode,
+            a,
+            b,
+            shape,
+            out,
+            flags=spec.flags,
+            left=(m, a.shape[2], n, batch),
         )
 
     def pointwise(
-        self, name: str, a: Tensor, b: Tensor | Scalar | None = None, *, out: Tensor
+        self,
+        name: str,
+        a: Tensor,
+        b: Tensor | Scalar | None = None,
+        *,
+        out: Tensor,
     ) -> Tensor:
         """Record unary, scalar-right or broadcast binary arithmetic."""
         op = specs.pointwise(name, b is not None).opcode
         if not isinstance(b, Tensor):
-            return self._record(op, a, None, a.shape, out, scalar=0 if b is None else scalar(b))
+            return self._record(
+                op, a, None, a.shape, out, scalar=0 if b is None else scalar(b)
+            )
         if a.shape == b.shape:
             return self._record(op, a, b, a.shape, out)
         shape = specs.broadcast(a.shape, b.shape)
@@ -187,18 +225,36 @@ class Graph:
     def _moments(self, x, axis, ddof, keepdims, root, parallel, *, out):
         plan = specs.moments(x.shape, axis, ddof, keepdims, root, parallel)
         return self._record(
-            plan.opcode, x, None, plan.shape, out, left=plan.dimensions, flags=plan.flags
+            plan.opcode,
+            x,
+            None,
+            plan.shape,
+            out,
+            left=plan.dimensions,
+            flags=plan.flags,
         )
 
     def trapezoid(
-        self, x: Tensor, axis: int = -1, *, out: Tensor, dx: float = 1.0, keepdims: bool = False
+        self,
+        x: Tensor,
+        axis: int = -1,
+        *,
+        out: Tensor,
+        dx: float = 1.0,
+        keepdims: bool = False,
     ) -> Tensor:
         """Record uniform-grid quadrature."""
         _, shape, dims = specs.reduction(x.shape, axis, keepdims)
         if dims[0] < 2:
             raise ShapeError("need at least two samples")
         return self._record(
-            specs.SPECS["trapezoid"].opcode, x, None, shape, out, left=dims, scalar=scalar(dx)
+            specs.SPECS["trapezoid"].opcode,
+            x,
+            None,
+            shape,
+            out,
+            left=dims,
+            scalar=scalar(dx),
         )
 
     def interp(self, q: Tensor, values: Tensor, *, out: Tensor) -> Tensor:
@@ -216,7 +272,9 @@ class Graph:
         if not self.node_count:
             raise ValueError("empty graph")
         if self._pending and not self._pending._waited:
-            raise RuntimeError("wait for the previous submission before replay")
+            raise RuntimeError(
+                "wait for the previous submission before replay"
+            )
         self._pending = None
         # Replacement calls need only the internal storage and new arguments.
         defaults = set(self._inputs) if inputs else set()
@@ -231,7 +289,7 @@ class Graph:
         if len(inputs) != len(self._inputs):
             raise ShapeError("expected all compiled graph inputs")
         replacements = []
-        for old, new in zip(self._inputs, inputs):
+        for old, new in zip(self._inputs, inputs, strict=True):
             if not isinstance(new, Tensor) or old.shape != new.shape:
                 raise ShapeError("expected matching resident input shapes")
             replacements.append(new._buffer())

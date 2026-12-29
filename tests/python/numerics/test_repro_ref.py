@@ -1,4 +1,5 @@
 """The pure-Python repro oracle (python/metalsci/repro_ref.py). CPU-only."""
+
 import importlib.util
 import math
 import pathlib
@@ -12,7 +13,9 @@ _PKG = pathlib.Path(__file__).resolve().parents[3] / "python" / "metalsci"
 
 def _load(name):
     # Load by path so this test never needs the dylib (metalsci/__init__ loads it).
-    spec = importlib.util.spec_from_file_location(f"_jm_{name}", _PKG / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(
+        f"_jm_{name}", _PKG / f"{name}.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = mod
     spec.loader.exec_module(mod)
@@ -55,11 +58,13 @@ def test_correctly_rounded(kind):
     rng = np.random.default_rng(5)
     for seed in range(20):
         if kind == "random":
-            x = (rng.standard_normal(1000) * 2.0 ** rng.integers(-30, 30, 1000)).astype(np.float32)
+            x = (
+                rng.standard_normal(1000) * 2.0 ** rng.integers(-30, 30, 1000)
+            ).astype(np.float32)
         else:
             x = oracles.adversarial_sum(1000, seed=seed)
         got, want = ref.repro_sum(x), oracles.correctly_rounded_f32(x)
-        assert _bits(got) == _bits(want)     # 0 ulp (plan: <= 2 ulp)
+        assert _bits(got) == _bits(want)  # 0 ulp (plan: <= 2 ulp)
 
 
 @pytest.mark.parametrize("kind", oracles.ADVERSARIAL_KINDS)
@@ -85,19 +90,22 @@ def test_zero_and_subnormal_rules():
 def test_dot_exact():
     rng = np.random.default_rng(8)
     from fractions import Fraction
+
     for _ in range(5):
         x = rng.standard_normal(500).astype(np.float32)
         y = rng.standard_normal(500).astype(np.float32)
-        exact = sum(Fraction(float(a)) * Fraction(float(b)) for a, b in zip(x, y))
+        exact = sum(
+            Fraction(float(a)) * Fraction(float(b)) for a, b in zip(x, y)
+        )
         got = ref.repro_dot(x, y)
         want = oracles._round_fraction_to_f32(exact)
         assert _bits(got) == _bits(want)
 
 
 def test_df64_collapse():
-    acc = ref.accumulate(np.array([1.0, 2.0 ** -30, 2.0 ** -50], np.float32))
+    acc = ref.accumulate(np.array([1.0, 2.0**-30, 2.0**-50], np.float32))
     hi, lo = ref.to_df64(acc)
-    assert hi == 1.0 and float(lo) == 2.0 ** -30 + 2.0 ** -50
+    assert hi == 1.0 and float(lo) == 2.0**-30 + 2.0**-50
 
 
 def test_refuted_binned_k3_is_not_accurate():
@@ -107,7 +115,7 @@ def test_refuted_binned_k3_is_not_accurate():
     exact = float(oracles.exact_sum(x))
     rng = np.random.default_rng(10)
     b = ref.binned_sum(x)
-    assert ref.binned_sum(rng.permutation(x)) == b                # reproducible ...
-    ulp = math.ulp(float(np.float32(exact))) * 2.0 ** 29          # f32 ulp at |exact|
-    assert abs(b - exact) > 2 * ulp                               # ... but not accurate
+    assert ref.binned_sum(rng.permutation(x)) == b  # reproducible ...
+    ulp = math.ulp(float(np.float32(exact))) * 2.0**29  # f32 ulp at |exact|
+    assert abs(b - exact) > 2 * ulp  # ... but not accurate
     assert _bits(ref.repro_sum(x)) == _bits(oracles.correctly_rounded_f32(x))

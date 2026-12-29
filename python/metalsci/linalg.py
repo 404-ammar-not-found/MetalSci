@@ -35,9 +35,14 @@ from ._core.views import StridedView
 from ._capi import tensor as _native
 from .errors import BackendError, ExecutionError, ShapeError
 from .refine import solve
-from ._dispatch.dense import norm, solve_triangular, residual, refine as _refine
+from ._dispatch.dense import (
+    norm,
+    solve_triangular,
+    residual,
+    refine as _refine,
+)
 
-__all__ = [
+__all__ = (
     "matmul",
     "bmm",
     "qr",
@@ -74,7 +79,7 @@ __all__ = [
     "batched_solve",
     "batched_solve_cpu",
     "batched_solve_resident",
-]
+)
 
 DEVICES = tuple(_BACKENDS)
 
@@ -87,7 +92,9 @@ def _host_matrix(a):
         raise ShapeError("expected nonempty numeric matrices")
     if not np.isfinite(x).all():
         raise ValueError("nonfinite matrix")
-    return x.astype(np.complex128 if x.dtype.kind == "c" else np.float64, copy=False)
+    return x.astype(
+        np.complex128 if x.dtype.kind == "c" else np.float64, copy=False
+    )
 
 
 def _small_factors(x: Tensor, symmetric: bool) -> tuple[Tensor, Tensor]:
@@ -95,11 +102,20 @@ def _small_factors(x: Tensor, symmetric: bool) -> tuple[Tensor, Tensor]:
 
     if not isinstance(x, Tensor):
         raise TypeError("expected a resident float32 Tensor")
-    if x.ndim not in (2, 3) or not 2 <= x.shape[-1] <= 8 or x.shape[-2] != x.shape[-1]:
+    if (
+        x.ndim not in (2, 3)
+        or not 2 <= x.shape[-1] <= 8
+        or x.shape[-2] != x.shape[-1]
+    ):
         raise ShapeError("expected [B,N,N] or [N,N] with 2 <= N <= 8")
     source = x._buffer()
-    first, second = Tensor(x.shape[:-1] if symmetric else x.shape), Tensor(x.shape)
-    small_factors(symmetric, x.shape[-1], source, first._buffer(), second._buffer())
+    first, second = (
+        Tensor(x.shape[:-1] if symmetric else x.shape),
+        Tensor(x.shape),
+    )
+    small_factors(
+        symmetric, x.shape[-1], source, first._buffer(), second._buffer()
+    )
     return first, second
 
 
@@ -141,7 +157,9 @@ def _dense_factor(x, mode, rhs=None, rcond=None):
             or rhs.ndim not in (x.ndim - 1, x.ndim)
             or rhs.shape[: x.ndim - 1] != x.shape[:-1]
         ):
-            raise ShapeError("expected a matching RHS vector or matrix per system")
+            raise ShapeError(
+                "expected a matching RHS vector or matrix per system"
+            )
         tail = rhs.shape[x.ndim - 1 :]
     if mode == 3 and (m, n) != (2, 2):
         raise ShapeError("general eigenpairs require real 2x2 matrices")
@@ -192,7 +210,9 @@ def batched_svd(x: Tensor) -> tuple[Tensor, Tensor, Tensor]:
     return _dense_factor(x, 1)
 
 
-def batched_lstsq(x: Tensor, b: Tensor, *, rcond: float | None = None) -> Tensor:
+def batched_lstsq(
+    x: Tensor, b: Tensor, *, rcond: float | None = None
+) -> Tensor:
     """Resident truncated-SVD least squares for vector or matrix RHS, including wide systems."""
     return _dense_factor(x, 5, b, rcond)[0]
 
@@ -204,7 +224,12 @@ def _pivoted(x, panel, inverse, out):
 
     if not isinstance(x, Tensor):
         raise TypeError("expected a resident float32 tensor")
-    if x.ndim not in (2, 3) or x.shape[-2] != x.shape[-1] or x.shape[-1] > 512 or x.size >= 2**32:
+    if (
+        x.ndim not in (2, 3)
+        or x.shape[-2] != x.shape[-1]
+        or x.shape[-1] > 512
+        or x.size >= 2**32
+    ):
         raise ShapeError("expected square matrices of order 1–512")
     panel = index(panel)
     if not 1 <= panel <= 32:
@@ -213,7 +238,14 @@ def _pivoted(x, panel, inverse, out):
     result, target = prepare_output(x.shape, out, source)
     packed = Tensor(x.shape) if inverse else result
     perm = IntTensor(x.shape[:-1])
-    pivoted(x.shape[-1], panel, source, packed._buffer(), perm._live(), target if inverse else None)
+    pivoted(
+        x.shape[-1],
+        panel,
+        source,
+        packed._buffer(),
+        perm._live(),
+        target if inverse else None,
+    )
     return result if inverse else (packed, perm)
 
 
@@ -261,24 +293,26 @@ def tall_qr(a, *, block_rows=4096):
     q = np.empty_like(x)
     factors = []
     for start in range(0, len(x), block_rows):
-        block = x[start:start+block_rows]
+        block = x[start : start + block_rows]
         local, r = np.linalg.qr(block)
-        q[start:start+len(block), :len(r)] = local
+        q[start : start + len(block), : len(r)] = local
         factors.append(r)
     rotation, r = np.linalg.qr(np.vstack(factors))
     offset = 0
     for i, factor in enumerate(factors):
         start = i * block_rows
-        block = q[start:start+block_rows]
+        block = q[start : start + block_rows]
         size = len(factor)
-        block[:] = block[:, :size] @ rotation[offset:offset+size]
+        block[:] = block[:, :size] @ rotation[offset : offset + size]
         offset += size
     return q, r
 
 
 def svd(a, *, full_matrices=False, compute_uv=True):
     """Host LAPACK SVD, with reduced factors by default."""
-    return np.linalg.svd(_host_matrix(a), full_matrices=full_matrices, compute_uv=compute_uv)
+    return np.linalg.svd(
+        _host_matrix(a), full_matrices=full_matrices, compute_uv=compute_uv
+    )
 
 
 def eigh(a, *, lower=True):
@@ -297,16 +331,24 @@ def lstsq(a, b, *, rcond=None):
     if getattr(b, "device", None) == "gpu":
         raise TypeError("host LAPACK requires explicit .numpy()")
     rhs = np.asarray(b)
-    if matrix.ndim != 2 or rhs.ndim not in (1, 2) or rhs.shape[0] != matrix.shape[0]:
+    if (
+        matrix.ndim != 2
+        or rhs.ndim not in (1, 2)
+        or rhs.shape[0] != matrix.shape[0]
+    ):
         raise ShapeError("expected (M,N) and (M,) or (M,K)")
     if rhs.dtype.kind not in "iufc" or not np.isfinite(rhs).all():
         raise ValueError("expected finite numeric right-hand side")
     return np.linalg.lstsq(
-        matrix, rhs.astype(np.complex128 if rhs.dtype.kind == "c" else np.float64), rcond=rcond
+        matrix,
+        rhs.astype(np.complex128 if rhs.dtype.kind == "c" else np.float64),
+        rcond=rcond,
     )
 
 
-def solve_spd(a: Tensor, b: Tensor, *, steps: int = 2, parallel: bool = False) -> Tensor:
+def solve_spd(
+    a: Tensor, b: Tensor, *, steps: int = 2, parallel: bool = False
+) -> Tensor:
     """Resident float32 SPD solve with fixed corrections, not a float64 convergence guarantee."""
     if not isinstance(a, Tensor) or not isinstance(b, Tensor):
         raise TypeError("expected two resident tensors")
@@ -335,7 +377,9 @@ def cholesky(a, device: str = "auto", *, out: Tensor | None = None):
     if info < 0:
         raise ExecutionError("resident Cholesky failed")
     if info:
-        raise np.linalg.LinAlgError(f"matrix is not positive definite (column {info})")
+        raise np.linalg.LinAlgError(
+            f"matrix is not positive definite (column {info})"
+        )
     return out
 
 
@@ -363,14 +407,22 @@ def batched_solve(
         or A.size >= 2**32
         or rhs.shape != A.shape[:2]
     ):
-        raise ShapeError("expected A[batch,n,n], rhs[batch,n], 2 <= n <= 8 and uint32 counts")
+        raise ShapeError(
+            "expected A[batch,n,n], rhs[batch,n], 2 <= n <= 8 and uint32 counts"
+        )
     batch, n = rhs.shape
     left, right = A._buffer(), rhs._buffer()
     out, target = prepare_output(rhs.shape, out, left, right)
     piv = Tensor((batch,)) if return_pivmin else None
     try:
         batched_solve_resident(
-            left, right, target, batch, n, piv._buffer() if piv is not None else None, spd
+            left,
+            right,
+            target,
+            batch,
+            n,
+            piv._buffer() if piv is not None else None,
+            spd,
         )
     except RuntimeError as exc:
         raise ExecutionError("resident batched solve failed") from exc
@@ -386,7 +438,11 @@ def explain_matmul(
     a: Tensor | StridedView, b: Tensor | StridedView, *, device: str = "auto"
 ) -> dict:
     """Describe resident dispatch from metadata without executing a kernel."""
-    if isinstance(a, Tensor) and isinstance(b, Tensor) and a.ndim == b.ndim == 3:
+    if (
+        isinstance(a, Tensor)
+        and isinstance(b, Tensor)
+        and a.ndim == b.ndim == 3
+    ):
         from ._core.specs import batch_product
 
         check_device(device, ("auto", "gpu", "mps"))
@@ -406,7 +462,9 @@ def explain_matmul(
         "dtype": a.dtype.name,
         "backend": plan.backend,
         "available": RESIDENT_MATMUL,
-        "reason": "resident GPU default" if device in ("auto", "gpu") else "explicit backend",
+        "reason": "resident GPU default"
+        if device in ("auto", "gpu")
+        else "explicit backend",
     }
 
 
@@ -453,8 +511,14 @@ def matmul(a, b, device: str = "auto", *, out: Tensor | None = None):
     if isinstance(a, ComplexTensor) or isinstance(b, ComplexTensor):
         check_device(device, ("auto", "gpu", "mps"))
         return ComplexTensor.product(a, b, out=out)
-    if isinstance(a, (Tensor, StridedView)) or isinstance(b, (Tensor, StridedView)):
-        if isinstance(a, Tensor) and isinstance(b, Tensor) and a.ndim == b.ndim == 3:
+    if isinstance(a, (Tensor, StridedView)) or isinstance(
+        b, (Tensor, StridedView)
+    ):
+        if (
+            isinstance(a, Tensor)
+            and isinstance(b, Tensor)
+            and a.ndim == b.ndim == 3
+        ):
             check_device(device, ("auto", "gpu", "mps"))
             return bmm(a, b, out=out)
         return plan_for(a, b, device).execute(a, b, out=out)
@@ -465,7 +529,9 @@ def matmul(a, b, device: str = "auto", *, out: Tensor | None = None):
     except ModuleNotFoundError as exc:
         if exc.name not in ("jax", "jax.numpy"):
             raise
-        raise ImportError("matmul requires JAX; install metalsci[jax]") from exc
+        raise ImportError(
+            "matmul requires JAX; install metalsci[jax]"
+        ) from exc
 
     check_device(device, DEVICES)
     backend = _BACKENDS[device]

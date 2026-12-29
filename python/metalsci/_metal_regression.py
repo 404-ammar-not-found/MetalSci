@@ -22,8 +22,12 @@ def result(x):
 
 def fit_linear(model, X, y, alpha):
     if not np.isscalar(alpha) or not 0 <= alpha < np.inf or model.positive:
-        raise ValueError("expected scalar nonnegative alpha and unconstrained coefficients")
-    x, targets = validate_data(model, X, y, dtype=float, multi_output=True, y_numeric=True)
+        raise ValueError(
+            "expected scalar nonnegative alpha and unconstrained coefficients"
+        )
+    x, targets = validate_data(
+        model, X, y, dtype=float, multi_output=True, y_numeric=True
+    )
     targets = real_array(targets).astype(float, copy=False)
     require_finite(targets, "targets")
     if model.fit_intercept:
@@ -46,9 +50,13 @@ def fit_linear(model, X, y, alpha):
             else np.linalg.qr(x)
         )
         cross = result(tensor(q).view().T @ rhs)
-        coef, _, model.rank_, model.singular_ = np.linalg.lstsq(r, cross, rcond=None)
+        coef, _, model.rank_, model.singular_ = np.linalg.lstsq(
+            r, cross, rcond=None
+        )
     model.coef_ = coef.T if targets.ndim == 2 else coef[:, 0]
-    model.intercept_ = offset - model.coef_ @ center if model.fit_intercept else 0.0
+    model.intercept_ = (
+        offset - model.coef_ @ center if model.fit_intercept else 0.0
+    )
     return model
 
 
@@ -76,7 +84,9 @@ def fit_logistic(model, X, y, l2):
         loss = (normalizer - scores[rows, codes]).sum()
         errors = np.exp(scores - normalizer[:, None])
         errors[rows, codes] -= 1
-        gradient = result(transposed @ tensor(errors[:, -width:])).astype(float)
+        gradient = result(transposed @ tensor(errors[:, -width:])).astype(
+            float
+        )
         gradient[:n] += l2 * weights[:n]
         return loss + 0.5 * l2 * np.sum(weights[:n] ** 2), gradient.ravel()
 

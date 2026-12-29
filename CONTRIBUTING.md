@@ -27,7 +27,9 @@ Run these commands after the editable install above. Tests, examples and benchma
 import the installed package; do not prepend `python/` to `sys.path`.
 
 ```bash
-uvx ruff check python tests/python examples benchmarks tools
+uvx ruff@0.17.8 check python tests/python tools benchmarks examples site-src
+uvx ruff@0.17.8 format --check python tests/python tools benchmarks examples site-src
+git ls-files -z '*.cpp' '*.h' '*.mm' | xargs -0 uvx --from clang-format==20.1.8 clang-format --dry-run --Werror
 ctest --test-dir build --output-on-failure     # C++ kernels + runtime + MLP
 .venv/bin/python -m pytest tests/python
 METALSCI_PERF=1 .venv/bin/python -m pytest tests/python -m perf
@@ -92,6 +94,34 @@ The local numerics gate uses `--check` to reject stale output. See the
 - Keep wheel tooling in `tools/packaging/`, verification in `tools/quality/`
   and repository audits in `tools/maintenance/`.
 
+## Python and C++ conventions
+
+- Follow [PEP 8](https://peps.python.org/pep-0008/): four spaces and a 79-column
+  code target. Keep literal data, URLs and diagnostics intact when wrapping
+  would change their meaning. Use Ruff for formatting and lint checks.
+  Declare public names as a literal tuple. Use mutable collections for actual
+  accumulation, not fixed declarations. Use [strict zip](https://peps.python.org/pep-0618/)
+  for parallel sequences that must have the same length.
+- Check array lengths and ranks before packing ctypes arguments. Keep native
+  checks too: C++ callers do not go through Python. Test malformed inputs as
+  well as valid numerical results.
+- Use context managers for temporary resources. Stage a replacement in the
+  destination filesystem, close it before publishing and preserve the previous
+  file on failure. Catch the errors you can handle, retaining the original cause.
+- Follow the [LLVM Coding Standards](https://llvm.org/docs/CodingStandards.html)
+  for C++ and Objective-C++: two spaces, 80 columns, attached braces and
+  descriptive names. Use clang-format with the repository LLVM preset. Preserve
+  existing public spelling and ABI, and match neighbouring names when extending
+  existing code. The generated contracts and captured website examples are
+  verified separately; do not reformat them by hand.
+- Follow the [C++ Core Guidelines on resource management](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#S-resource).
+  Use automatic owners internally. At the C interface, pair every transferred
+  owning handle with an explicit release operation and keep exceptions in C++.
+- Initialise a cached kernel library in one function-local static declaration:
+  `static KernelLibrary lib(ctx, "name", source);` or
+  `static KernelLibrary lib(ctx, register_kernels);`. Failed construction releases
+  partially registered modules and the next call retries automatically.
+
 ## Adding a kernel (the golden path)
 
 Every new op lands with a numeric test **first**. Pick the same [domain](kernels/README.md)
@@ -109,7 +139,7 @@ for shader, wrapper and tests. Run one domain with e.g.
    file to `TEST_SRCS` in `CMakeLists.txt` if it's new.
 4. Tolerances: `1e-6` for `+ − × ÷` (safe-math is bit-exact), `1e-4` for `exp`/`log`.
 
-## Conventions
+## Runtime and packaging contracts
 
 - **C++/ObjC++17**, namespace `metalsci`, PIMPL for headers that must stay pure C++
   (so they can be included from `.cc` translation units). No exceptions across the C

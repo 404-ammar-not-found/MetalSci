@@ -30,7 +30,9 @@ class _Value:
     @property
     def shape(self):
         if _dynamic.get():
-            raise TypeError("dynamic expressions cannot inspect concrete shapes")
+            raise TypeError(
+                "dynamic expressions cannot inspect concrete shapes"
+            )
         return self._dims
 
     def _binary(self, op, other):
@@ -88,20 +90,28 @@ class _Value:
         if not isinstance(other, _Value):
             raise TypeError("pass matrix operands as explicit graph inputs")
         if len(self._dims) == len(other._dims) == 3:
-            return _Value(specs.batch_product(self._dims, other._dims), "bmm", (self, other))
+            return _Value(
+                specs.batch_product(self._dims, other._dims),
+                "bmm",
+                (self, other),
+            )
         m, _, n = matrix_product(self._dims, other._dims)
         return _Value((m, n), "matmul", (self, other))
 
     def std(self, axis, *, ddof=0, keepdims=False, parallel=False):
         plan = specs.moments(self._dims, axis, ddof, keepdims, True, parallel)
         return _Value(
-            plan.shape, "std", (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel))
+            plan.shape,
+            "std",
+            (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel)),
         )
 
     def variance(self, axis, *, ddof=0, keepdims=False, parallel=False):
         plan = specs.moments(self._dims, axis, ddof, keepdims, False, parallel)
         return _Value(
-            plan.shape, "variance", (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel))
+            plan.shape,
+            "variance",
+            (self, plan.axis, plan.ddof, bool(keepdims), bool(parallel)),
         )
 
     def biquad(self, coefficients):
@@ -114,7 +124,11 @@ class _Value:
         return _Value(result, "simpson", (self, axis, step, bool(keepdims)))
 
     def fir(self, taps):
-        specs.fir(self._dims, taps._dims if isinstance(taps, _Value) else None, tracing=True)
+        specs.fir(
+            self._dims,
+            taps._dims if isinstance(taps, _Value) else None,
+            tracing=True,
+        )
         return _Value(self._dims, "fir", (self, taps))
 
     def _axis(self, axis, mean, keepdims):
@@ -128,16 +142,22 @@ class _Value:
         return self._axis(axis, True, keepdims)
 
 
-def specialise(root: _Value, old: list[_Value], symbols: list[_Value]) -> _Value:
+def specialise(
+    root: _Value, old: list[_Value], symbols: list[_Value]
+) -> _Value:
     """Reinfer all dimensions and validate constraints before lowering a dynamic trace."""
-    values = dict(zip(old, symbols))
+    values = dict(zip(old, symbols, strict=True))
     for node in _order(root):
-        args = tuple(values[x] if isinstance(x, _Value) else x for x in node.args)
+        args = tuple(
+            values[x] if isinstance(x, _Value) else x for x in node.args
+        )
         a = args[0]
         if node.op == "reduce":
             result = a._axis(*args[1:])
         elif node.op in ("std", "variance"):
-            result = getattr(a, node.op)(args[1], ddof=args[2], keepdims=args[3], parallel=args[4])
+            result = getattr(a, node.op)(
+                args[1], ddof=args[2], keepdims=args[3], parallel=args[4]
+            )
         elif node.op == "simpson":
             result = a.simpson(args[1], dx=args[2], keepdims=args[3])
         elif node.op == "biquad":
@@ -169,5 +189,9 @@ def _order(root: _Value) -> list[_Value]:
             order.append(node)
         else:
             stack.append((node, True))
-            stack.extend((a, False) for a in reversed(node.args) if isinstance(a, _Value))
+            stack.extend(
+                (a, False)
+                for a in reversed(node.args)
+                if isinstance(a, _Value)
+            )
     return order

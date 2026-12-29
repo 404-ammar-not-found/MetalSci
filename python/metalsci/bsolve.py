@@ -41,7 +41,7 @@ from __future__ import annotations
 
 from functools import cache, partial
 
-__all__ = ["solve", "solve_with_pivmin", "available", "MAX_N", "FFI_TARGET"]
+__all__ = ("solve", "solve_with_pivmin", "available", "MAX_N", "FFI_TARGET")
 
 MAX_N = 8
 FFI_TARGET = "metalsci_batched_solve"
@@ -51,7 +51,9 @@ def _import_jax():
     try:
         import jax  # noqa: F401
         import jax.numpy  # noqa: F401
-    except ImportError as e:  # pragma: no cover - exercised in a subprocess test
+    except (
+        ImportError
+    ) as e:  # pragma: no cover - exercised in a subprocess test
         raise ImportError(
             "metalsci.bsolve needs JAX at call time (it is not needed to import the "
             "module). Install it with: uv pip install 'jax[cpu]'"
@@ -112,7 +114,9 @@ def _core():
     def bwd(spd, res, cts):
         A, x = res
         x_bar, _piv_bar = cts  # pivmin is a flag: no gradient flows through it
-        b_bar, _ = _ffi_solve(A, x_bar, spd=spd, transpose=True)  # A^-T x_bar on the GPU
+        b_bar, _ = _ffi_solve(
+            A, x_bar, spd=spd, transpose=True
+        )  # A^-T x_bar on the GPU
         A_bar = -b_bar[..., :, None] * x[..., None, :]
         return A_bar, b_bar
 
@@ -142,14 +146,22 @@ def _prepare(A, b):
             raise ValueError(f"B must be [..., {n}, k], got {b.shape}")
         lead = jnp.broadcast_shapes(A.shape[:-2], b.shape[:-2])
         k = b.shape[-1]
-        bv = jnp.swapaxes(jnp.broadcast_to(b, lead + (n, k)), -1, -2)  # [..., k, n]
-        Av = jnp.broadcast_to(A[..., None, :, :], lead + (k, n, n))  # [..., k, n, n]
+        bv = jnp.swapaxes(
+            jnp.broadcast_to(b, lead + (n, k)), -1, -2
+        )  # [..., k, n]
+        Av = jnp.broadcast_to(
+            A[..., None, :, :], lead + (k, n, n)
+        )  # [..., k, n, n]
         return Av, bv, True
     if b.ndim == A.ndim - 1:  # vector RHS [..., n]
         if b.shape[-1] != n:
             raise ValueError(f"b must be [..., {n}], got {b.shape}")
         lead = jnp.broadcast_shapes(A.shape[:-2], b.shape[:-1])
-        return (jnp.broadcast_to(A, lead + (n, n)), jnp.broadcast_to(b, lead + (n,)), False)
+        return (
+            jnp.broadcast_to(A, lead + (n, n)),
+            jnp.broadcast_to(b, lead + (n,)),
+            False,
+        )
     raise ValueError(
         f"b must have rank A.ndim-1 (vector) or A.ndim (matrix); got A {A.shape}, b {b.shape}"
     )
@@ -168,7 +180,11 @@ def solve_with_pivmin(A, b, *, spd: bool = False):
     x, piv = _core()(Av, bv, bool(spd))
     if matrix:
         x = jnp.swapaxes(x, -1, -2)
-        piv = piv[..., 0] if piv.shape[-1] > 0 else jnp.ones(piv.shape[:-1], jnp.float32)
+        piv = (
+            piv[..., 0]
+            if piv.shape[-1] > 0
+            else jnp.ones(piv.shape[:-1], jnp.float32)
+        )
     return x, piv
 
 

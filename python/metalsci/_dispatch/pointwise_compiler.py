@@ -12,8 +12,19 @@ from .._core.empty import EmptyTensor
 from .._core.long import LongTensor
 from .._core.packed import PackedTensor, promote
 from .._core.tensor import Tensor
-from ..dtypes import PackedDType, _promote, float32, int32, int64, result_type, weak_scalar
-from .._core.specs import broadcast as broadcast_shape, reduction as reduction_shape
+from ..dtypes import (
+    PackedDType,
+    _promote,
+    float32,
+    int32,
+    int64,
+    result_type,
+    weak_scalar,
+)
+from .._core.specs import (
+    broadcast as broadcast_shape,
+    reduction as reduction_shape,
+)
 from ..errors import ShapeError
 
 
@@ -28,7 +39,9 @@ class _Operand:
         if isinstance(rhs, _Reduction):
             raise TypeError("sum must be terminal")
         other = rhs if isinstance(rhs, _Operand) else _Operand(-1, rhs)
-        return _Operand(op, children=(other, self) if reverse else (self, other))
+        return _Operand(
+            op, children=(other, self) if reverse else (self, other)
+        )
 
     def __add__(self, rhs):
         return self._binary(rhs, 9)
@@ -111,7 +124,9 @@ def _encode(root, dag: bool):
 
     visit(root)
     if shared and not dag:
-        raise ValueError("shared intermediates require dag=True or compile_graph")
+        raise ValueError(
+            "shared intermediates require dag=True or compile_graph"
+        )
     slots: dict[int, int] = {}
 
     def emit(node):
@@ -147,6 +162,26 @@ def _program(arity, dtype, instructions):
     return Expression(arity, codes, bits)
 
 
+def _stage(node, inline, slots, dtype):
+    operands, instructions = [], []
+
+    def emit(child):
+        if child.op == -1:
+            instructions.append((8, child.value))
+        elif id(child) in inline:
+            for c in child.children:
+                emit(c)
+            instructions.append((child.op, 0))
+        else:
+            source = slots[id(child)] if child.children else -1 - child.op
+            if source not in operands:
+                operands.append(source)
+            instructions.append((operands.index(source), 0))
+
+    emit(node)
+    return _program(len(operands), dtype, instructions), operands
+
+
 def _stages(root, dtype, arity):
     # Inline single-use producers only. A cut leaves one value for a later
     # stage; shared producers are never copied into two instruction streams.
@@ -162,36 +197,25 @@ def _stages(root, dtype, arity):
         for child in leaves:
             if len(inline) == 15:
                 break
-            external = {id(c) for c in leaves if c.op != -1 and id(c) not in inline}
+            external = {
+                id(c) for c in leaves if c.op != -1 and id(c) not in inline
+            }
             if len(external) >= 8:
                 break
             if child.children and uses[id(child)] == 1:
                 inline.add(id(child))
                 leaves.extend(child.children)
         groups[id(node)] = inline
-        cuts.update(id(c) for c in leaves if c.children and id(c) not in inline)
+        cuts.update(
+            id(c) for c in leaves if c.children and id(c) not in inline
+        )
     stages, slots = [], {}
     for node in order:
         if id(node) not in cuts:
             continue
-        operands, instructions = [], []
-
-        def emit(child):
-            if child.op == -1:
-                instructions.append((8, child.value))
-            elif id(child) in groups[id(node)]:
-                for c in child.children:
-                    emit(c)
-                instructions.append((child.op, 0))
-            else:
-                source = slots[id(child)] if child.children else -1 - child.op
-                if source not in operands:
-                    operands.append(source)
-                instructions.append((operands.index(source), 0))
-
-        emit(node)
+        stage = _stage(node, groups[id(node)], slots, dtype)
         slots[id(node)] = len(stages)
-        stages.append((_program(len(operands), dtype, instructions), operands))
+        stages.append(stage)
     return Stages(arity, stages)
 
 
@@ -199,8 +223,14 @@ _DENSE = (Tensor, IntTensor, LongTensor, PackedTensor, EmptyTensor)
 
 
 def _validate_inputs(args, out, dag):
-    if not args or (len(args) > 8 and not dag) or not all(isinstance(x, _DENSE) for x in args):
-        raise TypeError("expected dense resident arguments; use dag=True for more than eight")
+    if (
+        not args
+        or (len(args) > 8 and not dag)
+        or not all(isinstance(x, _DENSE) for x in args)
+    ):
+        raise TypeError(
+            "expected dense resident arguments; use dag=True for more than eight"
+        )
     if out is not None:
         if not isinstance(out, _DENSE):
             raise TypeError("expected resident output")
@@ -248,13 +278,24 @@ def _execute(program, args, shape, dtype, reduction, destination):
         out = IntTensor(shape)
     else:
         out = Tensor(shape)
-    buffers = [x._buffer() if isinstance(x, Tensor) else x._live() for x in (*args, out)]
+    buffers = [
+        x._buffer() if isinstance(x, Tensor) else x._live()
+        for x in (*args, out)
+    ]
     layouts = tuple(x.shape for x in args)
     target = shape if any(s != shape for s in layouts) else None
-    if reduction is not None and dtype == int32 and isinstance(program, Expression):
+    if (
+        reduction is not None
+        and dtype == int32
+        and isinstance(program, Expression)
+    ):
         _, reduced_shape, dims = reduction_shape(shape, *reduction)
-        reduced = IntTensor(reduced_shape) if destination is None else destination
-        program.run(buffers[:-1], buffers[-1], target, layouts, reduced._live(), dims)
+        reduced = (
+            IntTensor(reduced_shape) if destination is None else destination
+        )
+        program.run(
+            buffers[:-1], buffers[-1], target, layouts, reduced._live(), dims
+        )
         return reduced
     program.run(buffers[:-1], buffers[-1], target, layouts)
     if reduction is not None:
@@ -262,7 +303,9 @@ def _execute(program, args, shape, dtype, reduction, destination):
     return out
 
 
-def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=False):
+def compile_pointwise(
+    fn=None, *, promote_inputs=False, dag=False, broadcast=False
+):
     """Fuse dense arithmetic, reusing the native schedule across shapes.
 
     A single dispatch takes up to eight inputs. dag=True partitions larger programs
@@ -275,7 +318,10 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
     """
     if fn is None:
         return lambda function: compile_pointwise(
-            function, promote_inputs=promote_inputs, dag=dag, broadcast=broadcast
+            function,
+            promote_inputs=promote_inputs,
+            dag=dag,
+            broadcast=broadcast,
         )
 
     @lru_cache(maxsize=24)
@@ -289,7 +335,9 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
             raise TypeError("return a pointwise expression")
         length = sum(1 for _ in _partition(result))
         if length > 15 and not dag:
-            raise ValueError("pointwise expression exceeds 32 instructions; use dag=True")
+            raise ValueError(
+                "pointwise expression exceeds 32 instructions; use dag=True"
+            )
         if arity > 8 and not length:
             raise ValueError("expected a computed result")
         if dag and (length > 15 or arity > 8):
@@ -316,7 +364,10 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
             args = promote(*args)
         elif any(x.dtype != args[0].dtype for x in args):
             if all(isinstance(x, (IntTensor, LongTensor)) for x in args):
-                args = tuple(LongTensor.extend(x) if isinstance(x, IntTensor) else x for x in args)
+                args = tuple(
+                    LongTensor.extend(x) if isinstance(x, IntTensor) else x
+                    for x in args
+                )
             elif _promote.get() and result_type(*args) == float32:
                 args = promote(*args)
         dtype = args[0].dtype
@@ -324,11 +375,19 @@ def compile_pointwise(fn=None, *, promote_inputs=False, dag=False, broadcast=Fal
             raise TypeError("use promote_inputs=True for mixed operands")
         program, reduction = build(len(args), dtype)
         if out is not None:
-            expected = shape if reduction is None else reduction_shape(shape, *reduction)[1]
-            expected_type = float32 if reduction and isinstance(dtype, PackedDType) else dtype
-            if not isinstance(out, (Tensor, IntTensor, LongTensor, PackedTensor)) or (
-                out.shape != expected or out.dtype != expected_type
-            ):
+            expected = (
+                shape
+                if reduction is None
+                else reduction_shape(shape, *reduction)[1]
+            )
+            expected_type = (
+                float32
+                if reduction and isinstance(dtype, PackedDType)
+                else dtype
+            )
+            if not isinstance(
+                out, (Tensor, IntTensor, LongTensor, PackedTensor)
+            ) or (out.shape != expected or out.dtype != expected_type):
                 raise ShapeError("invalid compiled destination")
         return _execute(program, args, shape, dtype, reduction, out)
 

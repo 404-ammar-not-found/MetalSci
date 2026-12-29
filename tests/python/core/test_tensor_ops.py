@@ -24,7 +24,11 @@ def test_binary_contract(op, ref):
     rng = np.random.default_rng(9)
     a, b = (rng.uniform(0.1, 3, (7, 31)).astype("f") for _ in range(2))
     x, y, out = ms.tensor(a), ms.tensor(b), ms.empty(a.shape)
-    for lhs, rhs, expected in ((x, y, ref(a, b)), (x, 2.0, ref(a, 2.0)), (2.0, x, ref(2.0, a))):
+    for lhs, rhs, expected in (
+        (x, y, ref(a, b)),
+        (x, 2.0, ref(a, 2.0)),
+        (2.0, x, ref(2.0, a)),
+    ):
         assert op(lhs, rhs, out=out) is out
         np.testing.assert_allclose(out.numpy(), expected, atol=1e-6, rtol=0)
     with pytest.raises(errors.ShapeError):
@@ -36,23 +40,35 @@ def test_binary_contract(op, ref):
     np.testing.assert_array_equal(x.numpy(), a)
 
 
-@pytest.mark.parametrize("op", [operator.add, operator.sub, operator.mul, operator.truediv])
+@pytest.mark.parametrize(
+    "op", [operator.add, operator.sub, operator.mul, operator.truediv]
+)
 def test_scalar_order(op):
     a = np.arange(1, 9, dtype="f")
     x = ms.tensor(a)
-    np.testing.assert_allclose(op(np.float32(3), x).numpy(), op(3.0, a), rtol=1e-6)
+    np.testing.assert_allclose(
+        op(np.float32(3), x).numpy(), op(3.0, a), rtol=1e-6
+    )
     np.testing.assert_allclose(op(x, 3).numpy(), op(a, 3.0), rtol=1e-6)
     np.testing.assert_allclose(op(x, x).numpy(), op(a, a), rtol=1e-6)
 
 
 @pytest.mark.parametrize(
-    "op,ref", [(ms.neg, np.negative), (ms.abs, np.abs), (ms.sqrt, np.sqrt), (ms.exp, np.exp)]
+    "op,ref",
+    [
+        (ms.neg, np.negative),
+        (ms.abs, np.abs),
+        (ms.sqrt, np.sqrt),
+        (ms.exp, np.exp),
+    ],
 )
 def test_unary_contract(op, ref):
     a = np.linspace(0.01 if op is ms.sqrt else -2, 2, 513, dtype="f")
     x, out = ms.tensor(a), ms.empty(a.shape)
     assert op(x, out=out) is out
-    np.testing.assert_allclose(out.numpy(), ref(a.astype(float)), rtol=1e-6, atol=1e-6)
+    np.testing.assert_allclose(
+        out.numpy(), ref(a.astype(float)), rtol=1e-6, atol=1e-6
+    )
     with pytest.raises(errors.ShapeError, match="alias"):
         op(x, out=x)
     x.close()
@@ -88,7 +104,9 @@ def test_constructors_and_transpose():
         np.testing.assert_array_equal(a.T.numpy(), np.eye(*shape).T)
     np.testing.assert_array_equal(ms.zeros(3).numpy(), np.zeros(3))
     np.testing.assert_array_equal(abs(-ms.ones(3)).numpy(), np.ones(3))
-    np.testing.assert_array_equal(ms.full((2, 3), -2.5).numpy(), np.full((2, 3), -2.5))
+    np.testing.assert_array_equal(
+        ms.full((2, 3), -2.5).numpy(), np.full((2, 3), -2.5)
+    )
     with pytest.raises(errors.ShapeError):
         ms.transpose(ms.ones(4))
     with pytest.raises(errors.ShapeError, match="alias"):
@@ -102,9 +120,15 @@ def test_preallocated_residual_no_host_roundtrip(monkeypatch):
     a = np.arange(15, dtype="f").reshape(5, 3)
     x, b = np.ones((3, 1), "f"), np.arange(5, dtype="f")[:, None]
     A, X, B = map(ms.tensor, (a, x, b))
-    product, residual, squared, transposed = (ms.empty(s) for s in [(5, 1)] * 3 + [(3, 5)])
+    product, residual, squared, transposed = (
+        ms.empty(s) for s in [(5, 1)] * 3 + [(3, 5)]
+    )
     with monkeypatch.context() as patch:
-        for name in ("metal_buffer_alloc", "metal_buffer_upload", "metal_buffer_download"):
+        for name in (
+            "metal_buffer_alloc",
+            "metal_buffer_upload",
+            "metal_buffer_download",
+        ):
             patch.setattr(ms._capi.lib, name, unexpected)
         ms.transpose(A, out=transposed)
         ms.matmul(A, X, out=product)

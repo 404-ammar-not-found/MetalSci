@@ -32,7 +32,9 @@ def _interval(samples, status, confidence, min_success):
     counts = mx.sum(valid, axis=-1)
     n = status.shape[-1]
     enough = counts >= _required_successes(n, min_success)
-    ordered = mx.sort(mx.swapaxes(mx.where(valid[..., None], samples, mx.inf), -1, -2))
+    ordered = mx.sort(
+        mx.swapaxes(mx.where(valid[..., None], samples, mx.inf), -1, -2)
+    )
     last = mx.maximum(counts - 1, 0)[..., None, None]
 
     # Measure both ranks from the nearer endpoint to retain f32 precision.
@@ -108,18 +110,24 @@ def bootstrap(
         if method == "residual":
             residual = y.astype(mx.float32).reshape(batch, n) - mean
             residual = residual - mx.mean(residual, axis=-1, keepdims=True)
-            random_rows = mx.vmap(lambda key: mx.random.randint(0, n, (n,), key=key))
+            random_rows = mx.vmap(
+                lambda key: mx.random.randint(0, n, (n,), key=key)
+            )
         else:
             if sigma is None:
                 scale = mx.sqrt(fit.rss / (n - p)).reshape(batch, 1)
             else:
-                scale = sigma if isinstance(sigma, mx.array) else mx.array(sigma)
+                scale = (
+                    sigma if isinstance(sigma, mx.array) else mx.array(sigma)
+                )
                 if not (
                     mx.issubdtype(scale.dtype, mx.integer)
                     or mx.issubdtype(scale.dtype, mx.floating)
                 ):
                     raise TypeError("expected real sigma")
-                scale = mx.broadcast_to(scale.astype(mx.float32), shape).reshape(batch, 1)
+                scale = mx.broadcast_to(
+                    scale.astype(mx.float32), shape
+                ).reshape(batch, 1)
                 active = active & mx.isfinite(scale[:, 0]) & (scale[:, 0] > 0)
             random_rows = mx.vmap(lambda key: mx.random.normal((n,), key=key))
 
@@ -135,14 +143,22 @@ def bootstrap(
                 noise = residual[row[:, None], draws]
             else:
                 noise = scale[row] * draws
-            refit = curve_fit(model, x, mean[row] + noise, params[row], max_iter=max_iter)
+            refit = curve_fit(
+                model, x, mean[row] + noise, params[row], max_iter=max_iter
+            )
             status = mx.where(active[row], refit.status, -1)
             sample = mx.where(status[:, None] == 0, refit.params, mx.nan)
-            mx.eval(sample, status)  # Bound lazy work without reading arrays on the host.
+            mx.eval(
+                sample, status
+            )  # Bound lazy work without reading arrays on the host.
             chunks.append(sample)
             codes.append(status)
 
-        samples = mx.concatenate(chunks).reshape(n_resamples, batch, p).swapaxes(0, 1)
+        samples = (
+            mx.concatenate(chunks)
+            .reshape(n_resamples, batch, p)
+            .swapaxes(0, 1)
+        )
         status = mx.concatenate(codes).reshape(n_resamples, batch).T
         samples = samples.reshape(shape + (n_resamples, p))
         status = status.reshape(shape + (n_resamples,))

@@ -5,7 +5,6 @@
 Requires the XLA FFI handler (see python/metalsci/ffi.py).
 """
 
-
 import numpy as np
 
 import jax
@@ -22,8 +21,8 @@ def main() -> int:
     # Metal matmul composed with native JAX ops, all under one jit.
     @jax.jit
     def f(a, b):
-        c = jf.matmul(a, b)         # XLA FFI custom call -> Metal/MPS
-        return jnp.tanh(c) + 1.0    # native JAX ops around it
+        c = jf.matmul(a, b)  # XLA FFI custom call -> Metal/MPS
+        return jnp.tanh(c) + 1.0  # native JAX ops around it
 
     got = np.asarray(f(a, b))
     ref = np.asarray(jnp.tanh(jnp.matmul(a, b)) + 1.0)
@@ -34,7 +33,11 @@ def main() -> int:
     print("jaxpr (look for the FFI custom call):")
     print(jax.make_jaxpr(f)(a, b))
 
-    print("OK: Metal matmul runs natively inside jax.jit." if err < 1e-3 else "FAIL")
+    print(
+        "OK: Metal matmul runs natively inside jax.jit."
+        if err < 1e-3
+        else "FAIL"
+    )
     return 0 if err < 1e-3 else 1
 
 

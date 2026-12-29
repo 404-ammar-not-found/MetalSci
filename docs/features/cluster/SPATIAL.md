@@ -40,7 +40,27 @@ scores_gpu, ids_gpu = index.search(q, k=1)
 print(ids_gpu.numpy())  # Explicit download
 ```
 
-A dense float32 matrix of 10,000 queries against 100,000 vectors needs 4 GB just for scores. Search instead selects winners per tile and merges them, using at most 8 MiB for partial scores and IDs in addition to inputs, outputs and runtime overhead. It still evaluates every pair. It is not an approximate index or a tree.
+A dense float32 matrix of 10,000 queries against 100,000 vectors needs 4 GB just for scores. Search instead selects winners per tile and merges them, using at most 8 MiB for partial scores and IDs in addition to inputs, outputs and runtime overhead. It still evaluates every pair. For wide L2 batches, FlatIndex caches squared database norms and uses MPS dot products to screen candidates. One kernel reconstructs squared distances and selects candidates per tile. It keeps overlapping error intervals and recomputes survivors by direct differences before ranking. Large offsets, nonfinite intermediate norms and ties can increase this work. Dot-product scratch is capped at 32 MiB, in addition to partial winners and one norm per input row. Single queries use a dedicated direct kernel. Narrow vectors and oversized batches use direct scoring without dot-product scratch. It is not an approximate index or a tree.
+
+## Repeated exact search and GPU timing
+
+For a fixed query count and k, prepare once outside the loop. The plan keeps the database snapshot alive and holds the selected pipelines, staging buffers and scratch space until the plan is released. Calls on one plan serialize, including host transfers. Use separate plans for independent concurrent calls.
+
+```python
+plan = index.plan(rows=len(queries), k=1)
+scores, ids = plan.search(queries)
+(scores, ids), timings = plan.profile(queries)
+print(timings["gpu_ms"])
+
+resident = plan.search(q)
+plan.search(q, out=resident)  # Reuse both output buffers
+```
+
+Host calls return new NumPy arrays. Tensor calls stay resident and allocate fresh results unless given disjoint float32 and int32 output tensors of shape (rows, k). Replay submits a fresh command buffer; it does not keep the GPU busy between calls.
+
+`profile` measures one search. `prepare_ms` includes validation and any upload or result allocation, `native_ms` includes encoding, submission and waiting, and `download_ms` covers host results. `total_ms` excludes time waiting for the Python plan lock. `gpu_ms` is the Metal command buffer's GPU end minus start time **within** the native interval, not additional time. Zero indicates absent work or unavailable timestamps. The difference between total and GPU time is not a pure queue delay.
+
+Use `plan.profile(queries, split=True)` to isolate query norms, MPS product, scoring/selection and merge. These use separate submissions and waits; their sum is not a timing of ordinary replay. Direct distances and top-k share one kernel. Run `python -m benchmarks.core.bench_search_plan` or add `--mnist` to compare 15 warm repetitions with FAISS, preceding CPU work and matched sleep gaps. The benchmark excludes database construction and PCA, reports plan setup and first replay separately, and checks equality with ordinary search.
 
 ## Approximate vector search
 

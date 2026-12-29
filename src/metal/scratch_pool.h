@@ -15,12 +15,14 @@ class ScratchPool {
   using Buffer = std::shared_ptr<MetalBuffer>;
   static constexpr size_t max_entries = 64;
 
- public:
+public:
   explicit ScratchPool(size_t byte_limit) : limit_(byte_limit) {
-    idle_.reserve(max_entries);  // returning buffers must not allocate
+    idle_.reserve(max_entries); // returning buffers must not allocate
   }
 
-  struct Stats { uint64_t allocations, hits, entries, bytes; };
+  struct Stats {
+    uint64_t allocations, hits, entries, bytes;
+  };
   Stats stats() {
     std::lock_guard lock(mutex_);
     return {allocations_, hits_, idle_.size(), bytes_};
@@ -30,46 +32,48 @@ class ScratchPool {
   // Inputs are refreshed in full. Scratch is uninitialized: kernels must write
   // every element that will be read, including on invalid-row paths.
   class Lease {
-   public:
-    explicit Lease(ScratchPool& pool, size_t expected = 0) : pool_(pool) {
+  public:
+    explicit Lease(ScratchPool &pool, size_t expected = 0) : pool_(pool) {
       buffers_.reserve(expected);
     }
-    Lease(const Lease&) = delete;
-    Lease& operator=(const Lease&) = delete;
+    Lease(const Lease &) = delete;
+    Lease &operator=(const Lease &) = delete;
     ~Lease() {
-      if (!pending_) pool_.release(buffers_);
+      if (!pending_)
+        pool_.release(buffers_);
     }
 
-    MetalBuffer* alloc(std::vector<int64_t> shape, DType type = DType::F32) {
+    MetalBuffer *alloc(std::vector<int64_t> shape, DType type = DType::F32) {
       buffers_.push_back(pool_.take(std::move(shape), type));
       return buffers_.back().get();
     }
-    MetalBuffer* upload(const float* data, std::vector<int64_t> shape) {
-      auto* b = alloc(std::move(shape));
+    MetalBuffer *upload(const float *data, std::vector<int64_t> shape) {
+      auto *b = alloc(std::move(shape));
       std::memcpy(b->contents(), data, b->size_bytes());
       return b;
     }
 
     // A throwing submission/wait may leave GPU work outstanding. Discard
     // instead of recycling in that case (Metal retains submitted resources).
-    template<class SubmitAndWait>
-    void run(SubmitAndWait submit_and_wait) {
-      if (pending_) throw std::logic_error("scratch lease already pending");
+    template <class SubmitAndWait> void run(SubmitAndWait submit_and_wait) {
+      if (pending_)
+        throw std::logic_error("scratch lease already pending");
       pending_ = true;
       submit_and_wait();
       pending_ = false;
     }
 
-   private:
-    ScratchPool& pool_;
+  private:
+    ScratchPool &pool_;
     std::vector<Buffer> buffers_;
     bool pending_ = false;
   };
 
- private:
+private:
   Buffer take(std::vector<int64_t> shape, DType type) {
     size_t bytes = dtype_size(type);
-    if (!bytes) throw std::invalid_argument("invalid scratch dtype");
+    if (!bytes)
+      throw std::invalid_argument("invalid scratch dtype");
     for (auto d : shape) {
       if (d <= 0 || bytes > INT64_MAX / static_cast<size_t>(d))
         throw std::invalid_argument("invalid scratch shape");
@@ -77,7 +81,7 @@ class ScratchPool {
     }
     {
       std::lock_guard lock(mutex_);
-      auto it = std::find_if(idle_.begin(), idle_.end(), [&](const Buffer& b) {
+      auto it = std::find_if(idle_.begin(), idle_.end(), [&](const Buffer &b) {
         return b->dtype() == type && b->shape() == shape;
       });
       if (it != idle_.end()) {
@@ -92,11 +96,12 @@ class ScratchPool {
     return MetalContext::instance().alloc(std::move(shape), type);
   }
 
-  void release(std::vector<Buffer>& buffers) {
+  void release(std::vector<Buffer> &buffers) {
     std::lock_guard lock(mutex_);
-    for (auto& b : buffers) {
+    for (auto &b : buffers) {
       const size_t size = b->size_bytes();
-      if (size > limit_) continue;
+      if (size > limit_)
+        continue;
       while (idle_.size() == max_entries || bytes_ > limit_ - size) {
         bytes_ -= idle_.front()->size_bytes();
         idle_.erase(idle_.begin());
@@ -113,4 +118,4 @@ class ScratchPool {
   uint64_t allocations_ = 0, hits_ = 0;
 };
 
-}  // namespace metalsci::detail
+} // namespace metalsci::detail

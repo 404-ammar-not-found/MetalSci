@@ -39,16 +39,26 @@ LAZY = {
 
 
 def violations(path: Path, source: str):
-    """Yield dependency errors for a path relative to the package root."""
+    """Yield export and dependency errors for a path relative to the package root."""
     parts = path.with_suffix("").parts
     layer = parts[0]
     if layer.startswith("_") and len(parts) > 1 and layer not in ALLOWED:
         yield f"{path}: no dependency policy for {layer}"
+    tree = ast.parse(source, filename=str(path))
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            continue
+        targets = (
+            node.targets if isinstance(node, ast.Assign) else (node.target,)
+        )
+        if isinstance(node.value, ast.Tuple):
+            continue
+        if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
+            yield f"{path}:{node.lineno}: declare __all__ as a tuple"
     if layer not in ALLOWED:
         return
     module = ".".join(parts)
     package = ".".join(("metalsci", *parts[:-1]))
-    tree = ast.parse(source, filename=str(path))
     local = {
         node
         for fn in ast.walk(tree)
@@ -58,7 +68,9 @@ def violations(path: Path, source: str):
     }
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
-            base = resolve_name("." * node.level + (node.module or ""), package)
+            base = resolve_name(
+                "." * node.level + (node.module or ""), package
+            )
             names = [f"{base}.{alias.name}" for alias in node.names]
         elif isinstance(node, ast.Import):
             names = [alias.name for alias in node.names]
@@ -73,7 +85,10 @@ def violations(path: Path, source: str):
                     continue
                 if node in local and target in LAZY.get(module, set()):
                     continue
-            elif root not in {"jax", "jaxlib", "mlx", "scipy"} or layer == "_integrations":
+            elif (
+                root not in {"jax", "jaxlib", "mlx", "scipy"}
+                or layer == "_integrations"
+            ):
                 continue
             yield f"{path}:{node.lineno}: {layer} cannot import {name}"
 
@@ -93,8 +108,12 @@ def broken_links(path: Path, source: str):
 
 def native_violations(path: Path, source: str):
     """The standalone library must not import the C ABI or Python adapters."""
-    for name in re.findall(r'^\s*#\s*(?:include|import)\s*[<"]([^>"]+)', source, re.M):
-        if {"capi", "bindings", "nanobind", "Python.h"} & set(Path(name).parts):
+    for name in re.findall(
+        r'^\s*#\s*(?:include|import)\s*[<"]([^>"]+)', source, re.M
+    ):
+        if {"capi", "bindings", "nanobind", "Python.h"} & set(
+            Path(name).parts
+        ):
             yield f"{path}: standalone library cannot include {name}"
 
 
@@ -110,7 +129,12 @@ def main() -> None:
     # Local plans and assistant notes are not distributed documentation.
     pages = [
         ROOT / name
-        for name in ("README.md", "CONTRIBUTING.md", "kernels/README.md", "site-src/README.md")
+        for name in (
+            "README.md",
+            "CONTRIBUTING.md",
+            "kernels/README.md",
+            "site-src/README.md",
+        )
     ]
     pages.extend((ROOT / "docs").rglob("*.md"))
     for path in sorted(pages):
