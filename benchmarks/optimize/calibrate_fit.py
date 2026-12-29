@@ -1,14 +1,15 @@
 """Benchmark forced host fit arms and atomically write a checked local profile."""
 
 import argparse
-from pathlib import Path
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from examples.scientific.fit_curves import demo, predict
+
 from metalsci.optimize import curve_fit
 from metalsci.optimize.calibration import (
     _check_benchmark,

@@ -1,8 +1,8 @@
 """Compare warmed complete fits on identical noisy curves. No extrapolated timings."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
@@ -10,6 +10,7 @@ from scipy.optimize import least_squares
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from examples.scientific.fit_curves import demo, predict
+
 from metalsci.optimize import curve_fit
 
 
@@ -41,6 +42,7 @@ def main():
         )
         if args.mlx:
             import mlx.core as mx
+
             from metalsci import mlx
 
             data = [mx.array(a) for a in (x, y, p)]

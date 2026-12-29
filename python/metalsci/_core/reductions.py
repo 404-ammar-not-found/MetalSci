@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from .specs import reduction, reduction_code
-
 from .._capi import tensor as native
+from .specs import reduction, reduction_code
 from .tensor import Tensor, prepare_output
 
 

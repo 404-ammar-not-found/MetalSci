@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: If you use MetalSci in your research, please cite it as below.
+title: "MetalSci: High-precision numerical computing on Apple Silicon GPUs"
+type: software
+authors:
+  - name: Ammar
+version: 1.1.0
+date-released: 2026-12-28
+license: MIT
+repository-code: https://github.com/404-ammar-not-found/MetalSci
+keywords:
+  - apple-silicon
+  - metal
+  - gpu
+  - numerical-computing
+  - linear-algebra

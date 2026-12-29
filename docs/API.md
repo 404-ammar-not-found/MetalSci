@@ -86,10 +86,10 @@ For searchable signatures, full docstrings, fields and source links see the [web
 - `metalsci.devices(*, resident: bool=False) -> tuple[str, ...]` — Host dispatch choices, or concrete resident matrix implementations.
 - `metalsci.library_path() -> str` — Absolute path of the loaded libmetalsci.dylib (used by metalsci.ffi).
 - `metalsci.DeviceBuffer(nelem: int)` — RAII handle over a GPU-resident f32 buffer.
-- `metalsci.DeviceBuffer.from_numpy(a) -> 'DeviceBuffer'` — Allocate a resident buffer and upload `a` (flattened f32).
+- `metalsci.DeviceBuffer.from_numpy(a) -> DeviceBuffer` — Allocate a resident buffer and upload `a` (flattened f32).
 - `metalsci.DeviceBuffer.upload(a)` — Replace the entire buffer with a host array of the same size.
 - `metalsci.DeviceBuffer.download(shape=None)` — Copy the resident buffer to a new host array, optionally reshaped.
-- `metalsci.DeviceBuffer.free()` — Release the GPU buffer now (idempotent; also runs on __del__).
+- `metalsci.DeviceBuffer.free()` — Release the GPU buffer now (idempotent; also runs on collection).
 - `metalsci.Tensor(shape: Shape, *, device: str='gpu', dtype=float32)` — A contiguous GPU float32 tensor. Use tensor(data) or empty(shape).
 - `metalsci.Tensor.reshape(*shape) -> Tensor` — Share contiguous storage under a new shape. Infer at most one -1.
 - `metalsci.Tensor.view()` — Create a read-only strided layout sharing this storage.

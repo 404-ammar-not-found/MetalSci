@@ -1,10 +1,10 @@
 """Dense SPD solve gates. Accuracy tests force Metal, not the auto router."""
 
 import csv
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest

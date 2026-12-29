@@ -1,12 +1,21 @@
 """One synchronous native call per epoch; RNG callbacks preserve NumPy draw order."""
 
-from ctypes import POINTER, CFUNCTYPE, c_double, c_int, c_int64, c_void_p
+from ctypes import (
+    CFUNCTYPE,
+    POINTER,
+    byref,
+    c_double,
+    c_int,
+    c_int64,
+    c_uint32,
+    c_void_p,
+)
 from functools import cache
-from ctypes import c_uint32, byref
+
 import numpy as np
 
 from ..errors import ExecutionError
-from ._runtime import _bind
+from ._runtime import _bind, native_error
 
 _Revival = CFUNCTYPE(c_int)
 
@@ -75,7 +84,7 @@ def resident(
     if errors:
         raise errors[0]
     if rc:
-        raise ExecutionError("resident e-means failed")
+        raise ExecutionError(native_error("resident e-means failed"))
     return c.astype(np.float64), labels.astype(np.intp), revivals.value
 
 
@@ -147,5 +156,5 @@ def epoch(
     if errors:
         raise errors[0]
     if rc:
-        raise ExecutionError(f"e-means epoch failed (rc={rc})")
+        raise ExecutionError(native_error(f"e-means epoch failed (rc={rc})"))
     return inertia.value

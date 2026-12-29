@@ -1,13 +1,13 @@
 """Explicit, context-local host fit calibration. No implicit profile discovery."""
 
-from contextlib import contextmanager
 import hashlib
 import json
 import math
-from pathlib import Path
 import platform
-from statistics import median
 import time
+from contextlib import contextmanager
+from pathlib import Path
+from statistics import median
 from tempfile import NamedTemporaryFile
 from types import MappingProxyType
 
@@ -143,16 +143,16 @@ def _write_profile(path, records, seed):
     )
     _routes(profile)
     data = json.dumps(profile, indent=2, allow_nan=False)
-    f = NamedTemporaryFile(
+    with NamedTemporaryFile(
         dir=path.parent, mode="w", encoding="utf8", delete=False
-    )
-    tmp = Path(f.name)
-    try:
-        with f:
+    ) as f:
+        tmp = Path(f.name)
+        try:
             f.write(data)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
+            f.close()
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
 
 
 @contextmanager

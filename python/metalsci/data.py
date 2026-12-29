@@ -1,66 +1,91 @@
-"""MNIST loader: download + cache the 4 IDX.gz files, parse to normalized f32.
+"""MNIST loader: download, verify and cache the four IDX.gz files as float32.
 
-Source (verified reachable): https://storage.googleapis.com/cvdf-datasets/mnist/
-Cache dir: $METALMM_DATA_DIR or <repo>/data/mnist/.
+Source: https://storage.googleapis.com/cvdf-datasets/mnist/
+Cache: $METALSCI_DATA_DIR, else <checkout>/data/mnist in a source checkout,
+else $XDG_CACHE_HOME/metalsci/mnist (default ~/.cache/metalsci/mnist).
 """
 
 from __future__ import annotations
 
 import gzip
-from http.client import HTTPException
+import hashlib
+import logging
 import os
-from pathlib import Path
 import struct
-from tempfile import TemporaryDirectory
 import urllib.request
+from http.client import HTTPException
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import MappingProxyType
 
 import numpy as np
 
+_log = logging.getLogger(__name__)
 _BASE = "https://storage.googleapis.com/cvdf-datasets/mnist/"
-_FILES = {
-    "train_images": "train-images-idx3-ubyte.gz",
-    "train_labels": "train-labels-idx1-ubyte.gz",
-    "test_images": "t10k-images-idx3-ubyte.gz",
-    "test_labels": "t10k-labels-idx1-ubyte.gz",
-}
-_EXPECT = {
-    "train_images": (60000, 784),
-    "train_labels": (60000,),
-    "test_images": (10000, 784),
-    "test_labels": (10000,),
-}
+# file name, SHA-256 (the files match the published MNIST MD5 sums), shape
+_FILES = MappingProxyType(
+    {
+        "train_images": (
+            "train-images-idx3-ubyte.gz",
+            "440fcabf73cc546fa21475e81ea370265605f56be210a4024d2ca8f203523609",
+            (60000, 784),
+        ),
+        "train_labels": (
+            "train-labels-idx1-ubyte.gz",
+            "3552534a0a558bbed6aed32b30c495cca23d567ec52cac8be1a0730e8010255c",
+            (60000,),
+        ),
+        "test_images": (
+            "t10k-images-idx3-ubyte.gz",
+            "8d422c7b0a1c1c79245a5bcf07fe86e33eeafee792b84584aec276f5a2dbc4e6",
+            (10000, 784),
+        ),
+        "test_labels": (
+            "t10k-labels-idx1-ubyte.gz",
+            "f7ae60f92e00ec6debd23a6088c31dbd2371eca3ffa0defaefb259924204aec6",
+            (10000,),
+        ),
+    }
+)
 
 
-def _data_dir() -> str:
-    d = os.environ.get("METALMM_DATA_DIR")
-    if not d:
-        # this file: <repo>/python/metalsci/data.py -> three dirnames to <repo>.
-        repo = os.path.dirname(
-            os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        )
-        d = os.path.join(repo, "data", "mnist")
-    os.makedirs(d, exist_ok=True)
+def _data_dir() -> Path:
+    # METALMM_DATA_DIR is the pre-rename spelling, still honoured.
+    override = os.environ.get("METALSCI_DATA_DIR") or os.environ.get(
+        "METALMM_DATA_DIR"
+    )
+    checkout = Path(__file__).resolve().parents[2]
+    if override:
+        d = Path(override)
+    elif (checkout / "pyproject.toml").is_file():
+        d = checkout / "data" / "mnist"
+    else:
+        cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+        d = Path(cache) / "metalsci" / "mnist"
+    d.mkdir(parents=True, exist_ok=True)
     return d
 
 
-def _download(fname: str, dst: str):
+def _download(fname: str, digest: str, destination: Path) -> None:
     url = _BASE + fname
-    destination = Path(dst)
-    print(f"  downloading {url}")
+    _log.info("downloading %s", url)
     try:
-        with TemporaryDirectory(dir=destination.parent) as staging:
-            tmp = Path(staging) / destination.name
-            with urllib.request.urlopen(url, timeout=60) as response:
-                tmp.write_bytes(response.read())
-            tmp.replace(destination)
+        with urllib.request.urlopen(url, timeout=60) as response:
+            payload = response.read()
     except (OSError, HTTPException) as e:
         raise RuntimeError(
             f"Failed to download {url}: {e}\n"
-            f"Check network access, or manually place {fname} in {os.path.dirname(dst)}"
+            f"Check network access, or manually place {fname} in {destination.parent}"
         ) from e
+    if hashlib.sha256(payload).hexdigest() != digest:
+        raise RuntimeError(f"{url}: SHA-256 mismatch; refusing to cache it")
+    with TemporaryDirectory(dir=destination.parent) as staging:
+        tmp = Path(staging) / destination.name
+        tmp.write_bytes(payload)
+        tmp.replace(destination)
 
 
-def _parse_idx(path: str) -> np.ndarray:
+def _parse_idx(path: Path) -> np.ndarray:
     with gzip.open(path, "rb") as f:
         arr: np.ndarray
         (magic,) = struct.unpack(">I", f.read(4))
@@ -77,14 +102,14 @@ def _parse_idx(path: str) -> np.ndarray:
 
 
 def _get(key: str) -> np.ndarray:
-    path = os.path.join(_data_dir(), _FILES[key])
-    if not os.path.exists(path) or os.path.getsize(path) == 0:
-        _download(_FILES[key], path)
+    fname, digest, expected = _FILES[key]
+    path = _data_dir() / fname
+    if not path.exists() or path.stat().st_size == 0:
+        _download(fname, digest, path)
     arr = _parse_idx(path)
-    exp = _EXPECT[key]
-    if arr.shape != exp:
+    if arr.shape != expected:
         raise ValueError(
-            f"{key}: expected {exp}, got {arr.shape} (corrupt cache? delete {path})"
+            f"{key}: expected {expected}, got {arr.shape} (corrupt cache? delete {path})"
         )
     if key.endswith("images"):
         return arr.astype(np.float32) / 255.0  # [N,784] in [0,1]

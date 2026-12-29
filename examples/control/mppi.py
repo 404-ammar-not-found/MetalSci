@@ -24,7 +24,7 @@ import time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-import sysid  # noqa: E402  (cart-pole dynamics)
+import sysid
 
 M_CART = 1.0
 DT = 0.02

@@ -14,9 +14,9 @@ from __future__ import annotations
 
 import os
 import time
-import pytest
 
 import numpy as np
+import pytest
 
 import metalsci
 import metalsci.reference as ref

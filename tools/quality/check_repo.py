@@ -38,6 +38,17 @@ LAZY = {
 }
 
 
+# Module-level data is shared by every caller, so it must not be mutable.
+MUTABLE_LITERALS = (
+    ast.List,
+    ast.Dict,
+    ast.Set,
+    ast.ListComp,
+    ast.DictComp,
+    ast.SetComp,
+)
+
+
 def violations(path: Path, source: str):
     """Yield export and dependency errors for a path relative to the package root."""
     parts = path.with_suffix("").parts
@@ -45,6 +56,12 @@ def violations(path: Path, source: str):
     if layer.startswith("_") and len(parts) > 1 and layer not in ALLOWED:
         yield f"{path}: no dependency policy for {layer}"
     tree = ast.parse(source, filename=str(path))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "__del__":
+            yield (
+                f"{path}:{node.lineno}: release native handles with "
+                "weakref.finalize, not __del__"
+            )
     for node in tree.body:
         if not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
             continue
@@ -55,6 +72,11 @@ def violations(path: Path, source: str):
             continue
         if any(isinstance(t, ast.Name) and t.id == "__all__" for t in targets):
             yield f"{path}:{node.lineno}: declare __all__ as a tuple"
+        elif isinstance(node.value, MUTABLE_LITERALS):
+            yield (
+                f"{path}:{node.lineno}: declare module data as a tuple, "
+                "frozenset or MappingProxyType"
+            )
     if layer not in ALLOWED:
         return
     module = ".".join(parts)
@@ -117,6 +139,57 @@ def native_violations(path: Path, source: str):
             yield f"{path}: standalone library cannot include {name}"
 
 
+# Arithmetic C-style casts; (void)x discards remain idiomatic.
+C_CAST = re.compile(
+    r"([\w^)\]]?)\s*\((?:unsigned |long )*(?:long|int|char|bool|float|double"
+    r"|u?int(?:8|16|32|64)_t|size_t|ptrdiff_t|NSU?Integer)\)\s*[\w(-]"
+)
+CAST_KEYWORDS = {"return", "case", "else", "throw"}
+
+
+def cast_violations(path: Path, source: str):
+    """C++ and Objective-C++ must use named casts, e.g. static_cast<T>(x)."""
+    for number, line in enumerate(source.splitlines(), 1):
+        code = re.sub(r'"(?:\\.|[^"\\])*"', '""', line.split("//")[0])
+        for m in C_CAST.finditer(code):
+            word = re.search(r"\w+$", code[: m.start(1) + 1])
+            if not m.group(1) or (word and word.group(0) in CAST_KEYWORDS):
+                yield f"{path}:{number}: use a named cast, not {m.group(0)}"
+
+
+C_ENTRY = re.compile(
+    r'^(?:extern "C" )?(?:const char \*|[\w:]+ \*?)(metal_\w+)\([^;{]*?\)\s*\{\n(.*)',
+    re.M,
+)
+
+
+LAST_ERROR_WRITE = re.compile(r"\b(?:clear_last_error|record|fail)\(")
+
+
+def _body(source: str, start: int) -> str:
+    """Text of the function body whose opening brace ends just before start."""
+    depth = 1
+    for i in range(start, len(source)):
+        depth += {"{": 1, "}": -1}.get(source[i], 0)
+        if not depth:
+            return source[start:i]
+    return source[start:]
+
+
+def entry_violations(path: Path, source: str):
+    """Exported C functions clear metal_last_error(); release paths keep it."""
+    for m in C_ENTRY.finditer(source):
+        name, first = m.groups()
+        line = source[: m.start()].count("\n") + 1
+        if name.endswith(("_free", "_destroy", "_close")):
+            # Python finalizers call these at arbitrary times, so they must not
+            # disturb a message the caller has not read yet.
+            if LAST_ERROR_WRITE.search(_body(source, m.start(2))):
+                yield f"{path}:{line}: {name} must not change metal_last_error()"
+        elif name != "metal_last_error" and "clear_last_error();" not in first:
+            yield f"{path}:{line}: {name} must call clear_last_error() first"
+
+
 def main() -> None:
     errors = []
     for tree in ("src", "include/metalsci"):
@@ -124,6 +197,13 @@ def main() -> None:
             for path in (ROOT / tree / layer).rglob("*"):
                 if path.suffix in {".h", ".hpp", ".mm", ".cpp"}:
                     errors.extend(native_violations(path, path.read_text()))
+    for path in sorted((ROOT / "src/capi").rglob("*")):
+        if path.suffix in {".mm", ".cpp"}:
+            errors.extend(entry_violations(path, path.read_text()))
+    for tree in ("src", "include", "tests/cpp", "benchmarks", "tools"):
+        for path in sorted((ROOT / tree).rglob("*")):
+            if path.suffix in {".h", ".hpp", ".mm", ".cpp"}:
+                errors.extend(cast_violations(path, path.read_text()))
     for path in sorted(PACKAGE.rglob("*.py")):
         errors.extend(violations(path.relative_to(PACKAGE), path.read_text()))
     # Local plans and assistant notes are not distributed documentation.

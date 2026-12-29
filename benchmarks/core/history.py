@@ -13,31 +13,32 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+
 import metalsci as ms
 from metalsci._capi.pool import accelerator
 
 if __package__:
+    from .bench_framework import measure, run
+    from .bench_science import workloads as science
     from .fleet import (
         compare,
         histories,
         matching,
-        regressions as regressions,
         summary,
         validate_results,
     )
-    from .bench_framework import run, measure
-    from .bench_science import workloads as science
+    from .fleet import regressions as regressions
 else:
+    from bench_framework import measure, run
+    from bench_science import workloads as science
     from fleet import (
         compare,
         histories,
         matching,
-        regressions as regressions,
         summary,
         validate_results,
     )
-    from bench_framework import run, measure
-    from bench_science import workloads as science
+    from fleet import regressions as regressions
 
 
 def build_configuration():

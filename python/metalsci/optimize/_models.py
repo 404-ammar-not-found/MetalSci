@@ -1,18 +1,21 @@
 """Model conventions, sample layout and vectorized initial estimates."""
 
+from types import MappingProxyType
+
 import numpy as np
 
 from .._validation import real_array as real
 
-
 # (parameter count, indices constrained to be strictly positive)
-MODELS = {
-    "gaussian": (4, (2,)),
-    "exponential": (3, (1,)),
-    "lorentzian": (4, (2,)),
-    "voigt": (5, (2, 3)),
-    "gaussian2d": (6, (3, 4)),
-}
+MODELS = MappingProxyType(
+    {
+        "gaussian": (4, (2,)),
+        "exponential": (3, (1,)),
+        "lorentzian": (4, (2,)),
+        "voigt": (5, (2, 3)),
+        "gaussian2d": (6, (3, 4)),
+    }
+)
 
 
 def layout(model, x, y):

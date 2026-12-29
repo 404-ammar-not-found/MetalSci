@@ -1,11 +1,11 @@
-import sys
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
+import mpmath as mp
 import numpy as np
 from scipy.special import voigt_profile, wofz
-import mpmath as mp
 
 ROOT = Path(__file__).resolve().parents[2]
 KER = ROOT / "kernels/optimize/voigt.metal"
@@ -69,7 +69,7 @@ def ref(d, s, g):
     )
 
 
-names = ["V", "dcenter", "dsigma", "dgamma"]
+names = ("V", "dcenter", "dsigma", "dgamma")
 
 
 def report(tag, d, s, g, grp):

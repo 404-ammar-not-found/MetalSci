@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import ctypes
 import operator
-from ctypes import c_void_p, c_int, c_int64, POINTER
+from ctypes import POINTER, c_int, c_int64, c_void_p
 
 import numpy as np
 
 from .._validation import matrix_product
+from ._runtime import _bind, _c_f32, _f32, _ptr, lib, native_error
 from .buffers import DeviceBuffer
-from ._runtime import lib, _bind, _f32, _c_f32, _ptr
 
 _HOST = (_f32, _f32, _f32, c_int64, c_int64, c_int64)
 _RESIDENT = (c_void_p, c_void_p, c_void_p, c_int64, c_int64, c_int64)
@@ -38,7 +38,7 @@ def _matmul2d(fn, a, b, *, used=None):
         _ptr(a), _ptr(b), _ptr(c), c_int64(m), c_int64(k), c_int64(n), *extra
     )
     if rc:  # The CPU function returns void; Metal and auto return a status.
-        raise RuntimeError(f"{fn.__name__} failed (rc={rc})")
+        raise RuntimeError(native_error(f"{fn.__name__} failed (rc={rc})"))
     return c
 
 
@@ -78,7 +78,7 @@ def _resident_product(fn, A, B, C, M, K, N):
         raise ValueError("output must not alias either input")
     rc = fn(A.handle, B.handle, C.handle, c_int64(m), c_int64(k), c_int64(n))
     if rc:
-        raise RuntimeError(f"{fn.__name__} failed (rc={rc})")
+        raise RuntimeError(native_error(f"{fn.__name__} failed (rc={rc})"))
 
 
 def matmul_resident(A, B, C, M, K, N):

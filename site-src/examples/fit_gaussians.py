@@ -7,7 +7,9 @@ MetalSci estimates starting parameters. The parameter order for 'gaussian' is
     .venv/bin/python fit_gaussians.py
 """
 import time
+
 import numpy as np
+
 import metalsci
 
 rng = np.random.default_rng(3)

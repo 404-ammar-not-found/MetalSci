@@ -49,8 +49,8 @@ FFI_TARGET = "metalsci_batched_solve"
 
 def _import_jax():
     try:
-        import jax  # noqa: F401
-        import jax.numpy  # noqa: F401
+        import jax
+        import jax.numpy
     except (
         ImportError
     ) as e:  # pragma: no cover - exercised in a subprocess test
@@ -86,9 +86,9 @@ def _ffi_solve(A, b, *, spd: bool, transpose: bool):
     tests can observe which calls the backward pass makes.
     """
     _register()
-    import numpy as np
     import jax
     import jax.numpy as jnp
+    import numpy as np
 
     out_types = (
         jax.ShapeDtypeStruct(b.shape, jnp.float32),

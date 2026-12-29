@@ -1,4 +1,5 @@
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/core/validation.h"
 #include "metalsci/cpu/cpu_matmul.h"
@@ -42,6 +43,7 @@ constexpr double kAutoGpuFlopThreshold =
 
 int metal_matmul_f32(const float *A, const float *B, float *C, int64_t M,
                      int64_t K, int64_t N) {
+  metalsci::capi::clear_last_error();
   if (!A || !B || !C || !valid_product(M, K, N))
     return 2;
   try {
@@ -53,13 +55,16 @@ int metal_matmul_f32(const float *A, const float *B, float *C, int64_t M,
     disp.wait();
     std::memcpy(C, out->contents(), sizeof(float) * static_cast<size_t>(M * N));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_matmul_resident(metal_buffer_t A, metal_buffer_t B, metal_buffer_t C,
                           int64_t M, int64_t K, int64_t N) {
+  metalsci::capi::clear_last_error();
   if (!A || !B || !C)
     return 2;
   try {
@@ -70,13 +75,16 @@ int metal_matmul_resident(metal_buffer_t A, metal_buffer_t B, metal_buffer_t C,
     matmul_into(matmul_lib(), disp, *a, *b, *c, M, K, N);
     disp.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_mps_matmul_f32(const float *A, const float *B, float *C, int64_t M,
                          int64_t K, int64_t N) {
+  metalsci::capi::clear_last_error();
   if (!A || !B || !C || !valid_product(M, K, N))
     return 2;
   try {
@@ -87,13 +95,16 @@ int metal_mps_matmul_f32(const float *A, const float *B, float *C, int64_t M,
     mps_matmul_into(ctx, *da, *db, *dc, M, K, N);
     std::memcpy(C, dc->contents(), sizeof(float) * static_cast<size_t>(M * N));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_bmm_f32(void *a, void *b, void *out, int64_t batch, int64_t m,
                   int64_t k, int64_t n) {
+  metalsci::capi::clear_last_error();
   if (!a || !b || !out)
     return 2;
   try {
@@ -101,14 +112,17 @@ int metal_bmm_f32(void *a, void *b, void *out, int64_t batch, int64_t m,
                  **static_cast<BufferHandle *>(b),
                  **static_cast<BufferHandle *>(out), batch, m, k, n);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_mps_matmul_resident(metal_buffer_t A, metal_buffer_t B,
                               metal_buffer_t C, int64_t M, int64_t K,
                               int64_t N) {
+  metalsci::capi::clear_last_error();
   if (!A || !B || !C)
     return 2;
   try {
@@ -117,13 +131,16 @@ int metal_mps_matmul_resident(metal_buffer_t A, metal_buffer_t B,
     auto &c = *static_cast<BufferHandle *>(C);
     mps_matmul_into(MetalContext::instance(), *a, *b, *c, M, K, N);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 void metal_cpu_matmul_f32(const float *A, const float *B, float *C, int64_t M,
                           int64_t K, int64_t N) {
+  metalsci::capi::clear_last_error();
   cpu_matmul_f32(A, B, C, M, K, N);
 }
 
@@ -139,6 +156,7 @@ static bool auto_prefer_gpu(int64_t M, int64_t K, int64_t N) {
 
 int metal_matmul_auto_f32(const float *A, const float *B, float *C, int64_t M,
                           int64_t K, int64_t N, int *used_gpu) {
+  metalsci::capi::clear_last_error();
   if (!A || !B || !C || !valid_product(M, K, N) ||
       std::max({M, K, N}) > INT32_MAX)
     return 2;

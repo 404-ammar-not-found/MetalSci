@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 from operator import index
 
 import numpy as np
@@ -13,8 +13,8 @@ from ._capi import cluster
 from ._core.indexing import histogram, segment_sum
 from ._core.packed import astype
 from ._validation import check_device, real_array, require_finite
-from .spatial import _matrix, _metric, _scores, cdist
 from .errors import ShapeError
+from .spatial import _matrix, _metric, _scores, cdist
 
 __all__ = ("emeans", "EMeansResult", "kmeans", "KMeansResult")
 

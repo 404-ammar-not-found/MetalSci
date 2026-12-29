@@ -1,4 +1,5 @@
 // C ABI for iterative refinement (include/metalsci/capi/metal_capi_refine.h).
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi_refine.h"
 
 #include "metalsci/metal/metal_context.h"
@@ -16,6 +17,7 @@ int metal_refine_solve_spd(const double *A, const double *b, double *x,
                            int64_t n, int max_iter, int reproducible,
                            int groups, int tg, int *iters, int *converged,
                            double *bwd_err, double *factor_ms) {
+  metalsci::capi::clear_last_error();
   RefineInfo info;
   int rc = 1;
   try {
@@ -25,12 +27,14 @@ int metal_refine_solve_spd(const double *A, const double *b, double *x,
     opt.groups = groups;
     opt.tg = tg;
     rc = refine_solve_spd(A, b, x, n, &info, opt);
-  } catch (const MetalUnavailable &) {
-    rc = 3;
-  } catch (const std::invalid_argument &) {
-    rc = 2;
+  } catch (const MetalUnavailable &e) {
+    rc = metalsci::capi::fail(3, e.what());
+  } catch (const std::invalid_argument &e) {
+    rc = metalsci::capi::fail(2, e.what());
+  } catch (const std::exception &e) {
+    rc = metalsci::capi::fail(1, e.what());
   } catch (...) {
-    rc = 1;
+    rc = metalsci::capi::fail(1, "unknown error");
   }
   if (rc != 0) {
     info.converged = false;

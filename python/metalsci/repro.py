@@ -25,6 +25,8 @@ from functools import cache
 
 import numpy as np
 
+from ._capi._runtime import native_error
+
 __all__ = (
     "sum",
     "dot",
@@ -102,9 +104,11 @@ def _check(rc: int, what: str):
     if rc == 0:
         return
     if rc == 2:
-        raise ValueError(f"{what}: invalid argument (rc=2)")
+        raise ValueError(native_error(f"{what}: invalid argument (rc=2)"))
     if rc == 3:
-        raise RuntimeError(f"{what}: no Metal GPU available (rc=3)")
+        raise RuntimeError(
+            native_error(f"{what}: no Metal GPU available (rc=3)")
+        )
     raise RuntimeError(f"{what}: failed (rc={rc})")
 
 
@@ -137,7 +141,7 @@ def _dev(device):
     return device
 
 
-def sum(x, *, device: str = "gpu", groups: int = 0, tg: int = 0) -> np.float32:  # noqa: A001
+def sum(x, *, device: str = "gpu", groups: int = 0, tg: int = 0) -> np.float32:
     """Correctly rounded exact sum of all elements of a float32 array."""
     lib = _lib()
     a = _f32(x).ravel()

@@ -4,8 +4,9 @@ import math
 
 import numpy as np
 
-from .._capi._runtime import _ptr, _ptr_i32
-from ._bindings import curve as _native, loss as _native_loss
+from .._capi._runtime import _ptr, _ptr_i32, native_error
+from ._bindings import curve as _native
+from ._bindings import loss as _native_loss
 from ._models import MODELS
 from ._policy import _LINEAR, _Loss
 from ._result import FitResult
@@ -115,7 +116,9 @@ def metal_fit(
             _ptr(objective),
         )
     if rc:
-        raise RuntimeError(f"Metal curve fitting failed (rc={rc})")
+        raise RuntimeError(
+            native_error(f"Metal curve fitting failed (rc={rc})")
+        )
     return FitResult(
         params, rss, status, iterations, covariance=cov, objective=objective
     )

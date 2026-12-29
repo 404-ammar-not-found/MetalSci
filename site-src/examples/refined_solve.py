@@ -8,6 +8,7 @@ Metal kernel. Always check info.converged before trusting x.
     .venv/bin/python refined_solve.py
 """
 import numpy as np
+
 import metalsci
 
 rng = np.random.default_rng(42)

@@ -25,7 +25,6 @@ import numpy as np
 import metalsci
 from metalsci import repro
 
-
 if __package__:
     from .._timing import best
 else:
@@ -65,7 +64,7 @@ def main():
         t_rep = best(lambda: repro.sum_resident(buf, n), args.reps)
         gb = lambda t: 4 * n / t / 1e9  # noqa: E731
         print(
-            f"{'2^%d' % lg:>10} | {gb(t_tree):6.1f} {t_tree * 1e3:6.3f} | "
+            f"{f'2^{lg}':>10} | {gb(t_tree):6.1f} {t_tree * 1e3:6.3f} | "
             f"{gb(t_neu):6.1f} {t_neu * 1e3:6.3f} | {gb(t_rep):6.1f} {t_rep * 1e3:6.3f} | "
             f"{t_rep / t_tree:5.2f}x"
         )
@@ -82,7 +81,7 @@ def main():
         )
         t = best(lambda: repro.dot_resident(bx, by, n), args.reps)
         print(
-            f"{'2^%d' % lg:>10} | {8 * n / t / 1e9:6.1f} GB/s {t * 1e3:7.3f} ms | {n / t / 1e9:6.2f} Gelem/s"
+            f"{f'2^{lg}':>10} | {8 * n / t / 1e9:6.1f} GB/s {t * 1e3:7.3f} ms | {n / t / 1e9:6.2f} Gelem/s"
         )
         bx.free()
         by.free()

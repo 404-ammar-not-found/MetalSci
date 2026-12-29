@@ -361,7 +361,7 @@ void repro_residual(const double *A, const double *x, const double *b,
   repro_residual_df64(repro_library(), *ah, al.get(), *xh, *xl, *bh, *bl, *r, n,
                       l);
   const float *pr = static_cast<const float *>(r->contents());
-  for (int i = 0; i < n; ++i)
+  for (int64_t i = 0; i < n; ++i)
     out[i] =
         static_cast<double>(pr[2 * i]) + static_cast<double>(pr[2 * i + 1]);
 }
@@ -390,18 +390,18 @@ float repro_sum_fastmath_for_test(const float *x, int64_t n, ReproLaunch l) {
     opts.fastMathEnabled = YES;
 #endif
     NSError *err = nil;
-    id<MTLLibrary> lib = [dev
-        newLibraryWithSource:[NSString stringWithUTF8String:kernels::repro_msl]
-                     options:opts
-                       error:&err];
+    NSString *src = [NSString stringWithUTF8String:kernels::repro_msl];
+    if (!src)
+      throw std::runtime_error("repro MSL source is not UTF-8");
+    id<MTLLibrary> lib = [dev newLibraryWithSource:src options:opts error:&err];
     if (!lib)
       throw std::runtime_error("repro fast-math compile failed");
-    p1 = [dev newComputePipelineStateWithFunction:
-                  [lib newFunctionWithName:@"repro_sum_partials"]
-                                            error:&err];
-    fin = [dev newComputePipelineStateWithFunction:
-                   [lib newFunctionWithName:@"repro_finish"]
-                                             error:&err];
+    id<MTLFunction> partials = [lib newFunctionWithName:@"repro_sum_partials"];
+    id<MTLFunction> finish = [lib newFunctionWithName:@"repro_finish"];
+    if (!partials || !finish)
+      throw std::runtime_error("repro fast-math functions missing");
+    p1 = [dev newComputePipelineStateWithFunction:partials error:&err];
+    fin = [dev newComputePipelineStateWithFunction:finish error:&err];
     if (!p1 || !fin)
       throw std::runtime_error("repro fast-math pipeline failed");
   });

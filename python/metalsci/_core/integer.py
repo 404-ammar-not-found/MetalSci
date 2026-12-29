@@ -2,16 +2,17 @@
 
 import math
 import operator
+
 import numpy as np
 
-from ._contracts import GraphOp
+from .._capi import tensor as native
 from .._capi.buffers import IntStorage, LongStorage
 from .._validation import dimensions
 from ..dtypes import int32, int64
 from ..errors import BackendError, ClosedTensorError, ShapeError
+from ._contracts import GraphOp
 from .specs import POINTWISE, broadcast, reduction
 from .views import slice_layout
-from .._capi import tensor as native
 
 
 def _scalar(value):
@@ -122,9 +123,9 @@ class IntTensor:
         return out
 
     def _apply(self, op, other=None, out=None, first=False):
-        from .long import LongTensor
+        from ..dtypes import _promote, float32, result_type
         from .empty import EmptyTensor
-        from ..dtypes import _promote, result_type, float32
+        from .long import LongTensor
 
         if op < 4 and (
             isinstance(other, EmptyTensor)
@@ -140,7 +141,7 @@ class IntTensor:
         if op not in (0, 1, 2, 4, 5, 6, 7):
             raise TypeError("unsupported int32 operation")
         if isinstance(other, LongTensor) and op in (0, 1, 2) and out is None:
-            from operator import add, sub, mul
+            from operator import add, mul, sub
 
             return other._apply((add, sub, mul)[op], self, not first)
         lhs = self._live()

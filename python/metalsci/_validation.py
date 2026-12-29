@@ -5,13 +5,14 @@ from __future__ import annotations
 import math
 import operator
 import sys
-from typing import Callable, Iterable, SupportsIndex
+from collections.abc import Callable, Iterable
+from typing import SupportsIndex
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from .errors import ShapeError
 from .dtypes import weak_scalar
+from .errors import ShapeError
 
 Shape = int | np.integer | Iterable[SupportsIndex]
 Scalar = int | float | np.integer | np.floating

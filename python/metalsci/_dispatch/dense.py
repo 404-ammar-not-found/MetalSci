@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from operator import index
-from typing import Callable
 
 from .._capi import tensor as native
 from .._core.specs import NORM, TRI

@@ -2,23 +2,29 @@
 
 from __future__ import annotations
 
-from typing import Literal, SupportsIndex, overload
 import math
-from .empty import EmptyTensor
-from ..errors import BackendError, ShapeError
-from .._validation import dimensions, shape_tuple
+from operator import index
+from typing import Literal, SupportsIndex, overload
+
+import numpy as np
 from numpy.typing import ArrayLike
 
 from .._capi import tensor as native
-from .._validation import Scalar, Shape, real_array, scalar
-from .tensor import Tensor
-from ..dtypes import float32, int32
+from .._validation import (
+    Scalar,
+    Shape,
+    dimensions,
+    real_array,
+    scalar,
+    shape_tuple,
+)
+from ..dtypes import PackedDType, float32, int32
+from ..errors import BackendError, ShapeError
+from .empty import EmptyTensor
 from .integer import IntTensor
 from .long import LongTensor
-from operator import index
 from .packed import PackedTensor
-from ..dtypes import PackedDType
-import numpy as np
+from .tensor import Tensor
 
 
 def randn(*shape: int, seed: int | None = None) -> Tensor:

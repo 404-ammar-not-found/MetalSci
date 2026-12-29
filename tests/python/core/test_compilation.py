@@ -116,6 +116,7 @@ def test_invalid_layouts():
 
 def test_history_gate(tmp_path, monkeypatch):
     import sys
+
     from benchmarks.core import history
 
     path = tmp_path / "runs.jsonl"

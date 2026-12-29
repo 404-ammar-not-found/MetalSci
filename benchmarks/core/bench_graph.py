@@ -3,8 +3,9 @@
 import sys
 from pathlib import Path
 
-import metalsci as ms
 import numpy as np
+
+import metalsci as ms
 
 if __package__:
     from .._timing import measure

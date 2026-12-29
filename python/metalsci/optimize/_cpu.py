@@ -1,15 +1,14 @@
 """Native host-only Gaussian and exponential fitters."""
 
+import math
 from contextvars import ContextVar
 from ctypes import POINTER, c_double, c_float, c_int, c_int32, c_int64
 from functools import cache
-import math
 
 import numpy as np
 
-from .._capi._runtime import _bind, _ptr_i32
+from .._capi._runtime import _bind, _ptr_i32, native_error
 from ._result import FitResult
-
 
 # Only populated inside use_fit_profile; no file access or probes on the fit path.
 _profile = ContextVar("fit_profile", default=None)
@@ -72,7 +71,7 @@ def cpu_fit(x, y, initial, limit, precision):
         limit,
     )
     if rc:
-        raise RuntimeError(f"CPU curve fitting failed (rc={rc})")
+        raise RuntimeError(native_error(f"CPU curve fitting failed (rc={rc})"))
     return FitResult(
         params, rss, status, iterations, backend="cpu", objective=rss
     )

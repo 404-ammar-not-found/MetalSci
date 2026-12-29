@@ -5,11 +5,10 @@ from __future__ import annotations
 import math
 from threading import Lock
 
-from .._core._contracts import GraphOp
-from .._core import specs
-from .._capi.planning import Completion, Plan
-
 from .._capi import tensor as native
+from .._capi.planning import Completion, Plan
+from .._core import specs
+from .._core._contracts import GraphOp
 from .._core.tensor import Tensor, prepare_output
 from .._validation import Scalar, matrix_product, scalar
 from ..errors import ClosedTensorError, ShapeError

@@ -3,9 +3,9 @@
 import argparse
 import json
 import math
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
-from dataclasses import dataclass
 
 
 def matching(current, records):

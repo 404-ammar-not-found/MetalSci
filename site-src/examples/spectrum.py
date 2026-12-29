@@ -1,7 +1,7 @@
 """Smooth two tones with a causal filter before a prime-length transform."""
 import numpy as np
-import metalsci as ms
 
+import metalsci as ms
 
 t = np.arange(257) / 257
 samples = np.sin(2*np.pi*7*t) + 0.4*np.sin(2*np.pi*105*t)

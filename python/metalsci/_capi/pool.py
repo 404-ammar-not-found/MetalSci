@@ -1,12 +1,13 @@
 """Optional nanobind object adapter and interpreter-neutral ABI for the same pool."""
 
 import ctypes as ct
-from importlib.util import module_from_spec, spec_from_file_location
 import os
-from pathlib import Path
 import sysconfig
+import weakref
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 
-from ._runtime import _bind, library_path
+from ._runtime import _bind, library_path, native_error
 
 
 def _accelerator():
@@ -38,7 +39,8 @@ class _Pool:
     def __init__(self, limit):
         self.handle = _create(limit)
         if not self.handle:
-            raise MemoryError("pool creation failed")
+            raise MemoryError(native_error("pool creation failed"))
+        self._release = weakref.finalize(self, _close, self.handle)
 
     def allocate(self, size):
         return _allocate(self.handle, size)
@@ -52,12 +54,8 @@ class _Pool:
         return _stats(self.handle, 1)
 
     def close(self):
-        handle, self.handle = self.handle, None
-        _close(handle)
-
-    def __del__(self):
-        if getattr(self, "handle", None):
-            self.close()
+        self.handle = None
+        self._release()
 
 
 create = accelerator.pool if accelerator else _Pool

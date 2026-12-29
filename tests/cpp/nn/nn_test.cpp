@@ -51,9 +51,9 @@ TEST(NNBiasAddExact) {
   const int64_t M = 3, N = 4;
   std::vector<float> a(M * N), bias(N);
   for (int64_t i = 0; i < M * N; ++i)
-    a[i] = (float)i;
+    a[i] = static_cast<float>(i);
   for (int64_t j = 0; j < N; ++j)
-    bias[j] = (float)(10 * (j + 1));
+    bias[j] = static_cast<float>(10 * (j + 1));
   auto da = c.from_host(a.data(), {M, N}, DType::F32);
   auto db = c.from_host(bias.data(), {N}, DType::F32);
   auto out = c.alloc({M, N}, DType::F32);
@@ -68,9 +68,9 @@ TEST(NNReluExact) {
   auto &c = testutil::ctx();
   Dispatcher disp(c);
   std::vector<float> a = {-2.0f, -0.0f, 0.0f, 1.5f, -1e9f, 3.0f};
-  auto da = c.from_host(a.data(), {(int64_t)a.size()}, DType::F32);
-  auto out = c.alloc({(int64_t)a.size()}, DType::F32);
-  relu_into(nn_lib(), disp, *da, *out, (int64_t)a.size());
+  auto da = c.from_host(a.data(), {static_cast<int64_t>(a.size())}, DType::F32);
+  auto out = c.alloc({static_cast<int64_t>(a.size())}, DType::F32);
+  relu_into(nn_lib(), disp, *da, *out, static_cast<int64_t>(a.size()));
   disp.wait();
   for (size_t i = 0; i < a.size(); ++i)
     CHECK_NEAR(host(out)[i], std::fmax(a[i], 0.0f), 1e-6);
@@ -142,7 +142,7 @@ TEST(NNSoftmaxXent) {
   auto logits = randf(B * C, -4, 4, 11);
   std::vector<int32_t> labels(B);
   std::mt19937 rng(12);
-  std::uniform_int_distribution<int> ld(0, (int)C - 1);
+  std::uniform_int_distribution<int> ld(0, static_cast<int>(C) - 1);
   for (auto &y : labels)
     y = ld(rng);
 
@@ -157,7 +157,7 @@ TEST(NNSoftmaxXent) {
   for (int64_t b = 0; b < B; ++b) {
     double m = -1e300;
     for (int64_t j = 0; j < C; ++j)
-      m = std::max(m, (double)logits[b * C + j]);
+      m = std::max(m, static_cast<double>(logits[b * C + j]));
     double s = 0.0;
     for (int64_t j = 0; j < C; ++j)
       s += std::exp(logits[b * C + j] - m);
@@ -212,7 +212,7 @@ TEST(NNMlpForwardBackwardStep) {
   auto b2 = randf(Dout, -0.1, 0.1, 24);
   std::vector<int32_t> y(B);
   std::mt19937 rng(25);
-  std::uniform_int_distribution<int> ld(0, (int)Dout - 1);
+  std::uniform_int_distribution<int> ld(0, static_cast<int>(Dout) - 1);
   for (auto &v : y)
     v = ld(rng);
 

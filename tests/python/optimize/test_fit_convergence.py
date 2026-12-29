@@ -6,7 +6,6 @@ import pytest
 from metalsci.optimize import curve_fit
 from metalsci.optimize._advanced import _soft_l1
 
-
 Z = np.linspace(-4, 4, 129)
 SKEW = np.exp(-Z * Z / 2) * (1 + 0.3 * Z)
 

@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from operator import index
 from types import MappingProxyType
 
-from ..dtypes import Precision
 from .._capi import planning
-from ._contracts import GraphOp, build_specs
+from ..dtypes import Precision
 from ..errors import ShapeError
+from ._contracts import GraphOp, build_specs
 
 Dims = tuple[int, ...]
 
@@ -21,7 +21,7 @@ class Spec:
     opcode: int
     arity: int
     kind: str
-    precision: Precision = Precision()
+    precision: Precision = field(default_factory=Precision)
     backend: str = "metal"
     flags: int = 0
     entry: str = "graph"

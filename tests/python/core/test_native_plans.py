@@ -4,7 +4,8 @@ import numpy as np
 import pytest
 
 import metalsci as ms
-from metalsci._capi import planning, tensor as native
+from metalsci._capi import planning
+from metalsci._capi import tensor as native
 from metalsci.errors import ShapeError
 
 

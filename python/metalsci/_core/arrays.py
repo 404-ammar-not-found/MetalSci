@@ -3,20 +3,22 @@
 from __future__ import annotations
 
 import math
-import numpy as np
+from collections.abc import Sequence
 from operator import index
-from typing import Sequence, overload
-from ._contracts import GraphOp
-from .empty import EmptyTensor
+from typing import overload
+
+import numpy as np
 
 from .._capi import tensor as native
-from ..errors import ShapeError
 from .._capi.buffers import select_rows
 from .._capi.planning import layout
+from ..errors import ShapeError
+from ._contracts import GraphOp
+from .creation import full
+from .empty import EmptyTensor
 from .integer import IntTensor, integer_view
 from .long import LongTensor
 from .mask import BoolTensor
-from .creation import full
 from .tensor import Tensor
 from .views import StridedView
 

@@ -1,9 +1,11 @@
 """Compare completed CSR schedules and e-means permutation modes on one device."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import numpy as np
+
 import metalsci as ms
 
 if __package__:

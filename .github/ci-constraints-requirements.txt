@@ -1,0 +1,82 @@
+# Pinned versions for the Python packages CI installs, applied with
+# `pip install -c`. Tests treat warnings as errors, so a new upstream release
+# should arrive as a deliberate update, not break an unrelated commit.
+#
+# Resolved for Python 3.10-3.12 on Linux and macOS; pins are split by Python
+# version where newer releases dropped 3.10. To update, run from the repo root:
+#   python tools/maintenance/update_ci_constraints.py
+backports-tarfile==1.2.0 ; python_full_version < '3.12' and platform_machine != 'ppc64le' and platform_machine != 's390x'
+build==1.6.1
+certifi==2026.11.20
+cffi==2.1.1 ; platform_machine != 'ppc64le' and platform_machine != 's390x' and platform_python_implementation != 'PyPy' and sys_platform == 'linux'
+charset-normalizer==3.5.3
+cloudpickle==3.1.3
+colorama==0.4.6 ; os_name == 'nt' or sys_platform == 'win32'
+cryptography==51.0.1 ; platform_machine != 'ppc64le' and platform_machine != 's390x' and sys_platform == 'linux'
+docutils==0.23.2
+exceptiongroup==1.3.2 ; python_full_version < '3.11'
+hypothesis==6.168.5 ; python_full_version < '3.11'
+hypothesis==6.179.0 ; python_full_version >= '3.11'
+id==1.6.1
+idna==3.22
+importlib-metadata==9.0.1 ; (python_full_version < '3.10.2' and platform_machine == 'ppc64le') or (python_full_version < '3.10.2' and platform_machine == 's390x') or (python_full_version < '3.11' and platform_machine != 'ppc64le' and platform_machine != 's390x')
+importlib-metadata==10.2.0 ; python_full_version == '3.11.*' and platform_machine != 'ppc64le' and platform_machine != 's390x'
+iniconfig==2.3.1
+jaraco-classes==3.4.0 ; platform_machine != 'ppc64le' and platform_machine != 's390x'
+jaraco-context==6.1.2 ; platform_machine != 'ppc64le' and platform_machine != 's390x'
+jaraco-functools==4.6.0 ; platform_machine != 'ppc64le' and platform_machine != 's390x'
+jax==0.6.2 ; python_full_version < '3.11'
+jax==0.10.2 ; python_full_version == '3.11.*'
+jax==0.12.2 ; python_full_version >= '3.12'
+jaxlib==0.6.2 ; python_full_version < '3.11'
+jaxlib==0.10.2 ; python_full_version == '3.11.*'
+jaxlib==0.12.2 ; python_full_version >= '3.12'
+jeepney==0.9.0 ; platform_machine != 'ppc64le' and platform_machine != 's390x' and sys_platform == 'linux'
+joblib==1.6.0
+keyring==25.7.0 ; platform_machine != 'ppc64le' and platform_machine != 's390x'
+lazy-importer==0.1.0 ; python_full_version == '3.11.*' and platform_machine != 'ppc64le' and platform_machine != 's390x'
+markdown-it-py==4.4.0
+mdurl==0.1.2
+ml-dtypes==0.7.0
+more-itertools==11.1.0 ; python_full_version < '3.11' and platform_machine != 'ppc64le' and platform_machine != 's390x'
+more-itertools==11.2.1 ; python_full_version >= '3.11' and platform_machine != 'ppc64le' and platform_machine != 's390x'
+narwhals==2.31.0 ; python_full_version >= '3.11'
+nh3==0.3.8
+ninja==1.13.2
+numpy==2.2.6 ; python_full_version < '3.11'
+numpy==2.4.6 ; python_full_version == '3.11.*'
+numpy==2.6.0 ; python_full_version >= '3.12'
+numpy-typing-compat==20251206.2.4 ; python_full_version == '3.11.*'
+numpy-typing-compat==20261209.2.6 ; python_full_version >= '3.12'
+opt-einsum==3.4.0
+optype==0.17.1 ; python_full_version == '3.11.*'
+optype==0.20.1 ; python_full_version >= '3.12'
+packaging==26.4
+pluggy==1.7.0
+pycparser==3.11 ; python_full_version < '3.11' and implementation_name != 'PyPy' and platform_machine != 'ppc64le' and platform_machine != 's390x' and platform_python_implementation != 'PyPy' and sys_platform == 'linux'
+pycparser==3.12 ; python_full_version >= '3.11' and implementation_name != 'PyPy' and platform_machine != 'ppc64le' and platform_machine != 's390x' and platform_python_implementation != 'PyPy' and sys_platform == 'linux'
+pygments==2.21.1
+pyproject-hooks==1.3.3
+pytest==9.2.0
+pywin32-ctypes==0.2.3 ; platform_machine != 'ppc64le' and platform_machine != 's390x' and sys_platform == 'win32'
+readme-renderer==46.0
+requests==2.34.2
+requests-toolbelt==1.0.0
+rfc3986==2.0.0
+rich==15.0.0
+scikit-learn==1.7.2 ; python_full_version < '3.11'
+scikit-learn==1.9.1 ; python_full_version == '3.11.*'
+scikit-learn==1.10.0 ; python_full_version >= '3.12'
+scipy==1.15.3 ; python_full_version < '3.11'
+scipy==1.17.1 ; python_full_version == '3.11.*'
+scipy==1.18.1 ; python_full_version >= '3.12'
+scipy-stubs==1.17.1.5 ; python_full_version == '3.11.*'
+scipy-stubs==1.18.1.3 ; python_full_version >= '3.12'
+secretstorage==3.5.0 ; platform_machine != 'ppc64le' and platform_machine != 's390x' and sys_platform == 'linux'
+sortedcontainers==2.4.0
+threadpoolctl==3.8.0
+tomli==2.5.0 ; python_full_version < '3.11'
+twine==7.0.0
+typing-extensions==4.16.0 ; python_full_version < '3.13'
+urllib3==2.8.1
+zipp==4.1.2 ; (python_full_version < '3.10.2' and platform_machine == 'ppc64le') or (python_full_version < '3.10.2' and platform_machine == 's390x') or (python_full_version < '3.12' and platform_machine != 'ppc64le' and platform_machine != 's390x')

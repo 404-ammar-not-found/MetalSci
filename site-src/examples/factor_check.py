@@ -1,7 +1,7 @@
 """Factor a matrix whose first pivot requires a row swap."""
 import numpy as np
-import metalsci as ms
 
+import metalsci as ms
 
 a = np.array([[0., 2., 1.], [4., 1., 0.], [1., 3., 2.]])
 x = ms.tensor(a)

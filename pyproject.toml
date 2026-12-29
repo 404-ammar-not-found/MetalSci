@@ -71,6 +71,17 @@ metalsci = ["py.typed", "_kernels/*.metal"]
 where = ["python"]
 include = ["metalsci*"]
 
+[tool.mypy]
+python_version = "3.10"
+files = ["python/metalsci"]
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+strict_equality = true
+# redundant-expr and truthy-bool are off: public functions keep runtime
+# isinstance checks on annotated arguments because callers may not type-check.
+enable_error_code = ["ignore-without-code"]
+
 # Portable source CI lacks the optional framework runtimes. Check their real
 # interfaces when installed; don't suppress unrelated missing imports.
 [[tool.mypy.overrides]]
@@ -88,16 +99,31 @@ exclude = ["python/metalsci/_core/_contracts.py", "site-src/examples/*.py"]
 
 [tool.ruff.lint]
 # Apply correctness checks to the library and its supporting scripts.
-select = ["E", "W", "F", "PLE", "B"]
-# Ruff wraps code, not long strings or comments. B007 misses returned loop counters.
-ignore = ["E501", "B007"]
+select = [
+    "E", "W", "F", "PLE", "B", "I", "UP", "NPY", "PGH", "RUF", "SIM", "RET",
+    "C4",
+]
+# Ruff wraps code, not long strings or comments. B007 misses returned loop
+# counters. C408 and RUF005 are style-only. RUF001-003 would flag the Greek
+# letters and mathematical symbols scientific docstrings use on purpose.
+# RUF022/RUF023: __all__ order is curated and drives docs/API.md.
+ignore = [
+    "E501", "B007", "C408", "RUF001", "RUF002", "RUF003", "RUF005",
+    "RUF022", "RUF023",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "{tests,tools,benchmarks,examples,site-src}/**" = ["B023", "B905"]
 
 [tool.pytest.ini_options]
+minversion = "7"
 testpaths = ["tests/python"]
 # These tests drive a real GPU and take seconds, not milliseconds. -q keeps the output
 # readable; the per-test prints carry the measurements.
-addopts = "-q"
+addopts = ["-ra", "-q", "--strict-markers", "--strict-config"]
+xfail_strict = true
+log_level = "INFO"
+# Warnings fail tests. When a dependency release adds one, add a targeted
+# "ignore::Category:module" entry here rather than removing "error".
+filterwarnings = ["error"]
 markers = ["perf: timing gate (requires METALSCI_PERF=1)", "slow: long simulation or cross-check"]

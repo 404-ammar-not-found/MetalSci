@@ -1,0 +1,21 @@
+# Keep the SHA-pinned workflow actions and the CI package pins current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+  # Picks up .github/ci-constraints-requirements.txt (the name must end in
+  # requirements.txt). One grouped PR a month; CI tests it before merging.
+  # Some pins differ by Python version: if a PR updates only one of them or
+  # fails to resolve, run tools/maintenance/update_ci_constraints.py instead.
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: monthly
+    groups:
+      ci-packages:
+        patterns: ['*']

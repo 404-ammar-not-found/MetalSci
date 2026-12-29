@@ -20,9 +20,9 @@ import argparse
 import ctypes
 import hashlib
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
@@ -30,6 +30,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from examples.scientific.fit_curves import demo, predict  # noqa: E402
+
 from metalsci.optimize._metal import metal_fit as _metal  # noqa: E402
 
 SOURCE = ROOT / "src/cpu/fit_cpu.cpp"
@@ -189,6 +190,7 @@ def main():
         rows["Metal f32 (host in/out)"] = (ms, mn, gpu)
         if args.mlx:
             import mlx.core as mx
+
             from metalsci import mlx as msmlx
 
             data = [mx.array(a) for a in (x, y, init)]

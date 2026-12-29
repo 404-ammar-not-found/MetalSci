@@ -82,3 +82,6 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+
+# clangd index (CMake exports compile_commands.json)
+.cache/

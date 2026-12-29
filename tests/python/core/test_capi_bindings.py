@@ -1,6 +1,7 @@
 """Check the actual shared ctypes functions, not a parallel binding registry."""
 
 import ctypes as ct
+import gc
 import subprocess
 import sys
 
@@ -91,3 +92,53 @@ def test_resident_roundtrip_and_exact_reductions():
     finally:
         buf.free()
         ones.free()
+
+
+def test_failed_fit_records_a_thread_local_message():
+    import threading
+
+    from metalsci._capi._runtime import last_error
+
+    null = [None] * 7 + [1, 8]
+    assert _peaks._native()(*null, 1, 0, 1, 10) == 2
+    assert last_error() == "invalid arguments"
+    seen = []
+    worker = threading.Thread(target=lambda: seen.append(last_error()))
+    worker.start()
+    worker.join()
+    assert seen == [""]
+
+
+def test_native_exception_messages_reach_python():
+    import metalsci as ms
+    from metalsci._capi import science
+    from metalsci._capi._runtime import last_error
+    from metalsci.errors import ExecutionError
+
+    spare = ms.DeviceBuffer(4)
+    a, f, g = ms.ones((3, 3)), ms.empty((3, 3)), ms.empty((3, 3))
+    with pytest.raises(ExecutionError, match="small factor dimensions"):
+        science.small_factors(False, 9, a._buffer(), f._buffer(), g._buffer())
+    # Releasing native objects (as the garbage collector may do while the
+    # error is being formatted) must not clear the pending message.
+    spare.free()
+    assert last_error() == "small factor dimensions"
+    ms.ones(2).numpy()
+    assert last_error() == ""
+
+
+def test_native_owners_release_on_collection_and_on_request():
+    from metalsci._capi import buffers, pool
+
+    kept = buffers.DeviceBuffer(4), pool._Pool(1 << 20)
+    collected = buffers.DeviceBuffer(4), pool._Pool(1 << 20)
+    released = [owner._release for owner in (*kept, *collected)]
+
+    kept[0].free()
+    kept[0].free()  # idempotent
+    kept[1].close()
+    with pytest.raises(RuntimeError, match="freed"):
+        kept[0].download()
+    del collected
+    gc.collect()
+    assert not any(f.alive for f in released)

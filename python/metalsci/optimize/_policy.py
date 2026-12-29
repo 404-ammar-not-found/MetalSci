@@ -7,7 +7,6 @@ from typing import Literal
 
 import numpy as np
 
-
 _MAX_FIT_ITERATIONS = 256
 
 

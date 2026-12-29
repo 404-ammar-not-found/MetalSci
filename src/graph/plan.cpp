@@ -54,8 +54,8 @@ DynamicPlan::DynamicPlan(int rank, bool product, int axis, bool mean)
       axis >= rank || axis < -1 || (axis < 0 && (!product || mean)))
     throw std::invalid_argument("dynamic topology");
 }
-void DynamicPlan::run(Storage a, Storage b, Storage out, const int64_t *dims,
-                      int64_t k) const {
+void DynamicPlan::run(Storage a, const Storage &b, const Storage &out,
+                      const int64_t *dims, int64_t k) const {
   if (!dims || !a || !out || bool(b) != product_ || a == out || b == out)
     throw std::invalid_argument("dynamic operands");
   int64_t size = 1, inner = 1;

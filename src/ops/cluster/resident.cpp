@@ -42,8 +42,8 @@ void resident_emeans(const float *data, float *centers, uint32_t *labels,
   auto update = module.lib.pipeline("ema_rows");
   auto revive = module.lib.pipeline("revive_rows");
   auto &pool = workspace();
-  auto x = pool.acquire(n * d), c = pool.acquire(k * d),
-       sums = pool.acquire(k * d);
+  auto x = pool.acquire(int64_t(n) * d), c = pool.acquire(int64_t(k) * d),
+       sums = pool.acquire(int64_t(k) * d);
   auto counts = pool.acquire(k), next = pool.acquire(k),
        flags = pool.acquire(k);
   auto order = pool.acquire(n), groups = pool.acquire(n),
@@ -72,7 +72,7 @@ void resident_emeans(const float *data, float *centers, uint32_t *labels,
                          {x.get(), c.get(), buckets.rows.get(),
                           buckets.offsets.get(), sums.get(), counts.get(),
                           next.get()},
-                         k * d, &p, sizeof(p));
+                         int64_t(k) * d, &p, sizeof(p));
   };
   uint32_t t = 0;
   for (uint32_t epoch = 0; epoch < epochs; ++epoch) {

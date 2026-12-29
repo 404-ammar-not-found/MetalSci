@@ -1,7 +1,7 @@
 """Parameter layout shared by the host and resident multi-peak solvers."""
 
-from dataclasses import dataclass
 import operator
+from dataclasses import dataclass
 
 from ._policy import _fit_iterations
 

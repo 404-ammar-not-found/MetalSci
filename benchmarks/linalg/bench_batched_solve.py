@@ -23,11 +23,9 @@ Run: .venv/bin/python benchmarks/linalg/bench_batched_solve.py
 
 from __future__ import annotations
 
-
 import numpy as np
 
 import metalsci
-
 
 if __package__:
     from .._timing import best

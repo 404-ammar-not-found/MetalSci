@@ -6,11 +6,11 @@ from functools import cache
 import mlx.core as mx
 
 from ._capi._runtime import _bind
-from .optimize import FitResult
-from .optimize._policy import _dimensions
 from ._integrations.mlx_bootstrap import BootstrapResult, bootstrap
 from ._integrations.mlx_grad import fit_params
 from ._integrations.mlx_peaks import fit_peaks
+from .optimize import FitResult
+from .optimize._policy import _dimensions
 
 __all__ = (
     "curve_fit",

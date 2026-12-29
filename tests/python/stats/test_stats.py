@@ -6,7 +6,6 @@ import pytest
 from metalsci import stats
 from metalsci.optimize import curve_fit
 
-
 X = np.linspace(-4, 4, 97)
 PEAK = np.exp(-0.5 * ((X - 0.3) / 0.8) ** 2)
 
@@ -18,7 +17,7 @@ def test_coverage_and_chunk_invariance(method):
     r = stats.bootstrap("gaussian", X, y, **opts)
     assert r.fit.backend == "metal" and r.samples.shape == (10, 10, 250, 4)
     assert r.n_converged.min() >= 245
-    covered = (r.lower[..., 1] <= 0.3) & (0.3 <= r.upper[..., 1])
+    covered = (r.lower[..., 1] <= 0.3) & (r.upper[..., 1] >= 0.3)
     assert 85 <= covered.sum() <= 99
     again = stats.bootstrap("gaussian", X, y, chunk_size=721, **opts)
     np.testing.assert_array_equal(r.samples, again.samples)

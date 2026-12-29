@@ -22,17 +22,18 @@ static void run_factor(void *pipeline, std::vector<MetalBuffer *> buffers,
     throw std::domain_error("nonfinite or unconverged factorisation");
 }
 
-void pivoted_lu(int n, Storage input, Storage packed, Storage permutation,
-                Storage inverse, int panel) {
+void pivoted_lu(int n, const Storage &input, const Storage &packed,
+                const Storage &permutation, const Storage &inverse, int panel) {
   const auto size = buffer(input).num_elements();
-  if (n < 1 || n > 512 || size < 1 || size > UINT32_MAX || size % (n * n) ||
-      panel < 1 || panel > 32 || buffer(packed).num_elements() != size ||
-      input == packed || !permutation || permutation->dtype() != DType::I32 ||
+  if (n < 1 || n > 512 || size < 1 || size > UINT32_MAX ||
+      size % (int64_t(n) * n) || panel < 1 || panel > 32 ||
+      buffer(packed).num_elements() != size || input == packed ||
+      !permutation || permutation->dtype() != DType::I32 ||
       permutation->num_elements() != size / n ||
       (inverse && (buffer(inverse).num_elements() != size ||
                    inverse == packed || inverse == input)))
     throw std::invalid_argument("LU operands");
-  const auto batch = size / (n * n);
+  const auto batch = size / (int64_t(n) * n);
   auto &ctx = MetalContext::instance();
   static KernelLibrary lib(ctx, "pivoted", kernels::pivoted_msl);
   uint32_t zero = 0;
@@ -62,13 +63,15 @@ void pivoted_lu(int n, Storage input, Storage packed, Storage permutation,
     throw std::domain_error("singular or nonfinite LU");
 }
 
-void factor_dense(FactorKind kind, int m, int n, float cutoff, Storage a,
-                  Storage rhs, Storage x, Storage y, Storage z) {
+void factor_dense(FactorKind kind, int m, int n, float cutoff, const Storage &a,
+                  const Storage &rhs, const Storage &x, const Storage &y,
+                  const Storage &z) {
   auto size = buffer(a).num_elements();
   if (n < 1 || m < n || m > 32 || n > 16 || size < 1 || size > UINT32_MAX ||
-      size % (m * n) || !std::isfinite(cutoff) || cutoff < 0 || cutoff > 1)
+      size % (int64_t(m) * n) || !std::isfinite(cutoff) || cutoff < 0 ||
+      cutoff > 1)
     throw std::invalid_argument("factor dimensions");
-  auto batch = size / (m * n);
+  auto batch = size / (int64_t(m) * n);
   const bool wide =
       kind == FactorKind::WideSVD || kind == FactorKind::WideLeastSquares;
   const bool solve =
@@ -117,23 +120,24 @@ void factor_dense(FactorKind kind, int m, int n, float cutoff, Storage a,
              batch, &args, sizeof(args));
 }
 
-void small_factors(bool symmetric, int n, Storage a, Storage first,
-                   Storage second) {
+void small_factors(bool symmetric, int n, const Storage &a,
+                   const Storage &first, const Storage &second) {
   auto size = buffer(a).num_elements();
-  if (n < 2 || n > 8 || size < 1 || size > UINT32_MAX || size % (n * n) ||
-      a == first || a == second || first == second ||
+  if (n < 2 || n > 8 || size < 1 || size > UINT32_MAX ||
+      size % (int64_t(n) * n) || a == first || a == second || first == second ||
       buffer(first).num_elements() != (symmetric ? size / n : size) ||
       buffer(second).num_elements() != size)
     throw std::invalid_argument("small factor dimensions");
   auto &ctx = MetalContext::instance();
   static KernelLibrary lib(ctx, "small_factors", kernels::small_factors_msl);
   run_factor(lib.pipeline(symmetric ? "tiny_eigh" : "tiny_qr"),
-             {a.get(), first.get(), second.get()}, size / (n * n), &n,
+             {a.get(), first.get(), second.get()}, size / (int64_t(n) * n), &n,
              sizeof(n));
 }
 
-static void encode_residual(Dispatcher &disp, bool parallel, Storage a,
-                            Storage x, Storage b, Storage out) {
+static void encode_residual(Dispatcher &disp, bool parallel, const Storage &a,
+                            const Storage &x, const Storage &b,
+                            const Storage &out) {
   auto n = buffer(x).num_elements();
   if (n < 1 || n > 65535 || n * n != buffer(a).num_elements() ||
       n != buffer(b).num_elements() || n != buffer(out).num_elements())
@@ -150,8 +154,8 @@ static void encode_residual(Dispatcher &disp, bool parallel, Storage a,
                      &width, sizeof(width));
 }
 
-void resident_residual(bool parallel, Storage a, Storage x, Storage b,
-                       Storage out) {
+void resident_residual(bool parallel, const Storage &a, const Storage &x,
+                       const Storage &b, const Storage &out) {
   if (out == a || out == x || out == b)
     throw std::invalid_argument("residual alias");
   Dispatcher disp(MetalContext::instance());
@@ -159,8 +163,8 @@ void resident_residual(bool parallel, Storage a, Storage x, Storage b,
   disp.wait();
 }
 
-void spd_corrections(Storage a, Storage lower, Storage b, Storage out,
-                     int steps, bool parallel) {
+void spd_corrections(const Storage &a, const Storage &lower, const Storage &b,
+                     const Storage &out, int steps, bool parallel) {
   if (steps < 0 || steps > 32 || out == a || out == lower || out == b)
     throw std::invalid_argument("SPD arguments");
   Dispatcher disp(MetalContext::instance());
@@ -174,7 +178,7 @@ void spd_corrections(Storage a, Storage lower, Storage b, Storage out,
   work = allocate();
   delta = steps ? allocate() : nullptr;
   alternate = steps ? allocate() : nullptr;
-  auto tri = [&](Storage rhs, Storage dest, bool transpose) {
+  auto tri = [&](const Storage &rhs, const Storage &dest, bool transpose) {
     Node v{};
     v.step = {lower, rhs, dest, ops::linalg_solve_triangular.code, 0.f};
     v.left[0] = n;

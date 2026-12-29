@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from contextvars import ContextVar
+from dataclasses import dataclass
 
 from .._core import specs
 from .._validation import matrix_product

@@ -152,6 +152,7 @@ void Stages::run(const std::vector<MetalBuffer *> &inputs, MetalBuffer &out,
     if (!x || x == &out || x->dtype() != out.dtype())
       throw std::invalid_argument("stage storage");
   std::vector<std::shared_ptr<MetalBuffer>> pool;
+  pool.reserve(scratch_);
   for (size_t i = 0; i < scratch_; ++i)
     pool.push_back(workspace().acquire(out.num_elements(), out.dtype()));
   Dispatcher d(MetalContext::instance());

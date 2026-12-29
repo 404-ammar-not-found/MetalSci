@@ -6,7 +6,6 @@ from timeit import repeat
 import metalsci as ms
 from metalsci._capi.pool import accelerator
 
-
 if __name__ == "__main__":
     print("nanobind" if accelerator else "portable", "median us/call")
     with ms.MemoryPool(4 << 20):

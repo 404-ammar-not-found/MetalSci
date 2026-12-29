@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from .specs import POINTWISE, broadcast
-
-from .._capi import planning, tensor as native
-from .._validation import Scalar, scalar as _scalar
-from .tensor import Tensor, prepare_output
-from .views import StridedView
+from .._capi import planning
+from .._capi import tensor as native
+from .._validation import Scalar
+from .._validation import scalar as _scalar
+from ..errors import ShapeError
 from .integer import IntTensor
 from .packed import PackedTensor
-from ..errors import ShapeError
+from .specs import POINTWISE, broadcast
+from .tensor import Tensor, prepare_output
+from .views import StridedView
 
 
 def _binary(op, a, b, out=None):
@@ -24,27 +25,22 @@ def _binary(op, a, b, out=None):
             else b._binary(a, op == 3)
         )
         return result._destination(out)
-    from ..dtypes import _promote, result_type, float32, complex64
+    from ..dtypes import _promote, complex64, float32, result_type
 
-    if _promote.get() and (
-        isinstance(a, (IntTensor, LongTensor))
-        or isinstance(b, (IntTensor, LongTensor))
+    if (
+        _promote.get()
+        and (
+            isinstance(a, (IntTensor, LongTensor))
+            or isinstance(b, (IntTensor, LongTensor))
+        )
+        and result_type(a, b) == float32
     ):
-        if result_type(a, b) == float32:
-            from .packed import astype
+        from .packed import astype
 
-            a = (
-                astype(a, float32)
-                if isinstance(a, (IntTensor, LongTensor))
-                else a
-            )
-            b = (
-                astype(b, float32)
-                if isinstance(b, (IntTensor, LongTensor))
-                else b
-            )
+        a = astype(a, float32) if isinstance(a, (IntTensor, LongTensor)) else a
+        b = astype(b, float32) if isinstance(b, (IntTensor, LongTensor)) else b
     if isinstance(a, LongTensor) or isinstance(b, LongTensor):
-        from operator import add, sub, mul
+        from operator import add, mul, sub
 
         if op not in (0, 1, 2):
             raise TypeError("unsupported int64 operation")
@@ -99,6 +95,7 @@ def _binary(op, a, b, out=None):
 
 def _unary(op, a, out):
     import numpy as np
+
     from .empty import EmptyTensor
 
     if isinstance(a, EmptyTensor):

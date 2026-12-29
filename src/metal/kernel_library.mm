@@ -9,8 +9,15 @@
 
 namespace metalsci {
 
+namespace {
+std::string describe(NSError *err) {
+  const char *text = err ? err.localizedDescription.UTF8String : nullptr;
+  return text ? text : "unknown error";
+}
+} // namespace
+
 struct KernelLibrary::Impl {
-  MetalContext *ctx;
+  MetalContext *ctx = nullptr;
   std::mutex mutex;
   NSMutableArray<id<MTLLibrary>> *libs;
   std::unordered_map<std::string, id<MTLComputePipelineState>> pipelines;
@@ -41,6 +48,8 @@ void KernelLibrary::add_source(const std::string &name,
   id<MTLDevice> dev = (__bridge id<MTLDevice>)impl_->ctx->device_handle();
   NSError *err = nil;
   NSString *src = [NSString stringWithUTF8String:msl.c_str()];
+  if (!src)
+    throw std::invalid_argument("MSL module '" + name + "' is not UTF-8");
   MTLCompileOptions *opts = [[MTLCompileOptions alloc] init];
   // Disable fast-math so arithmetic (notably division) is IEEE-correct and
   // matches the JAX CPU reference. `mathMode`/`MTLMathModeSafe` only exist in
@@ -62,9 +71,8 @@ void KernelLibrary::add_source(const std::string &name,
 #endif
   id<MTLLibrary> lib = [dev newLibraryWithSource:src options:opts error:&err];
   if (!lib) {
-    std::string msg = "Failed to compile MSL module '" + name + "': " +
-                      (err ? std::string(err.localizedDescription.UTF8String)
-                           : "unknown error");
+    std::string msg =
+        "Failed to compile MSL module '" + name + "': " + describe(err);
     throw std::runtime_error(msg);
   }
   std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -81,6 +89,8 @@ void *KernelLibrary::pipeline(const std::string &fn_name) {
 
   id<MTLDevice> dev = (__bridge id<MTLDevice>)impl_->ctx->device_handle();
   NSString *name = [NSString stringWithUTF8String:fn_name.c_str()];
+  if (!name)
+    throw std::invalid_argument("kernel name is not UTF-8");
   for (id<MTLLibrary> lib in impl_->libs) {
     id<MTLFunction> fn = [lib newFunctionWithName:name];
     if (!fn)
@@ -89,9 +99,8 @@ void *KernelLibrary::pipeline(const std::string &fn_name) {
     id<MTLComputePipelineState> pso =
         [dev newComputePipelineStateWithFunction:fn error:&err];
     if (!pso) {
-      std::string msg = "Failed to create pipeline for '" + fn_name + "': " +
-                        (err ? std::string(err.localizedDescription.UTF8String)
-                             : "unknown error");
+      std::string msg =
+          "Failed to create pipeline for '" + fn_name + "': " + describe(err);
       throw std::runtime_error(msg);
     }
     impl_->pipelines.emplace(fn_name, pso);

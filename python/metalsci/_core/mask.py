@@ -6,8 +6,8 @@ from .._capi.buffers import MaskStorage
 from .._validation import Scalar, scalar
 from ..dtypes import bool_
 from ..errors import ClosedTensorError, ShapeError
-from .tensor import Tensor, prepare_output
 from .empty import EmptyTensor
+from .tensor import Tensor, prepare_output
 
 
 class BoolTensor:

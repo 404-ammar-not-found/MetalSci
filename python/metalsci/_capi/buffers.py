@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import ctypes
 import operator
-from ctypes import c_void_p, c_int64
+import weakref
+from ctypes import c_int64, c_void_p
 
 import numpy as np
 
-from ._runtime import lib, _bind, _f32, _c_f32, _ptr
+from ._runtime import _bind, _c_f32, _f32, _ptr, lib, native_error
 
 _bind("metal_device_name", ctypes.c_char_p)
 _bind("metal_buffer_alloc", c_void_p, c_int64)
@@ -103,9 +104,8 @@ class _OwnedStorage:
     def __reduce__(self):
         raise TypeError("cannot serialise a native buffer handle")
 
-    def __del__(self, free=lib.metal_buffer_free):
-        if getattr(self, "handle", None):
-            free(self.handle)
+    def _own(self):
+        weakref.finalize(self, lib.metal_buffer_free, self.handle)
 
 
 _packed = _bind("metal_packed_alloc", c_void_p, c_int64, ctypes.c_int)
@@ -115,14 +115,16 @@ class PackedStorage(_OwnedStorage):
     def __init__(self, size, bfloat):
         self.handle = _packed(size, bfloat)
         if not self.handle:
-            raise MemoryError("16-bit allocation failed")
+            raise MemoryError(native_error("16-bit allocation failed"))
+        self._own()
 
 
 class MaskStorage(_OwnedStorage):
     def __init__(self, size):
         self.handle = _mask(size)
         if not self.handle:
-            raise RuntimeError("mask allocation failed")
+            raise RuntimeError(native_error("mask allocation failed"))
+        self._own()
 
     def download(self, shape):
         host = np.empty(shape, dtype=np.bool_)
@@ -156,7 +158,8 @@ class LongStorage(_OwnedStorage):
     def __init__(self, size):
         self.handle = _long_alloc(size)
         if not self.handle:
-            raise MemoryError("int64 allocation failed")
+            raise MemoryError(native_error("int64 allocation failed"))
+        self._own()
 
     def transfer(self, host, upload):
         if (
@@ -173,7 +176,8 @@ class IntStorage(_OwnedStorage):
     def __init__(self, size):
         self.handle = _ints(size)
         if not self.handle:
-            raise RuntimeError("int32 allocation failed")
+            raise RuntimeError(native_error("int32 allocation failed"))
+        self._own()
 
     def transfer(self, host, upload):
         if (
@@ -235,17 +239,17 @@ def index_range(out):
 def assign_indices(x, ids, values):
     status = _assign(x.handle, ids.handle, values.handle)
     if status == 3:
-        raise IndexError("index out of bounds")
+        raise IndexError(native_error("index out of bounds"))
     if status:
-        raise RuntimeError("indexed assignment failed")
+        raise RuntimeError(native_error("indexed assignment failed"))
 
 
 def normalise_indices(ids, out, width):
     status = _normalise(ids.handle, out.handle, width)
     if status == 3:
-        raise IndexError("index out of bounds")
+        raise IndexError(native_error("index out of bounds"))
     if status:
-        raise RuntimeError("index normalisation failed")
+        raise RuntimeError(native_error("index normalisation failed"))
 
 
 def select_rows(x, ids, width, inner):
@@ -256,10 +260,11 @@ def select_rows(x, ids, width, inner):
     if not handle:
         if count.value == -1:
             raise IndexError("empty or out-of-range selection")
-        raise RuntimeError("resident selection failed")
+        raise RuntimeError(native_error("resident selection failed"))
     if isinstance(x, (IntStorage, LongStorage)):
         storage = object.__new__(type(x))
         storage.handle = handle
+        storage._own()
         return storage, count.value
     return DeviceBuffer._adopt(handle, count.value), count.value
 
@@ -278,13 +283,15 @@ class DeviceBuffer:
         self.nelem = self._size(nelem)
         self._h = lib.metal_buffer_alloc(c_int64(self.nelem))
         if not self._h:
-            raise RuntimeError("metal_buffer_alloc failed")
+            raise RuntimeError(native_error("metal_buffer_alloc failed"))
+        self._release = weakref.finalize(self, lib.metal_buffer_free, self._h)
 
     @classmethod
     def _adopt(cls, handle, size: int) -> DeviceBuffer:
         # Take ownership before checking metadata so failed validation releases the handle.
         buf = object.__new__(cls)
         buf._h = handle
+        buf._release = weakref.finalize(buf, lib.metal_buffer_free, handle)
         buf.nelem = cls._size(size)
         return buf
 
@@ -293,11 +300,11 @@ class DeviceBuffer:
         size = cls._size(size)
         handle = pool.allocate(size)
         if not handle:
-            raise MemoryError("native pool allocation failed")
+            raise MemoryError(native_error("native pool allocation failed"))
         return cls._adopt(handle, size)
 
     @classmethod
-    def from_numpy(cls, a) -> "DeviceBuffer":
+    def from_numpy(cls, a) -> DeviceBuffer:
         """Allocate a resident buffer and upload `a` (flattened f32)."""
         a = _c_f32(a).ravel()
         buf = cls(a.size)
@@ -334,11 +341,6 @@ class DeviceBuffer:
         return self._h
 
     def free(self):
-        """Release the GPU buffer now (idempotent; also runs on __del__)."""
-        h = getattr(self, "_h", None)
-        if h:
-            lib.metal_buffer_free(h)
-            self._h = None
-
-    def __del__(self):
-        self.free()
+        """Release the GPU buffer now (idempotent; also runs on collection)."""
+        self._h = None
+        self._release()

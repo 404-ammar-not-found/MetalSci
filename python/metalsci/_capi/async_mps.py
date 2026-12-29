@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import ctypes as ct
 import operator
+import weakref
 from functools import lru_cache
 
-from ._runtime import _bind, lib
+from ._runtime import _bind, lib, native_error
 from .buffers import DeviceBuffer
 
 
 class _Command(ct.c_void_p):
-    # ctypes constructs the owner directly from submit's return value. Keeping a
-    # local reference during a blocking call also protects against job.close().
-    def __del__(self, runtime=lib):
-        runtime.metal_job_free(self)
+    # ctypes constructs the owner directly from submit's return value, and its
+    # finalizer frees the job. Keeping a local reference during a blocking call
+    # also protects against job.close().
+    pass
 
 
 @lru_cache(maxsize=1)
@@ -53,7 +54,9 @@ class MetalJob:
         error = ct.create_string_buffer(1024)
         status = fn(command, error, len(error))
         if status < 0:
-            raise RuntimeError(error.value.decode(errors="replace"))
+            raise RuntimeError(
+                native_error(error.value.decode(errors="replace"))
+            )
         return status == 1
 
     def done(self) -> bool:
@@ -87,4 +90,5 @@ def matmul_resident_mps_async(
     command = submit(A.handle, B.handle, C.handle, *dims, error, len(error))
     if not command:
         raise RuntimeError(error.value.decode(errors="replace"))
+    weakref.finalize(command, lib.metal_job_free, command.value)
     return MetalJob(command)

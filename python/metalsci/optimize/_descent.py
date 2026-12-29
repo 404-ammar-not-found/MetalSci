@@ -9,7 +9,8 @@ from .._core.mask import where
 from .._core.reductions import sum_axis
 from .._core.scientific import squared_sum
 from .._core.tensor import Tensor
-from .._dispatch.compiler import compile as compile_expression, compile_graph
+from .._dispatch.compiler import compile as compile_expression
+from .._dispatch.compiler import compile_graph
 from .._dispatch.ir import _Value
 from .._validation import scalar
 

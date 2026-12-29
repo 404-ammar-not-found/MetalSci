@@ -1,8 +1,8 @@
 """Resident bootstrap inference for the optional MLX backend."""
 
-from dataclasses import dataclass
 import math
 import operator
+from dataclasses import dataclass
 
 import mlx.core as mx
 

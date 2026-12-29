@@ -53,12 +53,12 @@ int scale_exp(const double *v, int64_t k) {
 // a rounding fits), so with three limbs v == l1 + l2 + l3 exactly while the
 // limbs stay in f32's normal range.
 inline void split(double v, int limbs, float *l1, float *l2, float *l3) {
-  const float a = (float)v;
-  const double r1 = v - (double)a;
-  const float b = (float)r1;
+  const float a = static_cast<float>(v);
+  const double r1 = v - static_cast<double>(a);
+  const float b = static_cast<float>(r1);
   *l1 = a;
   *l2 = b;
-  *l3 = limbs >= 3 ? (float)(r1 - (double)b) : 0.0f;
+  *l3 = limbs >= 3 ? static_cast<float>(r1 - static_cast<double>(b)) : 0.0f;
 }
 } // namespace
 
@@ -97,7 +97,7 @@ void refine_batch_f32_limbs(KernelLibrary &lib, Dispatcher &disp,
 
   // One kernel per size so every register index is a compile-time constant.
   void *pso = lib.pipeline("refine_batch_lu_" + std::to_string(n));
-  RBDims d{(uint32_t)batch, (uint32_t)iters};
+  RBDims d{static_cast<uint32_t>(batch), static_cast<uint32_t>(iters)};
   std::vector<MetalBuffer *> bufs = {&A, &b, &x, &pivmin, &corr};
   disp.dispatch_1d(pso, bufs, batch, &d, sizeof(d));
 }
@@ -135,7 +135,7 @@ void refine_batch_solve_f64(const double *A, const double *b, double *x,
   float *a = static_cast<float *>(dA->contents());
   float *v = static_cast<float *>(dB->contents());
   const int64_t ap = batch * nn, vp = batch * n;
-  std::vector<int> shift((size_t)batch); // x = x' * 2^shift
+  std::vector<int> shift(static_cast<size_t>(batch)); // x = x' * 2^shift
   // Per-system work is independent; split it across cores (GCD). Multiplying by
   // an exact power of two equals ldexp while the result stays normal, which
   // scaling max|.| into [0.5, 1) guarantees for everything but negligible tiny
@@ -143,31 +143,33 @@ void refine_batch_solve_f64(const double *A, const double *b, double *x,
   const int64_t chunk = 1024;
   int *sh =
       shift.data(); // blocks copy captured C++ objects; capture the pointer
-  dispatch_apply(
-      (size_t)((batch + chunk - 1) / chunk),
-      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t c) {
-        const int64_t s0 = (int64_t)c * chunk, s1 = std::min(batch, s0 + chunk);
-        for (int64_t s = s0; s < s1; ++s) {
-          const double *As = A + s * nn;
-          const double *bs = b + s * n;
-          const int ea = scale_exp(As, nn), eb = scale_exp(bs, n);
-          sh[s] = eb - ea;
-          // If the maximum is subnormal, 2^-e can itself overflow binary64.
-          // Apply the exponent directly in that rare case, including to zeros.
-          const double sa = ea < -1023 ? 0.0 : std::ldexp(1.0, -ea);
-          const double sb = eb < -1023 ? 0.0 : std::ldexp(1.0, -eb);
-          for (int64_t i = 0; i < nn; ++i) {
-            const int64_t o = s * nn + i;
-            split(sa ? As[i] * sa : std::ldexp(As[i], -ea), limbs, a + o,
-                  a + ap + o, a + 2 * ap + o);
-          }
-          for (int64_t i = 0; i < n; ++i) {
-            const int64_t o = s * n + i;
-            split(sb ? bs[i] * sb : std::ldexp(bs[i], -eb), limbs, v + o,
-                  v + vp + o, v + 2 * vp + o);
-          }
-        }
-      });
+  dispatch_apply(static_cast<size_t>((batch + chunk - 1) / chunk),
+                 dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+                 ^(size_t c) {
+                   const int64_t s0 = static_cast<int64_t>(c) * chunk,
+                                 s1 = std::min(batch, s0 + chunk);
+                   for (int64_t s = s0; s < s1; ++s) {
+                     const double *As = A + s * nn;
+                     const double *bs = b + s * n;
+                     const int ea = scale_exp(As, nn), eb = scale_exp(bs, n);
+                     sh[s] = eb - ea;
+                     // If the maximum is subnormal, 2^-e can itself overflow
+                     // binary64. Apply the exponent directly in that rare case,
+                     // including to zeros.
+                     const double sa = ea < -1023 ? 0.0 : std::ldexp(1.0, -ea);
+                     const double sb = eb < -1023 ? 0.0 : std::ldexp(1.0, -eb);
+                     for (int64_t i = 0; i < nn; ++i) {
+                       const int64_t o = s * nn + i;
+                       split(sa ? As[i] * sa : std::ldexp(As[i], -ea), limbs,
+                             a + o, a + ap + o, a + 2 * ap + o);
+                     }
+                     for (int64_t i = 0; i < n; ++i) {
+                       const int64_t o = s * n + i;
+                       split(sb ? bs[i] * sb : std::ldexp(bs[i], -eb), limbs,
+                             v + o, v + vp + o, v + 2 * vp + o);
+                     }
+                   }
+                 });
 
   Dispatcher disp(ctx);
   refine_batch_f32_limbs(refine_batch_library(), disp, *dA, *dB, *dX, *dP, *dC,
@@ -175,27 +177,29 @@ void refine_batch_solve_f64(const double *A, const double *b, double *x,
   disp.wait();
 
   const float *xo = static_cast<const float *>(dX->contents());
-  dispatch_apply(
-      (size_t)((batch + chunk - 1) / chunk),
-      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(size_t c) {
-        const int64_t s0 = (int64_t)c * chunk, s1 = std::min(batch, s0 + chunk);
-        for (int64_t s = s0; s < s1; ++s) {
-          const int e = sh[s];
-          // 2^e is a normal double for |e| <= 1000, and then x * 2^e rounds
-          // exactly like ldexp(x, e); larger shifts (extreme input scalings)
-          // take the ldexp path.
-          const bool mul = e >= -1000 && e <= 1000;
-          const double f = mul ? std::ldexp(1.0, e) : 1.0;
-          for (int64_t i = 0; i < n; ++i) {
-            const int64_t o = s * n + i;
-            // x1 + x2 is exact in double (<= 48 significant bits); one rounding
-            // for x3.
-            const double v2 =
-                ((double)xo[o] + (double)xo[vp + o]) + (double)xo[2 * vp + o];
-            x[o] = mul ? v2 * f : std::ldexp(v2, e);
-          }
-        }
-      });
+  dispatch_apply(static_cast<size_t>((batch + chunk - 1) / chunk),
+                 dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+                 ^(size_t c) {
+                   const int64_t s0 = static_cast<int64_t>(c) * chunk,
+                                 s1 = std::min(batch, s0 + chunk);
+                   for (int64_t s = s0; s < s1; ++s) {
+                     const int e = sh[s];
+                     // 2^e is a normal double for |e| <= 1000, and then x * 2^e
+                     // rounds exactly like ldexp(x, e); larger shifts (extreme
+                     // input scalings) take the ldexp path.
+                     const bool mul = e >= -1000 && e <= 1000;
+                     const double f = mul ? std::ldexp(1.0, e) : 1.0;
+                     for (int64_t i = 0; i < n; ++i) {
+                       const int64_t o = s * n + i;
+                       // x1 + x2 is exact in double (<= 48 significant bits);
+                       // one rounding for x3.
+                       const double v2 = (static_cast<double>(xo[o]) +
+                                          static_cast<double>(xo[vp + o])) +
+                                         static_cast<double>(xo[2 * vp + o]);
+                       x[o] = mul ? v2 * f : std::ldexp(v2, e);
+                     }
+                   }
+                 });
   if (pivmin)
     std::copy_n(static_cast<const float *>(dP->contents()), batch, pivmin);
   if (corr)

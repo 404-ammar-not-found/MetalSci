@@ -1,3 +1,4 @@
+#include "../last_error.h"
 #include "kernels_learning.h"
 #include "metalsci/core/workspace.h"
 #include "metalsci/metal/kernel_library.h"
@@ -26,6 +27,7 @@ bool fits(const BufferHandle &b, int64_t count, DType type = DType::F32) {
 } // namespace
 
 int metal_draw(void *out, uint32_t seed, uint32_t stream, int normal) {
+  metalsci::capi::clear_last_error();
   try {
     auto x = storage(out);
     if (!x || !fits(x, x->num_elements()) || (normal != 0 && normal != 1))
@@ -36,13 +38,16 @@ int metal_draw(void *out, uint32_t seed, uint32_t stream, int normal) {
                   params, sizeof(params));
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_ridge_fit(int batch, int rows, int features, int outputs, int bias,
                     float alpha, void *x, void *y, void *weights) {
+  metalsci::capi::clear_last_error();
   try {
     auto a = storage(x), b = storage(y), result = storage(weights);
     if (batch < 1 || rows < 1 || features < 1 || features > 256 ||
@@ -91,13 +96,16 @@ int metal_ridge_fit(int batch, int rows, int features, int outputs, int bias,
           1, &args, sizeof(args));
     });
     return *static_cast<uint32_t *>(bad->contents()) ? 3 : 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_ridge_cg(int width, int outputs, int steps, void *gram, void *rhs,
                    void *penalty, void *result) {
+  metalsci::capi::clear_last_error();
   try {
     auto a = storage(gram), b = storage(rhs), l2 = storage(penalty),
          x = storage(result);
@@ -113,14 +121,17 @@ int metal_ridge_cg(int width, int outputs, int steps, void *gram, void *rhs,
                             1, 256, 1, 1, args, sizeof(args));
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_resample(int n, int width, void *log_weights, void *proposed,
                    void *particles, void *means, void *covariance,
                    uint32_t seed, uint32_t stream) {
+  metalsci::capi::clear_last_error();
   try {
     auto logw = storage(log_weights), x = storage(proposed),
          out = storage(particles);
@@ -152,13 +163,16 @@ int metal_resample(int n, int width, void *log_weights, void *proposed,
       }
     });
     return *static_cast<uint32_t *>(bad->contents()) ? 3 : 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_density(int n, int width, float eps, int minimum, void *data,
                   void *roots, void *labels) {
+  metalsci::capi::clear_last_error();
   try {
     auto x = storage(data), r = storage(roots), out = storage(labels);
     if (!(eps > 0 && std::isfinite(eps)) || minimum < 1 ||
@@ -188,13 +202,16 @@ int metal_density(int n, int width, float eps, int minimum, void *data,
             32, 1, 1, &p, sizeof(p));
     });
     return *static_cast<uint32_t *>(bad->contents()) ? 4 : 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_mst(int n, int width, int k, void *data, void *nearest, void *edges,
               void *weights) {
+  metalsci::capi::clear_last_error();
   try {
     auto x = storage(data), knn = storage(nearest), tree = storage(edges),
          cost = storage(weights);
@@ -235,14 +252,17 @@ int metal_mst(int n, int width, int k, void *data, void *nearest, void *edges,
       total = merged;
     }
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_layout_umap(int n, int edges, int epochs, int negatives, float a,
                       float b, float rate, uint32_t seed, const int *offsets,
                       const int *ids, const float *weights, float *xy) {
+  metalsci::capi::clear_last_error();
   if (n < 2 || edges < 1 || epochs < 1 || negatives < 1 || !offsets || !ids ||
       !weights || !xy || offsets[0] != 0 || offsets[n] != edges ||
       !(a > 0 && b > 0 && rate > 0) || !std::isfinite(a) || !std::isfinite(b) ||
@@ -280,7 +300,9 @@ int metal_layout_umap(int n, int edges, int epochs, int negatives, float a,
         [] { return true; });
     std::memcpy(xy, x->contents(), x->size_bytes());
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

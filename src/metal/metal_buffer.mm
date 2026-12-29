@@ -13,9 +13,9 @@ namespace metalsci {
 struct MetalBuffer::Impl {
   id<MTLBuffer> buffer;
   std::vector<int64_t> shape;
-  DType dtype;
-  int64_t num_elements;
-  size_t size_bytes;
+  DType dtype{};
+  int64_t num_elements = 0;
+  size_t size_bytes = 0;
 };
 
 namespace {

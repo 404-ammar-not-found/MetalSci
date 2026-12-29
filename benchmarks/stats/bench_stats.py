@@ -33,7 +33,7 @@ def main():
             if baseline is not None:
                 np.testing.assert_array_equal(r.samples, baseline)
             baseline = r.samples
-            covered = ((r.lower[:, 1] <= 0.3) & (0.3 <= r.upper[:, 1])).sum()
+            covered = ((r.lower[:, 1] <= 0.3) & (r.upper[:, 1] >= 0.3)).sum()
             print(
                 f"{method} chunk={chunk:5d}: {1e3 * np.median(times[1:]):.1f} ms, "
                 f"{r.n_converged.sum()} converged, 95% center coverage {covered}/100"

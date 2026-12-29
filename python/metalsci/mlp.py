@@ -44,15 +44,14 @@ from __future__ import annotations
 import math
 import os
 
+from . import reference as _ref
 from ._validation import (
     check_device,
+    mlp_batch,
     mlp_dimensions,
     mlp_params,
-    mlp_batch,
     mlp_rows,
 )
-
-from . import reference as _ref
 
 __all__ = (
     "Mlp",

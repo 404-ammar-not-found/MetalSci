@@ -318,7 +318,7 @@ def umap_metal(
     random_state=None,
 ):
     """Two-dimensional UMAP with synchronous Metal updates on a host-built fuzzy graph."""
-    from umap.umap_ import fuzzy_simplicial_set, find_ab_params
+    from umap.umap_ import find_ab_params, fuzzy_simplicial_set
 
     epochs, negatives = index(n_epochs), index(negative_sample_rate)
     if (
@@ -357,8 +357,14 @@ def umap_metal(
 
 def umap(x, *, n_neighbors=15, n_components=2, random_state=None, **options):
     """Fit a UMAP embedding using exact Metal neighbours and host layout optimisation."""
+    import inspect
+
     from umap import UMAP
 
+    # umap-learn 0.6 warns that its default layout will change. Keep the
+    # current embeddings unless the caller chooses otherwise.
+    if "compatibility_layout" in inspect.signature(UMAP).parameters:
+        options.setdefault("compatibility_layout", True)
     data, ids, distances = _neighborhood(x, n_neighbors)
     model = UMAP(
         n_neighbors=ids.shape[1],
@@ -370,7 +376,13 @@ def umap(x, *, n_neighbors=15, n_components=2, random_state=None, **options):
         n_jobs=1,
         **options,
     )
-    return model.fit_transform(data)
+    import warnings
+
+    # The model is discarded, so umap's note that transform() needs an
+    # NNDescent index does not apply to callers.
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", r"precomputed_knn\[2\]", UserWarning)
+        return model.fit_transform(data)
 
 
 def tsne(x, *, n_components=2, perplexity=30, random_state=None, **options):

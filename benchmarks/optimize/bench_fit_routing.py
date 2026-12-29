@@ -1,14 +1,15 @@
 """Calibrate host routing with interleaved, warmed public calls (no runtime tuning)."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from examples.scientific.fit_curves import demo
+
 from metalsci.optimize import curve_fit
 
 

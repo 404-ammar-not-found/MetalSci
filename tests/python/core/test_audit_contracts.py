@@ -1,6 +1,7 @@
 """Regressions from the cross-backend audit. Never use auto as a GPU oracle."""
 
 import operator
+
 import numpy as np
 import pytest
 

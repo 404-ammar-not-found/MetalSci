@@ -11,6 +11,7 @@ every +1 inside a thread; compensation keeps them.
     .venv/bin/python compensated_sum.py
 """
 import numpy as np
+
 import metalsci
 
 n = 1 << 24                  # 16.7M elements, 67 MB

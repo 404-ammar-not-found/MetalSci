@@ -1,8 +1,8 @@
 """Paired completed-call comparisons shared by graph and operation routing."""
 
+from collections.abc import Callable
 from statistics import median
 from time import perf_counter_ns
-from typing import Callable
 
 
 def compare_schedules(fn: Callable, alternative: str, reps: int):

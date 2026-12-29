@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from operator import index
+
 import numpy as np
 
 from ._capi.science import Sparse

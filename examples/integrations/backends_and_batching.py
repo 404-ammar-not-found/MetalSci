@@ -7,8 +7,8 @@ backend you name. It follows full `jnp.matmul` shape semantics (1-D, 2-D,
 batched, broadcast), so it's a drop-in for `jnp.matmul` with an explicit device.
 """
 
-import numpy as np
 import jax.numpy as jnp
+import numpy as np
 
 import metalsci
 
@@ -30,12 +30,12 @@ for device in ("mps", "metal", "cpu", "auto"):
 
 # --- 2. Batched / broadcast (full jnp.matmul semantics) ------------------------
 print("\nbatched & broadcasting (device='mps'):")
-cases = [
+cases = (
     ("(8,5) @ (5,9)      ", (8, 5), (5, 9)),  # plain 2-D
     ("(4,8,5) @ (4,5,9)  ", (4, 8, 5), (4, 5, 9)),  # batched
     ("(4,8,5) @ (5,9)    ", (4, 8, 5), (5, 9)),  # broadcast batch
     ("(7,) @ (7,3)       ", (7,), (7, 3)),  # 1-D promotion
-]
+)
 for label, ashape, bshape in cases:
     a = jnp.asarray(rng.standard_normal(ashape, dtype=np.float32))
     b = jnp.asarray(rng.standard_normal(bshape, dtype=np.float32))
@@ -44,4 +44,4 @@ for label, ashape, bshape in cases:
     ok = got.shape == ref.shape and np.allclose(
         np.asarray(got), np.asarray(ref), atol=1e-3
     )
-    print(f"  {label} -> {str(got.shape):<10} matches jnp.matmul: {ok}")
+    print(f"  {label} -> {got.shape!s:<10} matches jnp.matmul: {ok}")

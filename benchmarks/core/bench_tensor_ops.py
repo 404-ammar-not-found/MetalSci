@@ -1,7 +1,7 @@
 """Measure metadata-only views and blocking arithmetic with and without output reuse."""
 
-from timeit import repeat
 from statistics import median
+from timeit import repeat
 
 import numpy as np
 

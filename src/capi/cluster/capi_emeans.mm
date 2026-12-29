@@ -1,3 +1,4 @@
+#include "../last_error.h"
 #include "kernels_arrays.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/core/tensor.h"
@@ -53,6 +54,7 @@ int metal_emeans_epoch(const double *data, const int64_t *order, int64_t n,
                        double *sums, double *counts, int64_t *labels, int gpu,
                        double threshold, metal_revival_fn callback,
                        double scale, double *inertia) {
+  metalsci::capi::clear_last_error();
   try {
     if (!inertia || k < 1 || k > n || batch < 1 || batch > n || d < 1 ||
         n > INT64_MAX / 8 / d || (gpu && k > (1 << 24)) ||
@@ -77,7 +79,9 @@ int metal_emeans_epoch(const double *data, const int64_t *order, int64_t n,
       *inertia = emeans_finalize(data, n, d, k, batch, scale, centers, sums,
                                  counts, labels, assign);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

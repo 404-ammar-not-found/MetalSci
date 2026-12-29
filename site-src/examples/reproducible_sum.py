@@ -9,6 +9,7 @@ Run from a MetalSci source checkout after building the native library:
     .venv/bin/python reproducible_sum.py
 """
 import numpy as np
+
 import metalsci
 
 

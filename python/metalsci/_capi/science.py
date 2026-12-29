@@ -1,9 +1,10 @@
 """Owned handles for FFT plans and immutable sparse structures."""
 
-from ctypes import byref, c_double, POINTER, c_float, c_int, c_int64, c_void_p
+import weakref
+from ctypes import POINTER, byref, c_double, c_float, c_int, c_int64, c_void_p
 
 from ..errors import ExecutionError, ShapeError
-from ._runtime import _bind
+from ._runtime import _bind, native_error
 
 _p, _i = c_void_p, c_int
 _create = _bind("metal_fftn_create", _p, _i, _p, _i, _p, _i)
@@ -32,9 +33,9 @@ def pivoted(n, panel, a, packed, perm, inverse):
         inverse.handle if inverse else None,
     )
     if status == 3:
-        raise ArithmeticError("singular or nonfinite LU")
+        raise ArithmeticError(native_error("singular or nonfinite LU"))
     if status:
-        raise ExecutionError("LU execution failed")
+        raise ExecutionError(native_error("LU execution failed"))
 
 
 _factor = _bind("metal_small_factors", _i, _i, _i, _p, _p, _p)
@@ -43,9 +44,11 @@ _factor = _bind("metal_small_factors", _i, _i, _i, _p, _p, _p)
 def small_factors(symmetric, n, a, first, second):
     status = _factor(symmetric, n, a.handle, first.handle, second.handle)
     if status == 3:
-        raise ArithmeticError("nonfinite or unconverged factorisation")
+        raise ArithmeticError(
+            native_error("nonfinite or unconverged factorisation")
+        )
     if status:
-        raise ExecutionError("small factorisation failed")
+        raise ExecutionError(native_error("small factorisation failed"))
 
 
 _dense = _bind(
@@ -62,9 +65,11 @@ def factor_dense(mode, m, n, cutoff, *buffers):
         *(x.handle if x is not None else None for x in buffers),
     )
     if status == 3:
-        raise ArithmeticError("nonfinite or unconverged factorisation")
+        raise ArithmeticError(
+            native_error("nonfinite or unconverged factorisation")
+        )
     if status:
-        raise ExecutionError("dense factorisation failed")
+        raise ExecutionError(native_error("dense factorisation failed"))
 
 
 class _Owner:
@@ -82,15 +87,12 @@ class Transform(_Owner):
             inverse,
         )
         if not self.handle:
-            raise ShapeError("invalid FFT shape or axes")
+            raise ShapeError(native_error("invalid FFT shape or axes"))
+        weakref.finalize(self, _free, self.handle)
 
     def run(self, x, out):
         if _run(self.handle, x.handle, out.handle):
             raise ExecutionError("FFT execution failed")
-
-    def __del__(self, drop=_free):
-        if getattr(self, "handle", None):
-            drop(self.handle)
 
 
 class Sparse(_Owner):
@@ -103,15 +105,22 @@ class Sparse(_Owner):
             data.ctypes.data,
         )
         if not self.handle:
-            raise ShapeError("invalid CSR structure or allocation failure")
+            raise ShapeError(
+                native_error("invalid CSR structure or allocation failure")
+            )
+        weakref.finalize(self, _drop, self.handle)
 
     def ilu0(self, out):
         status = _ilu(self.handle, out.handle)
         if status == 3:
-            raise ArithmeticError("missing, nonfinite or zero ILU pivot")
+            raise ArithmeticError(
+                native_error("missing, nonfinite or zero ILU pivot")
+            )
         if status:
             raise ShapeError(
-                "ILU requires strictly increasing columns per row"
+                native_error(
+                    "ILU requires strictly increasing columns per row"
+                )
             )
 
     def multiply(self, x, out, schedule):
@@ -130,17 +139,17 @@ class Sparse(_Owner):
             byref(residual),
         )
         if status < -1:
-            raise ExecutionError("CG breakdown or invalid diagonal")
+            raise ExecutionError(
+                native_error("CG breakdown or invalid diagonal")
+            )
         return status, residual.value
 
     def solve(self, rhs, out, steps, tol, jacobi):
         status = _cg(self.handle, rhs.handle, out.handle, steps, tol, jacobi)
         if status == -1:
-            raise ExecutionError("CG did not converge")
+            raise ExecutionError(native_error("CG did not converge"))
         if status < 0:
-            raise ExecutionError("CG breakdown or invalid diagonal")
+            raise ExecutionError(
+                native_error("CG breakdown or invalid diagonal")
+            )
         return status
-
-    def __del__(self, drop=_drop):
-        if getattr(self, "handle", None):
-            drop(self.handle)

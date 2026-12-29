@@ -10,11 +10,9 @@ Run: .venv/bin/python benchmarks/numerics/bench_df64.py
 
 from __future__ import annotations
 
-
 import numpy as np
 
 import metalsci
-
 
 if __package__:
     from .._timing import best

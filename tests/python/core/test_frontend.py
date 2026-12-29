@@ -4,13 +4,12 @@ pytest tests/python/core/test_frontend.py
 .venv/bin/python tests/python/core/test_frontend.py    # standalone, prints a summary
 """
 
-import numpy as np
 import jax.numpy as jnp
+import numpy as np
 
 import metalsci
 
-
-CASES = [
+CASES = (
     # (a_shape, b_shape) — covering 1-D promotion, 2-D, batched, and broadcasting.
     ((5,), (5,)),  # 1-D . 1-D -> scalar
     ((7,), (7, 3)),  # 1-D @ 2-D
@@ -21,7 +20,7 @@ CASES = [
     ((8, 5), (3, 5, 9)),  # 2-D @ batch (broadcast)
     ((2, 1, 8, 5), (1, 4, 5, 9)),  # multi-dim broadcast
     ((1, 7), (3, 7, 2)),  # 1-D-ish rows broadcast
-]
+)
 
 
 def main() -> int:

@@ -1,8 +1,8 @@
 """Public import paths, optional dependencies and host dispatch contracts."""
 
-from importlib.metadata import version
 import subprocess
 import sys
+from importlib.metadata import version
 
 import numpy as np
 import pytest
@@ -42,7 +42,9 @@ def test_flat_api_is_reexported_without_wrappers():
 
 
 def test_mnist_download_isolated_staging(tmp_path, monkeypatch):
+    import hashlib
     from io import BytesIO
+
     from metalsci import data
 
     target = tmp_path / "images.gz"
@@ -53,14 +55,18 @@ def test_mnist_download_isolated_staging(tmp_path, monkeypatch):
     def interrupted(url, timeout):
         raise OSError("network unavailable")
 
+    digest = hashlib.sha256(b"new").hexdigest()
     monkeypatch.setattr(data.urllib.request, "urlopen", interrupted)
     with pytest.raises(RuntimeError, match="network unavailable"):
-        data._download(target.name, str(target))
+        data._download(target.name, digest, target)
     assert target.read_bytes() == b"previous"
     monkeypatch.setattr(
         data.urllib.request, "urlopen", lambda url, timeout: BytesIO(b"new")
     )
-    data._download(target.name, str(target))
+    with pytest.raises(RuntimeError, match="SHA-256 mismatch"):
+        data._download(target.name, "0" * 64, target)
+    assert target.read_bytes() == b"previous"
+    data._download(target.name, digest, target)
     assert target.read_bytes() == b"new"
     assert other.read_bytes() == b"another writer"
     assert set(tmp_path.iterdir()) == {target, other}

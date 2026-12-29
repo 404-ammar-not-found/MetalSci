@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 
 from .._validation import require_finite
-from ._policy import _fit_iterations, _select_route, _validate_loss
 from ._metal import extended_metal_fit, metal_fit
 from ._models import MODELS, despike, estimate, layout, real
+from ._policy import _fit_iterations, _select_route, _validate_loss
 from ._result import FitResult
 
 

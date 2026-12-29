@@ -2,7 +2,9 @@
 
 import argparse
 import json
+
 import numpy as np
+
 import metalsci as ms
 
 if __package__:

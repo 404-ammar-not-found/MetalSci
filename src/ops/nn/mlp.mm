@@ -53,6 +53,7 @@ struct Gemm {
   MPSMatrix *C = nil;
 
   void encode(id<MTLCommandBuffer> cmd) const {
+    // NOLINTNEXTLINE(clang-analyzer-nullability.NullablePassedToNonnull)
     [mm encodeToCommandBuffer:cmd leftMatrix:A rightMatrix:B resultMatrix:C];
   }
 };
@@ -60,9 +61,9 @@ struct Gemm {
 // A row-major [rows, cols] f32 view of a resident buffer.
 MPSMatrix *mps_view(id<MTLBuffer> buf, int64_t rows, int64_t cols) {
   MPSMatrixDescriptor *d = [MPSMatrixDescriptor
-      matrixDescriptorWithRows:(NSUInteger)rows
-                       columns:(NSUInteger)cols
-                      rowBytes:(NSUInteger)cols * sizeof(float)
+      matrixDescriptorWithRows:static_cast<NSUInteger>(rows)
+                       columns:static_cast<NSUInteger>(cols)
+                      rowBytes:static_cast<NSUInteger>(cols) * sizeof(float)
                       dataType:MPSDataTypeFloat32];
   return [[MPSMatrix alloc] initWithBuffer:buf descriptor:d];
 }
@@ -76,14 +77,15 @@ Gemm make_gemm(id<MTLDevice> dev, bool tA, bool tB, id<MTLBuffer> A,
                int64_t Bcols, id<MTLBuffer> C, int64_t M, int64_t N,
                int64_t K) {
   Gemm g;
-  g.mm = [[MPSMatrixMultiplication alloc] initWithDevice:dev
-                                           transposeLeft:tA
-                                          transposeRight:tB
-                                              resultRows:(NSUInteger)M
-                                           resultColumns:(NSUInteger)N
-                                         interiorColumns:(NSUInteger)K
-                                                   alpha:1.0
-                                                    beta:0.0];
+  g.mm =
+      [[MPSMatrixMultiplication alloc] initWithDevice:dev
+                                        transposeLeft:tA
+                                       transposeRight:tB
+                                           resultRows:static_cast<NSUInteger>(M)
+                                        resultColumns:static_cast<NSUInteger>(N)
+                                      interiorColumns:static_cast<NSUInteger>(K)
+                                                alpha:1.0
+                                                 beta:0.0];
   g.A = mps_view(A, Arows, Acols);
   g.B = mps_view(B, Brows, Bcols);
   g.C = mps_view(C, M, N);
@@ -114,7 +116,7 @@ struct Coalescer {
 struct MLP::Impl {
   MetalContext &ctx;
   std::unique_ptr<KernelLibrary> lib;
-  int64_t D, H, C, Bmax;
+  int64_t D = 0, H = 0, C = 0, Bmax = 0;
   int64_t Kmax = 1; // chunk_steps: max steps per command buffer
   bool ready = false, labeled = false;
   int64_t uploaded = 0;
@@ -169,13 +171,13 @@ struct MLP::Impl {
 
     // This step's slice of the input buffer: `b` rows starting at row slot*b.
     MPSMatrixDescriptor *xd = [MPSMatrixDescriptor
-        matrixDescriptorWithRows:(NSUInteger)b
-                         columns:(NSUInteger)D
-                        rowBytes:(NSUInteger)D * sizeof(float)
+        matrixDescriptorWithRows:static_cast<NSUInteger>(b)
+                         columns:static_cast<NSUInteger>(D)
+                        rowBytes:static_cast<NSUInteger>(D) * sizeof(float)
                         dataType:MPSDataTypeFloat32];
     MPSMatrix *xv = [[MPSMatrix alloc]
         initWithBuffer:mtl(x)
-                offset:(NSUInteger)(slot * b * D) * sizeof(float)
+                offset:static_cast<NSUInteger>(slot * b * D) * sizeof(float)
             descriptor:xd];
 
     Plan p;
@@ -204,12 +206,14 @@ struct MLP::Impl {
   // that step's batch-summed loss to loss_sums[slot].
   void encode_step(Coalescer &co, int64_t b, int64_t slot, float lr) {
     const Plan &P = plan_for(b, slot);
-    NNDims2 dBH{(uint32_t)b, (uint32_t)H};
-    NNDims2 dBC{(uint32_t)b, (uint32_t)C};
-    SCEDims sce{(uint32_t)b, (uint32_t)C};
-    NNAxpy sgdW1{lr, (uint32_t)(D * H)}, sgdb1{lr, (uint32_t)H};
-    NNAxpy sgdW2{lr, (uint32_t)(H * C)}, sgdb2{lr, (uint32_t)C};
-    uint32_t nBH = (uint32_t)(b * H);
+    NNDims2 dBH{static_cast<uint32_t>(b), static_cast<uint32_t>(H)};
+    NNDims2 dBC{static_cast<uint32_t>(b), static_cast<uint32_t>(C)};
+    SCEDims sce{static_cast<uint32_t>(b), static_cast<uint32_t>(C)};
+    NNAxpy sgdW1{lr, static_cast<uint32_t>(D * H)},
+        sgdb1{lr, static_cast<uint32_t>(H)};
+    NNAxpy sgdW2{lr, static_cast<uint32_t>(H * C)},
+        sgdb2{lr, static_cast<uint32_t>(C)};
+    uint32_t nBH = static_cast<uint32_t>(b * H);
 
     // --- forward ---
     co.flush();
@@ -263,11 +267,11 @@ struct MLP::Impl {
     if (push && push_bytes)
       [enc setBytes:push length:push_bytes atIndex:idx++];
     NSUInteger tg = pso.maxTotalThreadsPerThreadgroup;
-    if ((NSUInteger)n_threads < tg)
-      tg = (NSUInteger)n_threads;
+    if (static_cast<NSUInteger>(n_threads) < tg)
+      tg = static_cast<NSUInteger>(n_threads);
     if (tg == 0)
       tg = 1;
-    [enc dispatchThreads:MTLSizeMake((NSUInteger)n_threads, 1, 1)
+    [enc dispatchThreads:MTLSizeMake(static_cast<NSUInteger>(n_threads), 1, 1)
         threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
   }
 
@@ -279,16 +283,16 @@ struct MLP::Impl {
     [enc setComputePipelineState:pso_xent];
     [enc setBuffer:mtl(logits) offset:0 atIndex:0];
     [enc setBuffer:mtl(labels)
-            offset:(NSUInteger)(slot * b) * sizeof(int32_t)
+            offset:static_cast<NSUInteger>(slot * b) * sizeof(int32_t)
            atIndex:1];
     [enc setBuffer:mtl(loss) offset:0 atIndex:2];
     [enc setBuffer:mtl(dlogits) offset:0 atIndex:3];
     [enc setBuffer:mtl(probs) offset:0 atIndex:4];
     [enc setBytes:&d length:sizeof(d) atIndex:5];
     NSUInteger tg = pso_xent.maxTotalThreadsPerThreadgroup;
-    if ((NSUInteger)b < tg)
-      tg = (NSUInteger)b;
-    [enc dispatchThreads:MTLSizeMake((NSUInteger)b, 1, 1)
+    if (static_cast<NSUInteger>(b) < tg)
+      tg = static_cast<NSUInteger>(b);
+    [enc dispatchThreads:MTLSizeMake(static_cast<NSUInteger>(b), 1, 1)
         threadsPerThreadgroup:MTLSizeMake(tg ? tg : 1, 1, 1)];
   }
 
@@ -297,14 +301,14 @@ struct MLP::Impl {
   // loss sums).
   void encode_reduce0(Coalescer &co, id<MTLBuffer> a, id<MTLBuffer> out,
                       size_t out_offset, int64_t M, int64_t N) {
-    NNDims2 d{(uint32_t)M, (uint32_t)N};
+    NNDims2 d{static_cast<uint32_t>(M), static_cast<uint32_t>(N)};
     co.begin();
     id<MTLComputeCommandEncoder> enc = co.enc;
     [enc setComputePipelineState:pso_reduce0];
     [enc setBuffer:a offset:0 atIndex:0];
     [enc setBuffer:out offset:out_offset atIndex:1];
     [enc setBytes:&d length:sizeof(d) atIndex:2];
-    [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)N, 1, 1)
+    [enc dispatchThreadgroups:MTLSizeMake(static_cast<NSUInteger>(N), 1, 1)
         threadsPerThreadgroup:MTLSizeMake(kReduceTG, 1, 1)];
   }
 };
@@ -376,10 +380,12 @@ void MLP::set_params(const float *W1, const float *b1, const float *W2,
   auto &I = *impl_;
   if (!W1 || !b1 || !W2 || !b2)
     throw std::invalid_argument("missing MLP parameters");
-  std::memcpy(I.W1->contents(), W1, sizeof(float) * (size_t)(I.D * I.H));
-  std::memcpy(I.b1->contents(), b1, sizeof(float) * (size_t)I.H);
-  std::memcpy(I.W2->contents(), W2, sizeof(float) * (size_t)(I.H * I.C));
-  std::memcpy(I.b2->contents(), b2, sizeof(float) * (size_t)I.C);
+  std::memcpy(I.W1->contents(), W1,
+              sizeof(float) * static_cast<size_t>(I.D * I.H));
+  std::memcpy(I.b1->contents(), b1, sizeof(float) * static_cast<size_t>(I.H));
+  std::memcpy(I.W2->contents(), W2,
+              sizeof(float) * static_cast<size_t>(I.H * I.C));
+  std::memcpy(I.b2->contents(), b2, sizeof(float) * static_cast<size_t>(I.C));
   I.ready = true;
 }
 
@@ -387,10 +393,12 @@ void MLP::get_params(float *W1, float *b1, float *W2, float *b2) const {
   auto &I = *impl_;
   if (!I.ready || !W1 || !b1 || !W2 || !b2)
     throw std::invalid_argument("missing MLP parameters");
-  std::memcpy(W1, I.W1->contents(), sizeof(float) * (size_t)(I.D * I.H));
-  std::memcpy(b1, I.b1->contents(), sizeof(float) * (size_t)I.H);
-  std::memcpy(W2, I.W2->contents(), sizeof(float) * (size_t)(I.H * I.C));
-  std::memcpy(b2, I.b2->contents(), sizeof(float) * (size_t)I.C);
+  std::memcpy(W1, I.W1->contents(),
+              sizeof(float) * static_cast<size_t>(I.D * I.H));
+  std::memcpy(b1, I.b1->contents(), sizeof(float) * static_cast<size_t>(I.H));
+  std::memcpy(W2, I.W2->contents(),
+              sizeof(float) * static_cast<size_t>(I.H * I.C));
+  std::memcpy(b2, I.b2->contents(), sizeof(float) * static_cast<size_t>(I.C));
 }
 
 void MLP::upload_batch(const float *x, const int32_t *labels, int64_t batch) {
@@ -402,8 +410,8 @@ void MLP::forward(int64_t b, float *logits_out) {
   if (!I.ready || !logits_out || b <= 0 || b > I.Bmax || b > I.uploaded)
     throw std::runtime_error("MLP::forward: invalid input");
   const int64_t H = I.H, C = I.C;
-  NNDims2 dh{(uint32_t)b, (uint32_t)H};
-  NNDims2 dc{(uint32_t)b, (uint32_t)C};
+  NNDims2 dh{static_cast<uint32_t>(b), static_cast<uint32_t>(H)};
+  NNDims2 dc{static_cast<uint32_t>(b), static_cast<uint32_t>(C)};
 
   // @autoreleasepool drains the MPS descriptors / command buffer / encoders
   // each call — there is no run loop to do it when driven from Python (else
@@ -426,7 +434,7 @@ void MLP::forward(int64_t b, float *logits_out) {
   }
 
   std::memcpy(logits_out, I.logits->contents(),
-              sizeof(float) * (size_t)(b * C));
+              sizeof(float) * static_cast<size_t>(b * C));
 }
 
 int64_t MLP::chunk_steps() const { return impl_->Kmax; }
@@ -436,7 +444,7 @@ void MLP::upload_chunk(const float *X, const int32_t *labels, int64_t n_steps,
   auto &I = *impl_;
   if (batch <= 0 || batch > I.Bmax || n_steps <= 0 || n_steps > I.Kmax)
     throw std::runtime_error("MLP::upload_chunk: bad n_steps/batch");
-  const size_t rows = (size_t)(n_steps * batch);
+  const size_t rows = static_cast<size_t>(n_steps * batch);
   if (!X)
     throw std::invalid_argument("missing MLP input");
   if (labels)
@@ -445,7 +453,8 @@ void MLP::upload_chunk(const float *X, const int32_t *labels, int64_t n_steps,
         throw std::invalid_argument("invalid MLP class");
   I.uploaded = rows;
   I.labeled = labels != nullptr;
-  std::memcpy(I.x->contents(), X, sizeof(float) * rows * (size_t)I.D);
+  std::memcpy(I.x->contents(), X,
+              sizeof(float) * rows * static_cast<size_t>(I.D));
   if (labels)
     std::memcpy(I.labels->contents(), labels, sizeof(int32_t) * rows);
 }
@@ -477,7 +486,7 @@ void MLP::train_steps(int64_t n_steps, int64_t b, float lr) {
       wait_and_check(co.cmd);
       double t_done = CFAbsoluteTimeGetCurrent();
       fprintf(stderr, "steps=%lld encode=%.1fus wait=%.1fus gpu=%.1fus\n",
-              (long long)n_steps, (t_enc - t_begin) * 1e6,
+              static_cast<long long>(n_steps), (t_enc - t_begin) * 1e6,
               (t_done - t_enc) * 1e6,
               (co.cmd.GPUEndTime - co.cmd.GPUStartTime) * 1e6);
     } else {
@@ -498,7 +507,8 @@ float MLP::last_loss() const {
   double sum = 0.0;
   for (int64_t s = 0; s < I.last_steps; ++s)
     sum += ls[s];
-  return static_cast<float>(sum / (double)(I.last_batch * I.last_steps));
+  return static_cast<float>(sum /
+                            static_cast<double>(I.last_batch * I.last_steps));
 }
 
 float MLP::train_step(int64_t b, float lr) {

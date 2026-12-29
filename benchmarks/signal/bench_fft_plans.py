@@ -1,8 +1,10 @@
 """Completed FFT plan setup and replay; run once per METALSCI_DYLIB build."""
 
 import argparse
+
 import numpy as np
 import scipy.fft
+
 import metalsci as ms
 
 if __package__:

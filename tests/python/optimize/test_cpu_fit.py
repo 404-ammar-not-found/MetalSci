@@ -3,8 +3,7 @@
 import numpy as np
 import pytest
 
-from metalsci.optimize import _metal
-from metalsci.optimize import curve_fit
+from metalsci.optimize import _metal, curve_fit
 
 
 @pytest.mark.parametrize("model", ["gaussian", "exponential"])

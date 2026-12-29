@@ -18,10 +18,6 @@ or if an example has no captured output.
 from __future__ import annotations
 
 import argparse
-from captures import load_examples
-from site_links import local_target, rel
-import guides
-import reference
 import hashlib
 import html
 import io
@@ -34,6 +30,11 @@ import sys
 import tokenize
 from pathlib import Path
 
+import guides
+import reference
+from captures import load_examples
+from site_links import local_target, rel
+
 SRC = Path(__file__).resolve().parent
 REPO_ROOT = SRC.parent
 REPO = "https://github.com/" + os.environ.get(
@@ -43,7 +44,7 @@ BRANCH = "main"
 SITE_NAME = "MetalSci"
 
 # Sidebar: (section, [(output path, label)]).
-NAV = [
+NAV = (
     (
         "Get started",
         [
@@ -94,42 +95,44 @@ NAV = [
             ("CONTRIBUTING.html", "Contributing"),
         ],
     ),
-]
+)
 
 
 # ---------------------------------------------------------------- highlighting
-BUILTINS = {
-    "print",
-    "range",
-    "len",
-    "abs",
-    "float",
-    "int",
-    "str",
-    "dict",
-    "list",
-    "set",
-    "tuple",
-    "enumerate",
-    "zip",
-    "map",
-    "isinstance",
-    "sum",
-    "min",
-    "max",
-    "round",
-    "sorted",
-    "open",
-    "super",
-    "type",
-    "object",
-    "Exception",
-    "ValueError",
-    "RuntimeError",
-    "SystemExit",
-    "AssertionError",
-}
-CONSTS = {"True", "False", "None"}
+BUILTINS = frozenset(
+    {
+        "print",
+        "range",
+        "len",
+        "abs",
+        "float",
+        "int",
+        "str",
+        "dict",
+        "list",
+        "set",
+        "tuple",
+        "enumerate",
+        "zip",
+        "map",
+        "isinstance",
+        "sum",
+        "min",
+        "max",
+        "round",
+        "sorted",
+        "open",
+        "super",
+        "type",
+        "object",
+        "Exception",
+        "ValueError",
+        "RuntimeError",
+        "SystemExit",
+        "AssertionError",
+    }
+)
+CONSTS = frozenset({"True", "False", "None"})
 # Python 3.12 tokenises f-strings into parts.
 FSTRING_TYPES = tuple(
     getattr(tokenize, n)

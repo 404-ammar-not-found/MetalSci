@@ -67,7 +67,7 @@ static void padded_fft(Dispatcher &d, MetalBuffer *&x, MetalBuffer *&tmp,
   }
 }
 
-FFTPlan::FFTPlan(std::vector<int64_t> dims, std::vector<int> axes,
+FFTPlan::FFTPlan(std::vector<int64_t> dims, const std::vector<int> &axes,
                  bool inverse) {
   if (dims.empty() || axes.empty())
     throw std::invalid_argument("missing FFT dimensions");
@@ -96,7 +96,7 @@ FFTPlan::FFTPlan(std::vector<int64_t> dims, std::vector<int> axes,
         m *= 2;
       if (m > uint64_t(INT32_MAX / (size_ / n)))
         throw std::invalid_argument("padded FFT too large");
-      std::vector<float> chirp(2 * n), kernel(2 * m);
+      std::vector<float> chirp(2 * size_t(n)), kernel(2 * m);
       for (uint64_t j = 0; j < n; ++j) {
         double phase = (inverse ? 1. : -1.) * std::acos(-1.) *
                        double(j * j % (2ull * n)) / n;

@@ -1,5 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
 import gc
+from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import numpy as np

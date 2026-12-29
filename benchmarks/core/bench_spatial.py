@@ -3,9 +3,9 @@
 from time import perf_counter
 
 import numpy as np
+from benchmarks._timing import measure
 from scipy.spatial.distance import cdist
 
-from benchmarks._timing import measure
 from metalsci.neighbors import FlatIndex
 
 

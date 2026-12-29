@@ -19,6 +19,7 @@ not call Metal. A singular H or failed row yields NaN cotangents. Forward-mode
 from __future__ import annotations
 
 from functools import partial
+from types import MappingProxyType
 
 import jax
 import jax.numpy as jnp
@@ -29,7 +30,7 @@ from .optimize._policy import _dimensions
 
 __all__ = ("fit_params",)
 
-_NPARAMS = {"gaussian": 4, "exponential": 3}
+_NPARAMS = MappingProxyType({"gaussian": 4, "exponential": 3})
 
 
 def _model(model, x, p):

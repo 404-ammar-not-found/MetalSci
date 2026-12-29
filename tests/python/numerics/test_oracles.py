@@ -167,7 +167,7 @@ def test_correctly_rounded_f32_specials_and_zero_sign():
 
 # ---------------------------------------------------------------- conditioned matrices
 
-CONDS = [10.0**k for k in range(1, 11)]
+CONDS = tuple(10.0**k for k in range(1, 11))
 
 
 @pytest.mark.parametrize("cond", CONDS)

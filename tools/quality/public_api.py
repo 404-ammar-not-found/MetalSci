@@ -65,7 +65,7 @@ def module(name):
 def resolve(mod, key, seen=()):
     if (mod, key) in seen:
         raise ValueError(f"cyclic export: {mod}.{key}")
-    path, tree, _, symbols = module(mod)
+    path, _tree, _, symbols = module(mod)
     node = symbols[key]
     if isinstance(node, tuple):
         parent, original = node
@@ -156,19 +156,17 @@ def entries(name, path, node):
                     isinstance(n, ast.Attribute)
                     and isinstance(n.ctx, ast.Store)
                     and isinstance(n.value, ast.Name)
+                    and n.value.id == "self"
+                    and not n.attr.startswith("_")
+                    and n.attr not in seen
                 ):
-                    if (
-                        n.value.id == "self"
-                        and not n.attr.startswith("_")
-                        and n.attr not in seen
-                    ):
-                        seen.add(n.attr)
-                        yield record(
-                            n,
-                            name + "." + n.attr,
-                            "attribute",
-                            name + "." + n.attr,
-                        )
+                    seen.add(n.attr)
+                    yield record(
+                        n,
+                        name + "." + n.attr,
+                        "attribute",
+                        name + "." + n.attr,
+                    )
         for n in node.body:
             if isinstance(n, ast.Assign):
                 for target in n.targets:

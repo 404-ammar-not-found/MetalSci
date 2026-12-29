@@ -112,7 +112,7 @@ def test_search_replay(metric, rows, count, width):
     plan.search(-q)
     for split in (False, True):
         result, t = plan.profile(q, split=split)
-        assert 0 <= t["gpu_ms"] and t["total_ms"] >= t["native_ms"]
+        assert t["gpu_ms"] >= 0 and t["total_ms"] >= t["native_ms"]
         if split:
             assert t["gpu_ms"] == pytest.approx(
                 sum(

@@ -1,8 +1,8 @@
 """Allocation and bitwise isolation checks on the forced native Metal paths."""
 
-from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest

@@ -5,7 +5,7 @@ from ctypes import c_float, c_int, c_uint32, c_void_p
 import numpy as np
 
 from ..errors import ExecutionError, ShapeError
-from ._runtime import _bind, _c_f32, _f32, _i32, _ptr, _ptr_i32
+from ._runtime import _bind, _c_f32, _f32, _i32, _ptr, _ptr_i32, native_error
 
 _fit = _bind(
     "metal_ridge_fit", c_int, *([c_int] * 5 + [c_float] + [c_void_p] * 3)
@@ -47,15 +47,17 @@ _layout = _bind(
 
 def _check(status, operation):
     if status == 2:
-        raise ShapeError(f"invalid {operation} arguments")
+        raise ShapeError(native_error(f"invalid {operation} arguments"))
     if status == 4:
-        raise ValueError("nonfinite spatial score")
+        raise ValueError(native_error("nonfinite spatial score"))
     if status == 3:
         raise ValueError(
-            "expected log weights with finite maximum and no NaNs"
+            native_error(
+                "expected log weights with finite maximum and no NaNs"
+            )
         )
     if status:
-        raise ExecutionError(f"Metal {operation} failed")
+        raise ExecutionError(native_error(f"Metal {operation} failed"))
 
 
 def ridge_fit(batch, rows, features, outputs, bias, alpha, x, y, weights):
@@ -72,7 +74,7 @@ def ridge_fit(batch, rows, features, outputs, bias, alpha, x, y, weights):
     )
     if status == 3:
         raise np.linalg.LinAlgError(
-            "non-positive-definite or nonfinite ridge system"
+            native_error("non-positive-definite or nonfinite ridge system")
         )
     _check(status, "ridge fit")
 

@@ -1,10 +1,11 @@
 """Generate searchable namespace pages and an auditable symbol-to-URL manifest."""
 
-from site_links import rel
 import html
 import re
 import sys
 from pathlib import Path
+
+from site_links import rel
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/quality"))

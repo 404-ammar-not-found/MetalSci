@@ -42,9 +42,10 @@ void reflect_rows(std::vector<double> &M, int64_t n,
   for (int64_t j = 0; j < n; ++j) {
     double s = 0.0;
     for (int64_t i = 0; i < n; ++i)
-      s += v[(size_t)i] * M[(size_t)(i * n + j)];
+      s += v[static_cast<size_t>(i)] * M[static_cast<size_t>(i * n + j)];
     for (int64_t i = 0; i < n; ++i)
-      M[(size_t)(i * n + j)] -= 2.0 * v[(size_t)i] * s / vv;
+      M[static_cast<size_t>(i * n + j)] -=
+          2.0 * v[static_cast<size_t>(i)] * s / vv;
   }
 }
 
@@ -56,35 +57,37 @@ Batch make_batch(int64_t batch, int64_t n, double cmax, uint32_t seed) {
   Batch B;
   B.batch = batch;
   B.n = n;
-  B.A.resize((size_t)(batch * n * n));
-  B.b.resize((size_t)(batch * n));
-  std::vector<double> M((size_t)(n * n)), v((size_t)n);
+  B.A.resize(static_cast<size_t>(batch * n * n));
+  B.b.resize(static_cast<size_t>(batch * n));
+  std::vector<double> M(static_cast<size_t>(n * n)), v(static_cast<size_t>(n));
   for (int64_t s = 0; s < batch; ++s) {
     const double c = std::pow(cmax, u(rng));
     std::fill(M.begin(), M.end(), 0.0);
     for (int64_t i = 0; i < n; ++i)
-      M[(size_t)(i * n + i)] = std::pow(c, -(double)i / (double)(n - 1));
+      M[static_cast<size_t>(i * n + i)] =
+          std::pow(c, -static_cast<double>(i) / static_cast<double>(n - 1));
     for (int r = 0; r < 2; ++r) { // left: two reflectors
       for (auto &t : v)
         t = g(rng);
       reflect_rows(M, n, v);
     }
     // Right multiplication by a reflector = reflect the transpose's rows.
-    std::vector<double> T((size_t)(n * n));
+    std::vector<double> T(static_cast<size_t>(n * n));
     for (int64_t i = 0; i < n; ++i)
       for (int64_t j = 0; j < n; ++j)
-        T[(size_t)(j * n + i)] = M[(size_t)(i * n + j)];
+        T[static_cast<size_t>(j * n + i)] = M[static_cast<size_t>(i * n + j)];
     for (int r = 0; r < 2; ++r) {
       for (auto &t : v)
         t = g(rng);
       reflect_rows(T, n, v);
     }
-    const double scale = std::ldexp(1.0, (int)(rng() % 9) - 4);
+    const double scale = std::ldexp(1.0, static_cast<int>(rng() % 9) - 4);
     for (int64_t i = 0; i < n; ++i)
       for (int64_t j = 0; j < n; ++j)
-        B.A[(size_t)(s * n * n + i * n + j)] = scale * T[(size_t)(j * n + i)];
+        B.A[static_cast<size_t>(s * n * n + i * n + j)] =
+            scale * T[static_cast<size_t>(j * n + i)];
     for (int64_t i = 0; i < n; ++i)
-      B.b[(size_t)(s * n + i)] = g(rng);
+      B.b[static_cast<size_t>(s * n + i)] = g(rng);
   }
   return B;
 }
@@ -99,21 +102,26 @@ struct LU {
 };
 
 LU lu_factor(const double *A, int64_t n) {
-  LU f{n, std::vector<double>(A, A + n * n), std::vector<int64_t>((size_t)n)};
+  LU f{n, std::vector<double>(A, A + n * n),
+       std::vector<int64_t>(static_cast<size_t>(n))};
   auto &a = f.a;
   for (int64_t k = 0; k < n; ++k) {
     int64_t p = k;
     for (int64_t i = k + 1; i < n; ++i)
-      if (std::fabs(a[(size_t)(i * n + k)]) > std::fabs(a[(size_t)(p * n + k)]))
+      if (std::fabs(a[static_cast<size_t>(i * n + k)]) >
+          std::fabs(a[static_cast<size_t>(p * n + k)]))
         p = i;
-    f.piv[(size_t)k] = p;
+    f.piv[static_cast<size_t>(k)] = p;
     for (int64_t j = 0; j < n; ++j)
-      std::swap(a[(size_t)(k * n + j)], a[(size_t)(p * n + j)]);
+      std::swap(a[static_cast<size_t>(k * n + j)],
+                a[static_cast<size_t>(p * n + j)]);
     for (int64_t i = k + 1; i < n; ++i) {
-      const double m = a[(size_t)(i * n + k)] / a[(size_t)(k * n + k)];
-      a[(size_t)(i * n + k)] = m;
+      const double m =
+          a[static_cast<size_t>(i * n + k)] / a[static_cast<size_t>(k * n + k)];
+      a[static_cast<size_t>(i * n + k)] = m;
       for (int64_t j = k + 1; j < n; ++j)
-        a[(size_t)(i * n + j)] -= m * a[(size_t)(k * n + j)];
+        a[static_cast<size_t>(i * n + j)] -=
+            m * a[static_cast<size_t>(k * n + j)];
     }
   }
   return f;
@@ -122,14 +130,14 @@ LU lu_factor(const double *A, int64_t n) {
 void lu_apply(const LU &f, double *r) {
   const int64_t n = f.n;
   for (int64_t k = 0; k < n; ++k)
-    std::swap(r[k], r[f.piv[(size_t)k]]);
+    std::swap(r[k], r[f.piv[static_cast<size_t>(k)]]);
   for (int64_t i = 1; i < n; ++i)
     for (int64_t j = 0; j < i; ++j)
-      r[i] -= f.a[(size_t)(i * n + j)] * r[j];
+      r[i] -= f.a[static_cast<size_t>(i * n + j)] * r[j];
   for (int64_t i = n - 1; i >= 0; --i) {
     for (int64_t j = i + 1; j < n; ++j)
-      r[i] -= f.a[(size_t)(i * n + j)] * r[j];
-    r[i] /= f.a[(size_t)(i * n + i)];
+      r[i] -= f.a[static_cast<size_t>(i * n + j)] * r[j];
+    r[i] /= f.a[static_cast<size_t>(i * n + i)];
   }
 }
 
@@ -143,21 +151,21 @@ inline void two_sum(double a, double b, double &s, double &e) {
 void reference(const Batch &B, std::vector<double> &hi, std::vector<double> &lo,
                std::vector<double> *plain = nullptr) {
   const int64_t n = B.n;
-  hi.assign((size_t)(B.batch * n), 0.0);
-  lo.assign((size_t)(B.batch * n), 0.0);
+  hi.assign(static_cast<size_t>(B.batch * n), 0.0);
+  lo.assign(static_cast<size_t>(B.batch * n), 0.0);
   if (plain)
-    plain->assign((size_t)(B.batch * n), 0.0);
-  std::vector<double> r((size_t)n);
+    plain->assign(static_cast<size_t>(B.batch * n), 0.0);
+  std::vector<double> r(static_cast<size_t>(n));
   for (int64_t s = 0; s < B.batch; ++s) {
-    const double *A = &B.A[(size_t)(s * n * n)];
-    const double *b = &B.b[(size_t)(s * n)];
-    double *xh = &hi[(size_t)(s * n)];
-    double *xl = &lo[(size_t)(s * n)];
+    const double *A = &B.A[static_cast<size_t>(s * n * n)];
+    const double *b = &B.b[static_cast<size_t>(s * n)];
+    double *xh = &hi[static_cast<size_t>(s * n)];
+    double *xl = &lo[static_cast<size_t>(s * n)];
     LU f = lu_factor(A, n);
     std::copy(b, b + n, xh);
     lu_apply(f, xh);
     if (plain)
-      std::copy(xh, xh + n, &(*plain)[(size_t)(s * n)]);
+      std::copy(xh, xh + n, &(*plain)[static_cast<size_t>(s * n)]);
     for (int step = 0; step < 4; ++step) {
       for (int64_t i = 0; i < n; ++i) {
         double sh = b[i], sl = 0.0;
@@ -170,12 +178,12 @@ void reference(const Batch &B, std::vector<double> &hi, std::vector<double> &lo,
           sh = t;
           sl += e + pe - A[i * n + j] * xl[j];
         }
-        r[(size_t)i] = sh + sl;
+        r[static_cast<size_t>(i)] = sh + sl;
       }
       lu_apply(f, r.data());
       for (int64_t i = 0; i < n; ++i) {
         double t, e, h, l;
-        two_sum(xh[i], r[(size_t)i], t, e);
+        two_sum(xh[i], r[static_cast<size_t>(i)], t, e);
         two_sum(t, xl[i] + e, h, l);
         xh[i] = h;
         xl[i] = l;
@@ -189,23 +197,24 @@ void reference(const Batch &B, std::vector<double> &hi, std::vector<double> &lo,
 std::vector<double> fwd_err(const Batch &B, const std::vector<double> &x,
                             const std::vector<double> &hi,
                             const std::vector<double> &lo) {
-  std::vector<double> e((size_t)B.batch);
+  std::vector<double> e(static_cast<size_t>(B.batch));
   for (int64_t s = 0; s < B.batch; ++s) {
     double num = 0.0, den = 0.0;
     for (int64_t i = 0; i < B.n; ++i) {
-      const size_t o = (size_t)(s * B.n + i);
+      const size_t o = static_cast<size_t>(s * B.n + i);
       num = std::max(num, std::fabs((x[o] - hi[o]) - lo[o]));
       den = std::max(den, std::fabs(hi[o]));
     }
-    e[(size_t)s] = num / den;
+    e[static_cast<size_t>(s)] = num / den;
   }
   return e;
 }
 
 double quantile(std::vector<double> v, double q) {
   std::sort(v.begin(), v.end());
-  return v[(size_t)std::min<double>((double)v.size() - 1,
-                                    q * (double)(v.size() - 1))];
+  return v[static_cast<size_t>(
+      std::min<double>(static_cast<double>(v.size()) - 1,
+                       q * static_cast<double>(v.size() - 1)))];
 }
 
 struct Out {
@@ -214,9 +223,9 @@ struct Out {
 };
 
 Out solve(const Batch &B, int iters = kRefineBatchDefaultIters, int limbs = 3) {
-  Out o{std::vector<double>((size_t)(B.batch * B.n)),
-        std::vector<float>((size_t)B.batch),
-        std::vector<float>((size_t)B.batch)};
+  Out o{std::vector<double>(static_cast<size_t>(B.batch * B.n)),
+        std::vector<float>(static_cast<size_t>(B.batch)),
+        std::vector<float>(static_cast<size_t>(B.batch))};
   refine_batch_solve_f64(B.A.data(), B.b.data(), o.x.data(), o.pivmin.data(),
                          o.corr.data(), B.batch, B.n, iters, limbs);
   return o;
@@ -234,7 +243,7 @@ constexpr double kTight = 0x1p-50; // ~8.9e-16: a few f64 ulps
 TEST(RefineBatchedAccuracy) {
   testutil::ctx();
   for (int64_t n = 2; n <= 8; ++n) {
-    Batch B = make_batch(4096, n, 1e4, 100 + (uint32_t)n);
+    Batch B = make_batch(4096, n, 1e4, 100 + static_cast<uint32_t>(n));
     std::vector<double> hi, lo, plain;
     reference(B, hi, lo, &plain);
     Out o = solve(B);
@@ -242,18 +251,19 @@ TEST(RefineBatchedAccuracy) {
     auto el = fwd_err(B, plain, hi, lo);
     int64_t conv = 0;
     for (int64_t s = 0; s < B.batch; ++s) {
-      CHECK(o.pivmin[(size_t)s] > 0.0f);
-      if (o.corr[(size_t)s] <= (float)kTight) {
+      CHECK(o.pivmin[static_cast<size_t>(s)] > 0.0f);
+      if (o.corr[static_cast<size_t>(s)] <= static_cast<float>(kTight)) {
         ++conv;
-        CHECK(e[(size_t)s] <= kTight);
+        CHECK(e[static_cast<size_t>(s)] <= kTight);
       }
     }
     const double med = quantile(e, 0.5), p999 = quantile(e, 0.999);
     std::printf(
         "n=%lld conv=%lld/%lld fwd median %.3g p99.9 %.3g max %.3g | double LU "
         "median %.3g p99.9 %.3g\n",
-        (long long)n, (long long)conv, (long long)B.batch, med, p999,
-        quantile(e, 1.0), quantile(el, 0.5), quantile(el, 0.999));
+        static_cast<long long>(n), static_cast<long long>(conv),
+        static_cast<long long>(B.batch), med, p999, quantile(e, 1.0),
+        quantile(el, 0.5), quantile(el, 0.999));
     CHECK(conv >= B.batch * 999 / 1000);
     CHECK(med <= quantile(el, 0.5));
     CHECK(p999 <= 10.0 * quantile(el, 0.999));
@@ -291,8 +301,8 @@ TEST(RefineBatchedConvergenceFlag) {
   Out o3 = solve(B, 3), o5 = solve(B, 5);
   int64_t c3 = 0, c5 = 0;
   for (int64_t s = 0; s < B.batch; ++s) {
-    c3 += o3.corr[(size_t)s] <= (float)kTight;
-    c5 += o5.corr[(size_t)s] <= (float)kTight;
+    c3 += o3.corr[static_cast<size_t>(s)] <= static_cast<float>(kTight);
+    c5 += o5.corr[static_cast<size_t>(s)] <= static_cast<float>(kTight);
   }
   CHECK(c5 >= c3);
   CHECK(c5 == B.batch);
@@ -310,15 +320,17 @@ TEST(RefineBatchedReportsIllConditioned) {
     int64_t flagged = 0;
     for (int64_t s = 0; s < C.batch; ++s) {
       const bool claims =
-          o.pivmin[(size_t)s] > 0.0f && o.corr[(size_t)s] <= (float)kTight;
+          o.pivmin[static_cast<size_t>(s)] > 0.0f &&
+          o.corr[static_cast<size_t>(s)] <= static_cast<float>(kTight);
       if (claims)
-        CHECK(e[(size_t)s] <= kTight * 64);
+        CHECK(e[static_cast<size_t>(s)] <= kTight * 64);
       else
         ++flagged;
-      CHECK(!std::isnan(o.corr[(size_t)s]));
+      CHECK(!std::isnan(o.corr[static_cast<size_t>(s)]));
     }
     std::printf("cond<=%.0e: %lld/%lld flagged not converged\n", cond,
-                (long long)flagged, (long long)C.batch);
+                static_cast<long long>(flagged),
+                static_cast<long long>(C.batch));
     CHECK(flagged > 0); // the flag has power
   }
 }
@@ -332,23 +344,26 @@ TEST(RefineBatchedSingularNoLeak) {
   Batch mixed = good;
   std::vector<int64_t> bad_at = {3, 17, 40, 63};
   // dup rows / zero matrix / NaN in A / Inf in b
-  auto sysA = [&](int64_t s) { return &mixed.A[(size_t)(s * n * n)]; };
+  auto sysA = [&](int64_t s) {
+    return &mixed.A[static_cast<size_t>(s * n * n)];
+  };
   std::copy(sysA(3), sysA(3) + n, sysA(3) + n); // row1 = row0
   std::fill(sysA(17), sysA(17) + n * n, 0.0);
   sysA(40)[5] = std::numeric_limits<double>::quiet_NaN();
-  mixed.b[(size_t)(63 * n + 2)] = std::numeric_limits<double>::infinity();
+  mixed.b[static_cast<size_t>(63 * n + 2)] =
+      std::numeric_limits<double>::infinity();
 
   Out g = solve(good), m = solve(mixed);
   for (int64_t s = 0; s < good.batch; ++s) {
     const bool bad = std::find(bad_at.begin(), bad_at.end(), s) != bad_at.end();
     if (bad) {
-      CHECK(m.pivmin[(size_t)s] == 0.0f);
+      CHECK(m.pivmin[static_cast<size_t>(s)] == 0.0f);
       continue;
     }
-    CHECK(m.pivmin[(size_t)s] == g.pivmin[(size_t)s]);
-    CHECK(m.corr[(size_t)s] == g.corr[(size_t)s]);
+    CHECK(m.pivmin[static_cast<size_t>(s)] == g.pivmin[static_cast<size_t>(s)]);
+    CHECK(m.corr[static_cast<size_t>(s)] == g.corr[static_cast<size_t>(s)]);
     for (int64_t i = 0; i < n; ++i) {
-      const size_t o = (size_t)(s * n + i);
+      const size_t o = static_cast<size_t>(s * n + i);
       CHECK(std::isfinite(m.x[o]));
       CHECK(same_bits(m.x[o], g.x[o]));
     }
@@ -368,8 +383,9 @@ TEST(RefineBatchedBatchInvariant) {
     one.b.assign(B.b.begin() + s * 7, B.b.begin() + (s + 1) * 7);
     Out o = solve(one);
     for (int64_t i = 0; i < 7; ++i)
-      CHECK(same_bits(o.x[(size_t)i], all.x[(size_t)(s * 7 + i)]));
-    CHECK(o.corr[0] == all.corr[(size_t)s]);
+      CHECK(same_bits(o.x[static_cast<size_t>(i)],
+                      all.x[static_cast<size_t>(s * 7 + i)]));
+    CHECK(o.corr[0] == all.corr[static_cast<size_t>(s)]);
   }
 }
 

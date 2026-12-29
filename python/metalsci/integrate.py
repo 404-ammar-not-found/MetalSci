@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from operator import index
-from typing import Callable
 
-from ._core.tensor import Tensor, prepare_output
 from ._core.scientific import trapezoid
+from ._core.tensor import Tensor, prepare_output
 from .errors import ShapeError
 
 __all__ = (

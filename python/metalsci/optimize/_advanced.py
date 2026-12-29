@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from functools import partial
+
 import numpy as np
 
 from ._models import evaluate
@@ -54,10 +55,9 @@ def scipy_fit(
         scale = 1.0
     if automatic:
         np.clip(p, lo, hi, out=p)
-    if callable(model):
-        # Structural errors in a user model must not masquerade as failed fits.
-        if evaluate(model, x, p[0]).shape != (m,):
-            raise ValueError("custom model must return one value per sample")
+    # Structural errors in a user model must not masquerade as failed fits.
+    if callable(model) and evaluate(model, x, p[0]).shape != (m,):
+        raise ValueError("custom model must return one value per sample")
 
     def residual(q, row, root):
         return (evaluate(model, x, q) - row) * root

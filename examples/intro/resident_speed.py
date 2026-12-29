@@ -27,9 +27,10 @@ def main():
     print(
         f"{'N':>6} {'MPS (resident)':>16} {'CPU (Accelerate)':>18} {'MPS/CPU':>8}"
     )
+    rng = np.random.default_rng(0)
     for n in (512, 1024, 2048, 4096):
-        a = np.random.randn(n, n).astype(np.float32)
-        b = np.random.randn(n, n).astype(np.float32)
+        a = rng.standard_normal((n, n), dtype=np.float32)
+        b = rng.standard_normal((n, n), dtype=np.float32)
         iterations = 5 if n <= 2048 else 3
 
         # Upload once. Neither allocation nor transfer is part of the GPU timing.

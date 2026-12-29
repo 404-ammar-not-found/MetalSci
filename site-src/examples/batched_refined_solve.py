@@ -8,7 +8,9 @@ Timings are warm medians and depend on your machine.
     .venv/bin/python batched_refined_solve.py
 """
 import time
+
 import numpy as np
+
 import metalsci
 
 rng = np.random.default_rng(7)

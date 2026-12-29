@@ -47,13 +47,14 @@ struct CholDims {
 MPSMatrix *window(id<MTLBuffer> buf, int64_t row, int64_t col, int64_t rows,
                   int64_t cols, int64_t ld) {
   MPSMatrixDescriptor *d = [MPSMatrixDescriptor
-      matrixDescriptorWithRows:(NSUInteger)rows
-                       columns:(NSUInteger)cols
-                      rowBytes:(NSUInteger)ld * sizeof(float)
+      matrixDescriptorWithRows:static_cast<NSUInteger>(rows)
+                       columns:static_cast<NSUInteger>(cols)
+                      rowBytes:static_cast<NSUInteger>(ld) * sizeof(float)
                       dataType:MPSDataTypeFloat32];
   return [[MPSMatrix alloc]
       initWithBuffer:buf
-              offset:(NSUInteger)((row * ld + col) * (int64_t)sizeof(float))
+              offset:static_cast<NSUInteger>(
+                         (row * ld + col) * static_cast<int64_t>(sizeof(float)))
           descriptor:d];
 }
 } // namespace
@@ -81,11 +82,6 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
     return (__bridge id<MTLComputePipelineState>)lib.pipeline(name);
   };
   id<MTLComputePipelineState> pso_panel = pso("chol_panel");
-  static const bool kChunkedTrsm = [] {
-    if (const char *e = getenv("METALSCI_CHOL_TRSM_CHUNKED"))
-      return atoi(e) != 0;
-    return false;
-  }();
   id<MTLComputePipelineState> pso_zero = pso("chol_zero_upper");
 
   // TRSM strategy: "gemm" inverts the diagonal block and turns the panel solve
@@ -127,7 +123,7 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
     };
 
     // Opt-in MPS panel solve. At N=4096 the full factorisation takes 62.2 ms
-    // with MPS versus 47.3 ms with the default one-thread-per-row kernel.
+    // with MPS versus 47.3 ms with the one-thread-per-row substitution kernel.
     static const bool kMpsTrsm = [] {
       if (const char *e = getenv("METALSCI_CHOL_MPS_TRSM"))
         return atoi(e) != 0;
@@ -138,7 +134,7 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
     // Every block with a trailing panel has width kNB. Prepare only the
     // selected path, and no TRSM resources for a single-block factorization.
     const bool solve_panel = N > kNB;
-    const bool use_gemm = solve_panel && kGemmTrsm;
+    const bool use_gemm = solve_panel && kGemmTrsm && !kMpsTrsm;
     id<MTLComputePipelineState> pso_trsm = nil, pso_inv = nil, pso_copy = nil;
     std::shared_ptr<MetalBuffer> linv, panel;
     id<MTLBuffer> bl = nil, bp = nil;
@@ -151,8 +147,7 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
       bl = (__bridge id<MTLBuffer>)linv->mtl_handle();
       bp = (__bridge id<MTLBuffer>)panel->mtl_handle();
     } else if (solve_panel && !kMpsTrsm) {
-      pso_trsm =
-          pso(kChunkedTrsm ? "chol_trsm_right_chunked" : "chol_trsm_right");
+      pso_trsm = pso("chol_trsm_right");
     }
     auto phase_end = [&](double *acc) {
       if (!kProfilePhases)
@@ -169,7 +164,8 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
     for (int64_t k = 0; k < N; k += kNB) {
       const int64_t nb = std::min<int64_t>(kNB, N - k);
       const int64_t m = N - k - nb;
-      CholDims d{(uint32_t)N, (uint32_t)k, (uint32_t)nb, (uint32_t)m};
+      CholDims d{static_cast<uint32_t>(N), static_cast<uint32_t>(k),
+                 static_cast<uint32_t>(nb), static_cast<uint32_t>(m)};
 
       // (1) factor the diagonal block, one threadgroup.
       begin();
@@ -196,15 +192,15 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
           MPSMatrix *a21 = window(a, k + nb, k, m, nb, N);
           MPSMatrix *mli = window(bl, 0, 0, nb, nb, nb);
           MPSMatrix *mpanel = window(bp, 0, 0, m, nb, nb);
-          MPSMatrixMultiplication *mm =
-              [[MPSMatrixMultiplication alloc] initWithDevice:dev
-                                                transposeLeft:NO
-                                               transposeRight:YES
-                                                   resultRows:(NSUInteger)m
-                                                resultColumns:(NSUInteger)nb
-                                              interiorColumns:(NSUInteger)nb
-                                                        alpha:1.0
-                                                         beta:0.0];
+          MPSMatrixMultiplication *mm = [[MPSMatrixMultiplication alloc]
+               initWithDevice:dev
+                transposeLeft:NO
+               transposeRight:YES
+                   resultRows:static_cast<NSUInteger>(m)
+                resultColumns:static_cast<NSUInteger>(nb)
+              interiorColumns:static_cast<NSUInteger>(nb)
+                        alpha:1.0
+                         beta:0.0];
           [mm encodeToCommandBuffer:cmd
                          leftMatrix:a21
                         rightMatrix:mli
@@ -215,26 +211,28 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
           [enc setBuffer:bp offset:0 atIndex:0];
           [enc setBuffer:a offset:0 atIndex:1];
           [enc setBytes:&d length:sizeof(d) atIndex:2];
-          [enc dispatchThreads:MTLSizeMake((NSUInteger)(m * nb), 1, 1)
+          [enc dispatchThreads:MTLSizeMake(static_cast<NSUInteger>(m * nb), 1,
+                                           1)
               threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
         } else if (kMpsTrsm) {
           // Right-side triangular solve of order nb with m independent rows.
           flush();
           MPSMatrix *l11 = window(a, k, k, nb, nb, N);
           MPSMatrix *a21 = window(a, k + nb, k, m, nb, N);
-          MPSMatrixSolveTriangular *ts =
-              [[MPSMatrixSolveTriangular alloc] initWithDevice:dev
-                                                         right:YES
-                                                         upper:NO
-                                                     transpose:YES
-                                                          unit:NO
-                                                         order:(NSUInteger)nb
-                                        numberOfRightHandSides:(NSUInteger)m
-                                                         alpha:1.0];
+          MPSMatrixSolveTriangular *ts = [[MPSMatrixSolveTriangular alloc]
+                      initWithDevice:dev
+                               right:YES
+                               upper:NO
+                           transpose:YES
+                                unit:NO
+                               order:static_cast<NSUInteger>(nb)
+              numberOfRightHandSides:static_cast<NSUInteger>(m)
+                               alpha:1.0];
           // Solves in place: rightHandSide and solution are the same window.
           // Apple does not document whether that is legal, exactly as with the
           // GEMM aliasing below -- CholeskyMatchesLapack is what establishes
           // it.
+          // NOLINTNEXTLINE(clang-analyzer-nullability.NullablePassedToNonnull)
           [ts encodeToCommandBuffer:cmd
                        sourceMatrix:l11
                 rightHandSideMatrix:a21
@@ -245,9 +243,10 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
           [enc setComputePipelineState:pso_trsm];
           [enc setBuffer:a offset:0 atIndex:0];
           [enc setBytes:&d length:sizeof(d) atIndex:1];
-          [enc dispatchThreadgroups:MTLSizeMake((NSUInteger)((m + kCholTG - 1) /
-                                                             kCholTG),
-                                                1, 1)
+          [enc dispatchThreadgroups:MTLSizeMake(
+                                        static_cast<NSUInteger>(
+                                            (m + kCholTG - 1) / kCholTG),
+                                        1, 1)
               threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
         }
 
@@ -281,15 +280,16 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
           MPSMatrix *lhs = window(a, k + nb + c0, k, rows, nb, N);
           MPSMatrix *rhs = window(a, k + nb + c0, k, cw, nb, N);
           MPSMatrix *dst = window(a, k + nb + c0, k + nb + c0, rows, cw, N);
-          MPSMatrixMultiplication *mm =
-              [[MPSMatrixMultiplication alloc] initWithDevice:dev
-                                                transposeLeft:NO
-                                               transposeRight:YES
-                                                   resultRows:(NSUInteger)rows
-                                                resultColumns:(NSUInteger)cw
-                                              interiorColumns:(NSUInteger)nb
-                                                        alpha:-1.0
-                                                         beta:1.0];
+          MPSMatrixMultiplication *mm = [[MPSMatrixMultiplication alloc]
+               initWithDevice:dev
+                transposeLeft:NO
+               transposeRight:YES
+                   resultRows:static_cast<NSUInteger>(rows)
+                resultColumns:static_cast<NSUInteger>(cw)
+              interiorColumns:static_cast<NSUInteger>(nb)
+                        alpha:-1.0
+                         beta:1.0];
+          // NOLINTNEXTLINE(clang-analyzer-nullability.NullablePassedToNonnull)
           [mm encodeToCommandBuffer:cmd
                          leftMatrix:lhs
                         rightMatrix:rhs
@@ -300,12 +300,12 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
     }
 
     // Leave a clean L rather than L over the caller's original upper triangle.
-    CholDims dz{(uint32_t)N, 0, 0, 0};
+    CholDims dz{static_cast<uint32_t>(N), 0, 0, 0};
     begin();
     [enc setComputePipelineState:pso_zero];
     [enc setBuffer:a offset:0 atIndex:0];
     [enc setBytes:&dz length:sizeof(dz) atIndex:1];
-    [enc dispatchThreads:MTLSizeMake((NSUInteger)(N * N), 1, 1)
+    [enc dispatchThreads:MTLSizeMake(static_cast<NSUInteger>(N * N), 1, 1)
         threadsPerThreadgroup:MTLSizeMake(kCholTG, 1, 1)];
     flush();
 
@@ -317,9 +317,10 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
 
   if (kProfilePhases) {
     fprintf(stderr, "[chol N=%lld] panel=%.1fms trsm=%.1fms gemm=%.1fms\n",
-            (long long)N, g_panel * 1e3, g_trsm * 1e3, g_gemm * 1e3);
+            static_cast<long long>(N), g_panel * 1e3, g_trsm * 1e3,
+            g_gemm * 1e3);
   }
-  return (int)*static_cast<const uint32_t *>(status->contents());
+  return static_cast<int>(*static_cast<const uint32_t *>(status->contents()));
 }
 
 } // namespace metalsci
