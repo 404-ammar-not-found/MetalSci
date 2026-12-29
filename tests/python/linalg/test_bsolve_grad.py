@@ -15,11 +15,10 @@ import sys
 import textwrap
 import time
 
-import numpy as np
-import pytest
-
 import jax
 import jax.numpy as jnp
+import numpy as np
+import pytest
 from jax.test_util import check_grads
 
 from metalsci import bsolve

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._contracts import GraphOp
 from .._capi import tensor as native
 from .._capi.buffers import PackedStorage
 from ..dtypes import PackedDType, float32
 from ..errors import ClosedTensorError
+from ._contracts import GraphOp
 from .integer import IntTensor
 from .long import LongTensor
 from .tensor import Tensor

@@ -1,9 +1,11 @@
 """Checked, completed workloads. Optional competitors are never package dependencies."""
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
+
 import numpy as np
+
 import metalsci as ms
 
 if __package__:
@@ -76,8 +78,8 @@ def graphs(rng, reps):
 
 
 def science(rng, reps):
-    import scipy.sparse as sp
     import scipy.fft
+    import scipy.sparse as sp
 
     a = rng.standard_normal((16, 48, 64), dtype="f")
     x = ms.tensor(a)

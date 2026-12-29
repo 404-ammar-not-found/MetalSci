@@ -2,6 +2,7 @@
 
 from math import prod
 from operator import index
+from types import MappingProxyType
 
 from ._capi import spatial
 from ._core.creation import tensor
@@ -11,7 +12,9 @@ from .errors import ShapeError
 
 __all__ = ("cdist", "topk")
 
-_METRICS = {"sqeuclidean": 0, "euclidean": 1, "cosine": 2, "inner_product": 3}
+_METRICS = MappingProxyType(
+    {"sqeuclidean": 0, "euclidean": 1, "cosine": 2, "inner_product": 3}
+)
 
 
 def _matrix(x):

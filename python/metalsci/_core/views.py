@@ -6,13 +6,12 @@ from operator import index
 
 import numpy as np
 
-from ._contracts import GraphOp
-from ..dtypes import float32, weak_scalar
-from . import specs
-
 from .._capi import tensor as native
-from .._capi.planning import layout, binary
+from .._capi.planning import binary, layout
+from ..dtypes import float32, weak_scalar
 from ..errors import ShapeError
+from . import specs
+from ._contracts import GraphOp
 from .tensor import Tensor, prepare_output
 
 

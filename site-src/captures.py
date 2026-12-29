@@ -1,9 +1,9 @@
 """Read and publish verified example captures without importing MetalSci."""
 
 import ast
-from datetime import date
 import hashlib
 import json
+from datetime import date
 from pathlib import Path
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"

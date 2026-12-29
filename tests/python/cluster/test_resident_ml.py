@@ -104,7 +104,8 @@ def test_gradient_replay(monkeypatch):
 )
 def test_resident_training(monkeypatch, loss, intercept):
     pytest.importorskip("sklearn", minversion="1.6")
-    from sklearn.linear_model import Ridge, LogisticRegression
+    from sklearn.linear_model import LogisticRegression, Ridge
+
     from metalsci import ml
 
     rng = np.random.default_rng(71)
@@ -233,6 +234,7 @@ def test_ivf(monkeypatch):
 def test_gpu_connected_components(eps, minimum):
     pytest.importorskip("sklearn", minversion="1.6")
     from sklearn.cluster import DBSCAN
+
     from metalsci import manifold
 
     x = np.random.default_rng(17).normal(size=(320, 2))
@@ -248,9 +250,10 @@ def test_gpu_connected_components(eps, minimum):
 @pytest.mark.parametrize("method", ["leaf", "eom"])
 def test_metal_tree(method):
     pytest.importorskip("sklearn", minversion="1.6")
-    from sklearn.datasets import make_blobs
     from sklearn.cluster import HDBSCAN
+    from sklearn.datasets import make_blobs
     from sklearn.metrics import adjusted_rand_score
+
     from metalsci import manifold
 
     x, _ = make_blobs(n_samples=544, n_features=5, centers=5, random_state=5)
@@ -270,6 +273,7 @@ def test_metal_tree(method):
 def test_sparse_density_overflow_and_tree(monkeypatch):
     pytest.importorskip("sklearn", minversion="1.6")
     from sklearn.cluster import DBSCAN
+
     from metalsci import manifold
 
     x = np.repeat([[0.0], [1.0], [2.0], [8.0]], [100, 5, 100, 2], axis=0)
@@ -325,6 +329,7 @@ def test_metal_layout():
     pytest.importorskip("umap")
     from sklearn.datasets import make_blobs
     from sklearn.manifold import trustworthiness
+
     from metalsci import manifold
 
     x, _ = make_blobs(n_samples=300, n_features=6, centers=4, random_state=7)

@@ -9,9 +9,10 @@ finite difference. Requires the jax extra and an FFI-enabled build
 
     .venv/bin/python differentiable_solve.py
 """
-import numpy as np
 import jax
 import jax.numpy as jnp
+import numpy as np
+
 from metalsci import bsolve
 
 if not bsolve.available():

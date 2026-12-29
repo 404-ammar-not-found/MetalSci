@@ -62,7 +62,7 @@ void batched_solve_cpu_ex(const float *A, const float *rhs, float *x,
   if (!A || !rhs || !x || n <= 0 || n > INT32_MAX || batch < 0 ||
       batch > INT64_MAX / (n * n))
     throw std::invalid_argument("invalid CPU solve dimensions");
-  std::vector<float> a((size_t)(n * n)), b((size_t)n);
+  std::vector<float> a(static_cast<size_t>(n * n)), b(static_cast<size_t>(n));
   for (int64_t s = 0; s < batch; ++s) {
     float low = INFINITY, high = 0;
     bool bad = false;
@@ -99,9 +99,9 @@ void batched_solve_cpu_ex(const float *A, const float *rhs, float *x,
         continue;
       }
       int64_t piv = k;
-      float best = std::fabs(a[(size_t)(k * n + k)]);
+      float best = std::fabs(a[static_cast<size_t>(k * n + k)]);
       for (int64_t i = k + 1; i < n; ++i) {
-        const float v = std::fabs(a[(size_t)(i * n + k)]);
+        const float v = std::fabs(a[static_cast<size_t>(i * n + k)]);
         if (v > best) {
           best = v;
           piv = i;
@@ -109,28 +109,30 @@ void batched_solve_cpu_ex(const float *A, const float *rhs, float *x,
       }
       if (piv != k) {
         for (int64_t j = 0; j < n; ++j)
-          std::swap(a[(size_t)(k * n + j)], a[(size_t)(piv * n + j)]);
-        std::swap(b[(size_t)k], b[(size_t)piv]);
+          std::swap(a[static_cast<size_t>(k * n + j)],
+                    a[static_cast<size_t>(piv * n + j)]);
+        std::swap(b[static_cast<size_t>(k)], b[static_cast<size_t>(piv)]);
       }
-      const float akk = a[(size_t)(k * n + k)];
+      const float akk = a[static_cast<size_t>(k * n + k)];
       record(std::fabs(akk));
       for (int64_t i = k + 1; i < n; ++i) {
-        const float f = a[(size_t)(i * n + k)] / akk;
+        const float f = a[static_cast<size_t>(i * n + k)] / akk;
         for (int64_t j = k + 1; j < n; ++j)
-          a[(size_t)(i * n + j)] -= f * a[(size_t)(k * n + j)];
-        b[(size_t)i] -= f * b[(size_t)k];
+          a[static_cast<size_t>(i * n + j)] -=
+              f * a[static_cast<size_t>(k * n + j)];
+        b[static_cast<size_t>(i)] -= f * b[static_cast<size_t>(k)];
       }
     }
     for (int64_t i = n - 1; i >= 0; --i) {
-      float s2 = b[(size_t)i];
+      float s2 = b[static_cast<size_t>(i)];
       for (int64_t j = i + 1; j < n; ++j)
         s2 -= a[spd ? j * n + i : i * n + j] * b[j];
-      b[(size_t)i] = s2 / a[(size_t)(i * n + i)];
+      b[static_cast<size_t>(i)] = s2 / a[static_cast<size_t>(i * n + i)];
     }
     if (pivmin)
       pivmin[s] = bad ? 0.f : low / high;
     for (int64_t i = 0; i < n; ++i)
-      x[s * n + i] = b[(size_t)i];
+      x[s * n + i] = b[static_cast<size_t>(i)];
   }
 }
 

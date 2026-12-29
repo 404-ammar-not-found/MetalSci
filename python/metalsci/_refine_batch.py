@@ -33,6 +33,8 @@ from functools import cache
 
 import numpy as np
 
+from ._capi._runtime import native_error
+
 __all__ = ("batched_solve", "MAX_N", "DEFAULT_ITERS", "CONVERGED_CORR")
 
 MAX_N = 8
@@ -114,13 +116,19 @@ def batched_solve(
             int(limbs),
         )
         if rc == 2:
-            raise ValueError("refine.batched_solve: invalid argument (rc=2)")
+            raise ValueError(
+                native_error("refine.batched_solve: invalid argument (rc=2)")
+            )
         if rc == 3:
             raise RuntimeError(
-                "refine.batched_solve: no Metal GPU available (rc=3)"
+                native_error(
+                    "refine.batched_solve: no Metal GPU available (rc=3)"
+                )
             )
         if rc != 0:
-            raise RuntimeError(f"refine.batched_solve: failed (rc={rc})")
+            raise RuntimeError(
+                native_error(f"refine.batched_solve: failed (rc={rc})")
+            )
 
     x = x.reshape(b.shape)
     if not return_info:

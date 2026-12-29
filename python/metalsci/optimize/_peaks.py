@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .._capi._runtime import _ptr, _ptr_i32
+from .._capi._runtime import _ptr, _ptr_i32, native_error
 from ._bindings import multi_peak as _native
 from ._models import real
 from ._peak_layout import peak_layout
@@ -166,7 +166,9 @@ def fit_peaks(
         layout.limit,
     )
     if rc:
-        raise RuntimeError(f"Metal multi-peak fit failed (rc={rc})")
+        raise RuntimeError(
+            native_error(f"Metal multi-peak fit failed (rc={rc})")
+        )
     order = np.argsort(shape[..., 0], axis=1)
     index = np.arange(batch)[:, None], order
     with np.errstate(over="ignore", invalid="ignore"):

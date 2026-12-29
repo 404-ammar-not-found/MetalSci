@@ -15,8 +15,8 @@ from pathlib import Path
 
 import build
 import captures
-from site_links import local_target, rel
 from public_api import inventory, module
+from site_links import local_target, rel
 
 
 def snippets(profile="build/fit-profile.json"):

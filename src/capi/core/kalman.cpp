@@ -1,3 +1,4 @@
+#include "../last_error.h"
 #include "kernels_kalman.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/metal/kernel_library.h"
@@ -12,6 +13,7 @@ using namespace metalsci;
 int metal_kalman(int steps, int batch, int n, int m, int schedules,
                  const float *a, const float *gain, const float *observations,
                  const float *x0, float *states) {
+  metalsci::capi::clear_last_error();
   if (steps < 1 || batch < 1 || n < 1 || n > 16 || m < 1 ||
       (schedules != 1 && schedules != batch) || !a || !gain || !observations ||
       !x0 || !states ||
@@ -35,7 +37,9 @@ int metal_kalman(int steps, int batch, int n, int m, int schedules,
     d.wait();
     std::memcpy(states, out->contents(), out->num_elements() * sizeof(float));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

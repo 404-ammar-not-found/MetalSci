@@ -9,11 +9,10 @@ Run: .venv/bin/python benchmarks/linalg/bench_cholesky.py
 
 from __future__ import annotations
 
-
 import numpy as np
+from scipy.linalg.lapack import spotrf
 
 import metalsci
-from scipy.linalg.lapack import spotrf
 
 
 def spd(n: int, seed: int = 0) -> np.ndarray:

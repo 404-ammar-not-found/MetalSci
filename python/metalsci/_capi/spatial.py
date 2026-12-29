@@ -1,9 +1,10 @@
 """Synchronous pair scoring and row selection."""
 
+import weakref
 from ctypes import POINTER, byref, c_double, c_int, c_void_p
 
 from ..errors import ExecutionError, ShapeError
-from ._runtime import _bind
+from ._runtime import _bind, native_error
 from .planning import _NativeOwner
 
 _spatial = _bind("metal_l2_search", c_int, *([c_int] * 5 + [c_void_p] * 5))
@@ -24,18 +25,19 @@ _free = _bind("metal_search_free", None, c_void_p)
 class Search(_NativeOwner):
     def __init__(self, metric, rows, count, width, k, database, norms):
         self._handle = c_void_p()
-        _check(
-            _create(
-                metric,
-                rows,
-                count,
-                width,
-                k,
-                database.handle,
-                norms.handle if norms is not None else None,
-                byref(self._handle),
-            )
+        status = _create(
+            metric,
+            rows,
+            count,
+            width,
+            k,
+            database.handle,
+            norms.handle if norms is not None else None,
+            byref(self._handle),
         )
+        if self._handle:
+            weakref.finalize(self, _free, self._handle.value)
+        _check(status)
 
     def run(self, queries, values, indices, profile, split):
         times = (c_double * 5)() if profile else None
@@ -62,10 +64,7 @@ class Search(_NativeOwner):
                 for key, value in zip(keys, times, strict=True)
                 if split or key == "gpu_ms"
             }
-
-    def __del__(self, free=_free):
-        if getattr(self, "_handle", None):
-            free(self._handle)
+        return None
 
 
 def train_ivf(n, width, lists, steps, data, centers, offsets, order):
@@ -136,8 +135,8 @@ def run(
 
 def _check(status):
     if status == 2:
-        raise ShapeError("invalid spatial buffers")
+        raise ShapeError(native_error("invalid spatial buffers"))
     if status == 3:
-        raise ValueError("nonfinite score or zero cosine norm")
+        raise ValueError(native_error("nonfinite score or zero cosine norm"))
     if status:
-        raise ExecutionError("Metal spatial operation failed")
+        raise ExecutionError(native_error("Metal spatial operation failed"))

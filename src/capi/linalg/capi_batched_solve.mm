@@ -1,4 +1,5 @@
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/metal/dtype.h"
 #include "metalsci/metal/kernel_library.h"
@@ -22,6 +23,7 @@ KernelLibrary &batched_solve_lib() {
 
 int metal_batched_solve_f32(const float *A, const float *rhs, float *x,
                             float *pivmin, int64_t batch, int64_t n, int spd) {
+  metalsci::capi::clear_last_error();
   if (!A || !rhs || !x || n < 2 || n > 8 || batch < 1 ||
       batch > UINT32_MAX / (n * n))
     return 2;
@@ -35,18 +37,23 @@ int metal_batched_solve_f32(const float *A, const float *rhs, float *x,
     batched_solve_f32(batched_solve_lib(), disp, *dA, *dR, *dX, *dP, batch, n,
                       spd != 0);
     disp.wait();
-    std::memcpy(x, dX->contents(), sizeof(float) * (size_t)(batch * n));
+    std::memcpy(x, dX->contents(),
+                sizeof(float) * static_cast<size_t>(batch * n));
     if (pivmin)
-      std::memcpy(pivmin, dP->contents(), sizeof(float) * (size_t)batch);
+      std::memcpy(pivmin, dP->contents(),
+                  sizeof(float) * static_cast<size_t>(batch));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs,
                                  metal_buffer_t x, metal_buffer_t pivmin,
                                  int64_t batch, int64_t n, int spd) {
+  metalsci::capi::clear_last_error();
   if (!A || !rhs || !x || n < 2 || n > 8 || batch < 1 ||
       batch > UINT32_MAX / (n * n))
     return 2;
@@ -66,29 +73,38 @@ int metal_batched_solve_resident(metal_buffer_t A, metal_buffer_t rhs,
                       dP ? **dP : *scratch, batch, n, spd != 0);
     disp.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 void metal_batched_solve_cpu_f32(const float *A, const float *rhs, float *x,
                                  int64_t batch, int64_t n) {
+  metalsci::capi::clear_last_error();
   try {
     batched_solve_cpu_f32(A, rhs, x, batch, n);
+  } catch (const std::exception &e) {
+    metalsci::capi::record(e.what());
   } catch (...) {
+    metalsci::capi::record("unknown error");
   }
 }
 
 int metal_batched_solve_cpu_ex(const float *A, const float *rhs, float *x,
                                float *pivmin, int64_t batch, int64_t n,
                                int spd) {
+  metalsci::capi::clear_last_error();
   if (!A || !rhs || !x || n < 2 || n > 8 || batch <= 0 ||
       batch > UINT32_MAX / (n * n))
     return 2;
   try {
     batched_solve_cpu_ex(A, rhs, x, pivmin, batch, n, spd != 0);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

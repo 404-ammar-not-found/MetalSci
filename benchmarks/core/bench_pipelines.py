@@ -2,11 +2,12 @@
 
 import argparse
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from time import perf_counter_ns
 
 import numpy as np
+
 import metalsci as ms
 
 if __package__:

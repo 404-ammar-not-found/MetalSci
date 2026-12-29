@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import replace
 from struct import pack
 
-from .ir import BinaryMap, _Value, _order
+from .ir import BinaryMap, _order, _Value
 
 _ARITHMETIC = ("add", "sub", "mul", "div")
 

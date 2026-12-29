@@ -1,12 +1,11 @@
 """PEP 517 backend: bundle the C ABI for normal wheels, keep editable builds local."""
 
-from pathlib import Path
 import sys
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from setuptools import build_meta
-
 import build_wheel as release
+from setuptools import build_meta
 
 build_sdist = build_meta.build_sdist
 build_editable = build_meta.build_editable

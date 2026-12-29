@@ -7,14 +7,13 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ._contracts import GraphOp
 from .._capi import DeviceBuffer, reduce_sum_resident
-from .pool import allocate
 from .._capi.planning import Layout, layout
-from ..dtypes import float32, require_storage
 from .._validation import Scalar, Shape, dimensions, shape_tuple
+from ..dtypes import float32, require_storage
 from ..errors import BackendError, ClosedTensorError, ShapeError
-
+from ._contracts import GraphOp
+from .pool import allocate
 
 if TYPE_CHECKING:
     from .views import StridedView
@@ -214,7 +213,6 @@ class Tensor:
 
     def __matmul__(self, other: Tensor | StridedView) -> Tensor:
         from ..linalg import matmul
-
         from .empty import EmptyTensor
 
         if isinstance(other, EmptyTensor):
@@ -223,8 +221,8 @@ class Tensor:
 
     def simpson(self, axis=-1, *, dx=1.0, keepdims=False, out=None):
         """Composite Simpson quadrature over a resident axis."""
-        from .specs import simpson
         from .._capi.tensor import single
+        from .specs import simpson
 
         _, shape, dims, step = simpson(self.shape, axis, keepdims, dx)
         source = self._buffer()

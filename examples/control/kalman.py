@@ -16,7 +16,6 @@ Run:  .venv/bin/python examples/control/kalman.py
 
 from __future__ import annotations
 
-
 import numpy as np
 
 DT = 0.1
@@ -62,6 +61,7 @@ def kf_jax(zs, x0, P0, F, Q, H, R, solver=None):
     """
     import jax
     import jax.numpy as jnp
+
     from metalsci import bsolve
 
     if solver is None:
@@ -119,6 +119,7 @@ def kf_numpy(zs, x0, P0, F, Q, H, R):
 def nees(xs_true, xhat, P, solver=None):
     """Normalised estimation error squared per (t, track): e^T P^-1 e, via the GPU."""
     import jax.numpy as jnp
+
     from metalsci import bsolve
 
     e = jnp.asarray(xs_true - np.asarray(xhat, np.float64), jnp.float32)

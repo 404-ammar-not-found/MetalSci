@@ -10,37 +10,36 @@ import math
 
 import numpy as np
 
-from ._validation import check_device
-
+from ._capi import batched_solve as _host_batched_solve
 from ._capi import (
-    batched_solve as _host_batched_solve,
     batched_solve_cpu,
     batched_solve_resident,
-    cholesky as _host_cholesky,
     cholesky_resident,
     matmul_cpu,
     matmul_resident,
     matmul_resident_mps,
 )
+from ._capi import cholesky as _host_cholesky
+from ._capi import tensor as _native
 from ._capi.async_mps import matmul_resident_mps_async
+from ._core.tensor import Tensor, prepare_output
+from ._core.views import StridedView
+from ._dispatch.dense import (
+    norm,
+    residual,
+    solve_triangular,
+)
+from ._dispatch.dense import refine as _refine
+from ._dispatch.matmul import HOST_MATMUL as _BACKENDS
 from ._dispatch.matmul import (
-    HOST_MATMUL as _BACKENDS,
     RESIDENT_MATMUL,
     MatmulPlan,
     matmul_plan,
     plan_for,
 )
-from ._core.tensor import Tensor, prepare_output
-from ._core.views import StridedView
-from ._capi import tensor as _native
+from ._validation import check_device
 from .errors import BackendError, ExecutionError, ShapeError
 from .refine import solve
-from ._dispatch.dense import (
-    norm,
-    solve_triangular,
-    residual,
-    refine as _refine,
-)
 
 __all__ = (
     "matmul",
@@ -219,6 +218,7 @@ def batched_lstsq(
 
 def _pivoted(x, panel, inverse, out):
     from operator import index
+
     from ._capi.science import pivoted
     from ._core.integer import IntTensor
 

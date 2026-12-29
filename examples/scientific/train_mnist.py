@@ -9,14 +9,16 @@ Usage:
 """
 
 from __future__ import annotations
+
 import argparse
 import sys
 import time
+
 import numpy as np
 
 import metalsci
-from metalsci.data import load_mnist
 import metalsci.reference as ref
+from metalsci.data import load_mnist
 
 IN_DIM, OUT_DIM = 784, 10
 DEFAULTS = dict(batch=1024, hidden=1024, lr=0.5, epochs=40, seed=0)
@@ -50,6 +52,7 @@ def calibrate(X, y, hiddens=(128, 1024), batches=(32, 128, 512, 2048)):
     arm, plus the batch size where they cross, so the numbers can be pasted back.
     """
     import jax.numpy as jnp
+
     from metalsci.mlp import step_work
 
     rows = []

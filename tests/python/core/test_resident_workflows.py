@@ -108,21 +108,23 @@ def test_no_submission_on_late_encoding_error():
 def test_no_buffer_abi_calls_in_replay(monkeypatch):
     x, bias = ms.ones((5, 3)), ms.ones(3)
     tmp, out, avg = ms.empty(x.shape), ms.empty(x.shape), ms.empty(5)
-    with ms.PointwisePlan(x.shape, ("mul", 2), "neg", "abs") as plan:
-        with monkeypatch.context() as patch:
-            for name in (
-                "metal_buffer_alloc",
-                "metal_buffer_upload",
-                "metal_buffer_download",
-            ):
-                patch.setattr(
-                    ms._capi.lib,
-                    name,
-                    lambda *_: pytest.fail("unexpected transfer/allocation"),
-                )
-            ms.add(x, bias, out=tmp)
-            plan.execute(tmp, out=out)
-            out.mean(axis=1, out=avg)
+    with (
+        ms.PointwisePlan(x.shape, ("mul", 2), "neg", "abs") as plan,
+        monkeypatch.context() as patch,
+    ):
+        for name in (
+            "metal_buffer_alloc",
+            "metal_buffer_upload",
+            "metal_buffer_download",
+        ):
+            patch.setattr(
+                ms._capi.lib,
+                name,
+                lambda *_: pytest.fail("unexpected transfer/allocation"),
+            )
+        ms.add(x, bias, out=tmp)
+        plan.execute(tmp, out=out)
+        out.mean(axis=1, out=avg)
     assert_same_bits(avg, np.full(5, 4, "f"))
 
 

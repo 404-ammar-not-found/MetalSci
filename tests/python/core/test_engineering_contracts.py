@@ -3,9 +3,11 @@
 import subprocess
 import sys
 
-from hypothesis import given, settings, strategies as st
 import numpy as np
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
 import metalsci as ms
 from metalsci.errors import ClosedTensorError
 

@@ -40,18 +40,21 @@ KernelLibrary &chol_lib() {
 std::vector<float> make_spd(int64_t n, uint32_t seed) {
   std::mt19937 rng(seed);
   std::uniform_real_distribution<float> d(-1.0f, 1.0f);
-  std::vector<float> b((size_t)(n * n)), a((size_t)(n * n), 0.0f);
+  std::vector<float> b(static_cast<size_t>(n * n)),
+      a(static_cast<size_t>(n * n), 0.0f);
   for (auto &x : b)
     x = d(rng);
   for (int64_t i = 0; i < n; ++i)
     for (int64_t j = 0; j <= i; ++j) {
       double s = 0.0;
       for (int64_t k = 0; k < n; ++k)
-        s += (double)b[(size_t)(i * n + k)] * (double)b[(size_t)(j * n + k)];
-      a[(size_t)(i * n + j)] = a[(size_t)(j * n + i)] = (float)s;
+        s += static_cast<double>(b[static_cast<size_t>(i * n + k)]) *
+             static_cast<double>(b[static_cast<size_t>(j * n + k)]);
+      a[static_cast<size_t>(i * n + j)] = a[static_cast<size_t>(j * n + i)] =
+          static_cast<float>(s);
     }
   for (int64_t i = 0; i < n; ++i)
-    a[(size_t)(i * n + i)] += (float)n;
+    a[static_cast<size_t>(i * n + i)] += static_cast<float>(n);
   return a;
 }
 
@@ -65,8 +68,11 @@ double residual(const std::vector<float> &L, const std::vector<float> &A,
     for (int64_t j = 0; j <= i; ++j) {
       double s = 0.0;
       for (int64_t k = 0; k <= j; ++k)
-        s += (double)L[(size_t)(i * n + k)] * (double)L[(size_t)(j * n + k)];
-      worst = std::max(worst, std::abs(s - (double)A[(size_t)(i * n + j)]));
+        s += static_cast<double>(L[static_cast<size_t>(i * n + k)]) *
+             static_cast<double>(L[static_cast<size_t>(j * n + k)]);
+      worst = std::max(
+          worst,
+          std::abs(s - static_cast<double>(A[static_cast<size_t>(i * n + j)])));
     }
   return worst / scale;
 }
@@ -78,7 +84,7 @@ std::pair<int, std::vector<float>> gpu_chol(const std::vector<float> &a,
   auto buf = ctx.from_host(a.data(), {n, n}, DType::F32);
   int info = cholesky_f32(ctx, chol_lib(), *buf, n);
   const float *p = static_cast<const float *>(buf->contents());
-  return {info, std::vector<float>(p, p + (size_t)(n * n))};
+  return {info, std::vector<float>(p, p + static_cast<size_t>(n * n))};
 }
 
 } // namespace
@@ -89,7 +95,7 @@ std::pair<int, std::vector<float>> gpu_chol(const std::vector<float> &a,
 // sweep.
 TEST(CholeskyMatchesLapack) {
   for (int64_t n : {1, 7, 63, 64, 65, 128, 200, 256}) {
-    auto a = make_spd(n, (uint32_t)n);
+    auto a = make_spd(n, static_cast<uint32_t>(n));
     auto [info, L] = gpu_chol(a, n);
     CHECK(info == 0);
     const double r = residual(L, a, n);
@@ -107,7 +113,7 @@ TEST(CholeskyZeroesUpperTriangle) {
   CHECK(info == 0);
   for (int64_t i = 0; i < n; ++i)
     for (int64_t j = i + 1; j < n; ++j)
-      CHECK(L[(size_t)(i * n + j)] == 0.0f);
+      CHECK(L[static_cast<size_t>(i * n + j)] == 0.0f);
 }
 
 // Not positive definite must be REPORTED, not silently returned as garbage. The
@@ -119,11 +125,11 @@ TEST(CholeskyReportsNonPositiveDefinite) {
   const int64_t bad = 70;
   // Make the leading minor at `bad` indefinite by flipping its diagonal
   // negative.
-  a[(size_t)(bad * n + bad)] = -1.0f;
+  a[static_cast<size_t>(bad * n + bad)] = -1.0f;
   auto [info, L] = gpu_chol(a, n);
   (void)L;
   CHECK(info != 0);
-  CHECK(info <= (int)n);
+  CHECK(info <= static_cast<int>(n));
 }
 
 // NaN must be caught too. The kernel tests !(s > 0) rather than s <= 0
@@ -132,7 +138,7 @@ TEST(CholeskyReportsNonPositiveDefinite) {
 TEST(CholeskyRejectsNaNInput) {
   const int64_t n = 96;
   auto a = make_spd(n, 9);
-  a[(size_t)(80 * n + 80)] = std::nanf("");
+  a[static_cast<size_t>(80 * n + 80)] = std::nanf("");
   auto [info, L] = gpu_chol(a, n);
   (void)L;
   CHECK(info != 0);
@@ -143,12 +149,13 @@ TEST(CholeskyRejectsNaNInput) {
 // that is not a block multiple to exercise the ragged tail at the same time.
 TEST(CholeskyDiagonalIsExact) {
   const int64_t n = 130;
-  std::vector<float> a((size_t)(n * n), 0.0f);
+  std::vector<float> a(static_cast<size_t>(n * n), 0.0f);
   for (int64_t i = 0; i < n; ++i)
-    a[(size_t)(i * n + i)] = 4.0f;
+    a[static_cast<size_t>(i * n + i)] = 4.0f;
   auto [info, L] = gpu_chol(a, n);
   CHECK(info == 0);
   for (int64_t i = 0; i < n; ++i)
     for (int64_t j = 0; j < n; ++j)
-      CHECK_NEAR(L[(size_t)(i * n + j)], i == j ? 2.0f : 0.0f, 1e-6f);
+      CHECK_NEAR(L[static_cast<size_t>(i * n + j)], i == j ? 2.0f : 0.0f,
+                 1e-6f);
 }

@@ -6,6 +6,7 @@ batch sizes, and hidden widths. Uses synthetic data so it runs anywhere (CI).
 """
 
 import numpy as np
+
 import metalsci
 import metalsci.reference as ref
 

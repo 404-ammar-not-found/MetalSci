@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from operator import index
 
-from ._contracts import GraphOp
 from .._capi import tensor as native
 from .._validation import scalar
 from ..errors import ShapeError
+from ._contracts import GraphOp
 from .pointwise import div
-from .specs import CONTRACTS, interpolation, moments, reduction
 from .reductions import _reduce, mean
+from .specs import CONTRACTS, interpolation, moments, reduction
 from .tensor import Tensor, prepare_output
 
 

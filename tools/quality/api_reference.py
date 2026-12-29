@@ -3,8 +3,8 @@
 import argparse
 from pathlib import Path
 
-from public_api import inventory
 from operator_schema import contracts
+from public_api import inventory
 
 OUTPUT = Path(__file__).resolve().parents[2] / "docs/API.md"
 

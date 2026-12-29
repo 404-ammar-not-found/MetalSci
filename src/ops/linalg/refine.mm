@@ -63,10 +63,10 @@ void trsv_solve_f32(MetalBuffer &L, MetalBuffer &x, int64_t n) {
   // L y = r, then Lᵀ x = y. Row-major lower; the transposed solve reads the
   // same triangle, so the strict upper triangle (zeroed by cholesky_f32) is
   // never touched.
-  cblas_strsv(CblasRowMajor, CblasLower, CblasNoTrans, CblasNonUnit, (int)n, l,
-              (int)n, v, 1);
-  cblas_strsv(CblasRowMajor, CblasLower, CblasTrans, CblasNonUnit, (int)n, l,
-              (int)n, v, 1);
+  cblas_strsv(CblasRowMajor, CblasLower, CblasNoTrans, CblasNonUnit,
+              static_cast<int>(n), l, static_cast<int>(n), v, 1);
+  cblas_strsv(CblasRowMajor, CblasLower, CblasTrans, CblasNonUnit,
+              static_cast<int>(n), l, static_cast<int>(n), v, 1);
 }
 
 void trsv_last_blas_ptrs(const void **L, const void **x) {
@@ -93,7 +93,7 @@ void refine_residual(KernelLibrary &lib, Dispatcher &disp, MetalBuffer &A_hi,
   for (auto *buf : {&A_hi, &A_lo, &x, &b, &r})
     if (buf->dtype() != DType::F32)
       throw std::invalid_argument("refine_residual: expected f32 limbs");
-  RefDims d{(uint32_t)n};
+  RefDims d{static_cast<uint32_t>(n)};
   std::vector<MetalBuffer *> bufs = {&A_hi, &A_lo, &x, &b, &r};
   disp.dispatch_threadgroups(
       lib.pipeline(use_df64 ? "refine_residual_df64" : "refine_residual_f32"),
@@ -123,13 +123,13 @@ double inf_norm(const std::vector<double> &v) {
 // so it does not depend on scheduling.
 double host_bwd_err(const double *A, const double *b, const double *x,
                     int64_t n, double a_norm) {
-  std::vector<double> row_res((size_t)n);
+  std::vector<double> row_res(static_cast<size_t>(n));
   double *out = row_res.data();
   const int64_t kChunk = 32;
-  const size_t chunks = (size_t)((n + kChunk - 1) / kChunk);
+  const size_t chunks = static_cast<size_t>((n + kChunk - 1) / kChunk);
   dispatch_apply(chunks, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
                  ^(size_t c) {
-                   const int64_t r0 = (int64_t)c * kChunk,
+                   const int64_t r0 = static_cast<int64_t>(c) * kChunk,
                                  r1 = std::min<int64_t>(n, r0 + kChunk);
                    for (int64_t i = r0; i < r1; ++i) {
                      const double *a = A + i * n;
@@ -176,7 +176,7 @@ public:
     float *al = static_cast<float *>(a_lo_->contents());
     for (int64_t i = 0; i < nn; ++i)
       repro_split_df64(A[i], &ah[i], &al[i]); // validated
-    std::memcpy(L_->contents(), ah, (size_t)nn * sizeof(float));
+    std::memcpy(L_->contents(), ah, static_cast<size_t>(nn) * sizeof(float));
     if (opt.reproducible) {
       x_hi_ = ctx_.alloc({n}, DType::F32);
       x_lo_ = ctx_.alloc({n}, DType::F32);
@@ -229,11 +229,11 @@ public:
     const int e = std::ilogb(rmax);
     float *c = static_cast<float *>(corr_->contents());
     for (int64_t i = 0; i < n_; ++i)
-      c[i] = (float)std::ldexp(r[(size_t)i], -e);
+      c[i] = static_cast<float>(std::ldexp(r[static_cast<size_t>(i)], -e));
     trsv_solve_f32(*L_, *corr_, n_);
     for (int64_t i = 0; i < n_; ++i) {
-      d[(size_t)i] = std::ldexp((double)c[i], e);
-      if (!std::isfinite(d[(size_t)i]))
+      d[static_cast<size_t>(i)] = std::ldexp(static_cast<double>(c[i]), e);
+      if (!std::isfinite(d[static_cast<size_t>(i)]))
         return false;
     }
     return true;
@@ -248,20 +248,21 @@ public:
       float *xh = static_cast<float *>(x_hi_->contents());
       float *xl = static_cast<float *>(x_lo_->contents());
       for (int64_t i = 0; i < n_; ++i) {
-        if (!std::isfinite(x[(size_t)i]) ||
-            !repro_split_df64(x[(size_t)i], &xh[i], &xl[i]))
+        if (!std::isfinite(x[static_cast<size_t>(i)]) ||
+            !repro_split_df64(x[static_cast<size_t>(i)], &xh[i], &xl[i]))
           return std::numeric_limits<double>::infinity();
-        xn = std::max(xn, std::fabs(x[(size_t)i]));
+        xn = std::max(xn, std::fabs(x[static_cast<size_t>(i)]));
       }
       repro_residual_df64(repro_library(), *a_hi_, a_lo_.get(), *x_hi_, *x_lo_,
                           *b_hi_, *b_lo_, *r_, n_, launch_); // blocks
     } else {
       float *xp = static_cast<float *>(x2_->contents());
       for (int64_t i = 0; i < n_; ++i) {
-        if (!std::isfinite(x[(size_t)i]) ||
-            !repro_split_df64(x[(size_t)i], &xp[2 * i], &xp[2 * i + 1]))
+        if (!std::isfinite(x[static_cast<size_t>(i)]) ||
+            !repro_split_df64(x[static_cast<size_t>(i)], &xp[2 * i],
+                              &xp[2 * i + 1]))
           return std::numeric_limits<double>::infinity();
-        xn = std::max(xn, std::fabs(x[(size_t)i]));
+        xn = std::max(xn, std::fabs(x[static_cast<size_t>(i)]));
       }
       Dispatcher disp(ctx_);
       refine_residual(refine_library(), disp, *a_hi_, *a_lo_, *x2_, *b2_, *r_,
@@ -270,7 +271,8 @@ public:
     }
     const float *rp = static_cast<const float *>(r_->contents());
     for (int64_t i = 0; i < n_; ++i)
-      r[(size_t)i] = (double)rp[2 * i] + (double)rp[2 * i + 1];
+      r[static_cast<size_t>(i)] =
+          static_cast<double>(rp[2 * i]) + static_cast<double>(rp[2 * i + 1]);
     const double rn = inf_norm(r);
     const double den = a_norm_ * xn + b_norm_;
     if (!std::isfinite(rn) || !std::isfinite(den))
@@ -339,7 +341,7 @@ int refine_solve_spd(const double *A, const double *b, double *x, int64_t n,
     return 4;
   }
 
-  const size_t un = (size_t)n;
+  const size_t un = static_cast<size_t>(n);
   std::vector<double> xv(un), best, r(b, b + n), d(un);
   const bool finite = s.correct(r, xv); // x0: plain f32 solve
   double best_bwd = std::numeric_limits<double>::infinity();
@@ -391,7 +393,6 @@ int refine_solve_spd(const double *A, const double *b, double *x, int64_t n,
     if (!evaluated) { // the last applied step has not been measured yet
       const double bwd = s.residual(xv, r);
       if (std::isfinite(bwd) && bwd <= best_bwd) {
-        best_bwd = bwd;
         best = xv;
       } else if (!std::isfinite(bwd))
         inf.stop = RefineStop::kNonFinite;

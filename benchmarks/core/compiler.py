@@ -1,10 +1,10 @@
 """Compare matched CPU epoch builds; train PGO on a different sample count."""
 
 import itertools
-from pathlib import Path
 import statistics
 import subprocess
 import tempfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 

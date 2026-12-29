@@ -16,9 +16,10 @@ from ._core.creation import tensor
 from ._core.mask import where
 from ._core.pointwise import sqrt
 from ._core.scientific import squared_sum
+from ._metal_regression import fit_linear, fit_logistic
+from ._metal_regression import result as _result
 from ._validation import real_array, require_finite
 from .linalg import tall_qr
-from ._metal_regression import result as _result, fit_linear, fit_logistic
 
 __all__ = (
     "GaussianProcessRegressor",
@@ -65,6 +66,7 @@ class GaussianProcessRegressor(_GP):
     def predict(self, X, return_std=False, return_cov=False):
         """Return posterior means and optional standard deviations or full covariance."""
         from scipy.linalg import solve_triangular
+
         from .spatial import cdist
 
         check_is_fitted(self)
@@ -331,6 +333,7 @@ def fit_resident(
 
     if solver == "cg":
         from operator import index
+
         from ._capi.learning import ridge_cg
 
         steps = index(steps)

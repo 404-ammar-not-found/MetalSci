@@ -1,9 +1,9 @@
 #include "../../ops/optimize/fit_workspace.h"
+#include "../last_error.h"
 #include "kernels_multi_peak.h"
 #include "kernels_voigt.h"
 #include "metalsci/metal/kernel_library.h"
 #import <Metal/Metal.h>
-#include <cstdio>
 #include <cstring>
 #include <stdexcept>
 
@@ -15,15 +15,16 @@ extern "C" int metal_multi_peak_f32(const float *x, const float *y,
                                     int32_t *iterations, int64_t batch,
                                     int64_t samples, int peaks, int model,
                                     int bg, int limit) {
+  metalsci::capi::clear_last_error();
   using namespace metalsci;
   if (!x || !y || !start || !params || !residual || !status || !iterations ||
       peaks < 1 || peaks > 3 || model < 0 || model > 2 || bg < 1 || bg > 2 ||
       limit < 1 || limit > 256)
-    return 2;
+    return metalsci::capi::fail(2, "invalid arguments");
   const int n = peaks * (model == 2 ? 4 : 3) + bg;
   if (samples < n || samples > INT32_MAX || batch < 1 ||
       batch > INT32_MAX / 32 || batch > INT32_MAX / samples)
-    return 2;
+    return metalsci::capi::fail(2, "invalid arguments");
   @autoreleasepool {
     try {
       static auto state = [] {
@@ -48,10 +49,9 @@ extern "C" int metal_multi_peak_f32(const float *x, const float *y,
       ws.diagnostics(status, iterations);
       return 0;
     } catch (const std::exception &e) {
-      std::fprintf(stderr, "multi_peak: %s\n", e.what());
-      return 1;
+      return metalsci::capi::fail(1, e.what());
     } catch (...) {
-      return 1;
+      return metalsci::capi::fail(1, "unknown error");
     }
   }
 }

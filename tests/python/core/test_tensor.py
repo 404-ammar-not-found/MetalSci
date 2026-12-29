@@ -1,7 +1,7 @@
 """Resident operator contracts. Use real Metal paths and independent host oracles."""
 
-from dataclasses import FrozenInstanceError
 import pickle
+from dataclasses import FrozenInstanceError
 
 import numpy as np
 import pytest

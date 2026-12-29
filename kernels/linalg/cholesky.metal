@@ -136,59 +136,6 @@ kernel void chol_trsm_right(device float*      A [[buffer(0)]],
     }
 }
 
-// Chunked substitution keeps CHOL_CH columns live at once. This trades lower
-// register pressure for repeated loads of solved columns from the same row.
-constant constexpr uint CHOL_CH = 16;
-
-kernel void chol_trsm_right_chunked(device float*      A [[buffer(0)]],
-                                    constant CholDims& d [[buffer(1)]],
-                                    uint gid [[thread_position_in_grid]],
-                                    uint lid [[thread_position_in_threadgroup]]) {
-    threadgroup float L11[CHOL_NB * CHOL_NB];
-    const uint nb = d.nb, n = d.n;
-    device const float* src = A + (ulong)d.k * n + d.k;
-
-    if (nb == CHOL_NB) {
-        for (uint idx = lid; idx < CHOL_NB * CHOL_NB; idx += CHOL_TG) {
-            uint i = idx / CHOL_NB, j = idx % CHOL_NB;
-            L11[idx] = (i >= j) ? src[(ulong)i * n + j] : 0.0f;
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-    if (gid >= d.m) return;
-    device float* row = A + (ulong)(d.k + nb + gid) * n + d.k;
-
-    if (nb != CHOL_NB) {
-        for (uint j = 0; j < nb; ++j) {
-            float s = row[j];
-            for (uint p = 0; p < j; ++p) s -= row[p] * src[(ulong)j * n + p];
-            row[j] = s / src[(ulong)j * n + j];
-        }
-        return;
-    }
-
-    #pragma unroll
-    for (uint jb = 0; jb < CHOL_NB; jb += CHOL_CH) {
-        float r[CHOL_CH];
-        #pragma unroll
-        for (uint t = 0; t < CHOL_CH; ++t) r[t] = row[jb + t];
-
-        #pragma unroll
-        for (uint t = 0; t < CHOL_CH; ++t) {
-            const uint j = jb + t;
-            float s = r[t];
-            for (uint p = 0; p < jb; ++p) s -= row[p] * L11[j * CHOL_NB + p];
-            #pragma unroll
-            for (uint u = 0; u < CHOL_CH; ++u)
-                if (u < t) s -= r[u] * L11[j * CHOL_NB + jb + u];
-            r[t] = s / L11[j * CHOL_NB + j];
-        }
-
-        #pragma unroll
-        for (uint t = 0; t < CHOL_CH; ++t) row[jb + t] = r[t];
-    }
-}
-
 // ---- 2c. invert the diagonal block, so the panel solve becomes a GEMM -----------
 //
 // Form L11^-1 once per block and compute L21 = A21 * (L11^-1)^T with MPS.

@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 from operator import index
+
 import numpy as np
 
-from ._core._contracts import GraphOp
 from ._capi import tensor as native
 from ._capi.science import Transform
-from ._validation import dimensions
-from .dtypes import complex64, spectral
+from ._core._contracts import GraphOp
 from ._core.arrays import stack
 from ._core.creation import full, tensor, zeros
 from ._core.tensor import Tensor, prepare_output
+from ._validation import dimensions
+from .dtypes import complex64, spectral
 from .errors import ShapeError
 
 __all__ = (

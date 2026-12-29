@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from ctypes import c_float
-from enum import Enum
 from contextlib import contextmanager
 from contextvars import ContextVar
+from ctypes import c_float
+from dataclasses import dataclass
+from enum import Enum
 
 import numpy as np
 

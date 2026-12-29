@@ -1,7 +1,7 @@
 """Solve a tridiagonal positive definite system and recompute the residual."""
 import numpy as np
-import metalsci as ms
 
+import metalsci as ms
 
 a = ms.sparse.CSR([2, -1, -1, 2, -1, -1, 2], [0, 1, 0, 1, 2, 1, 2],
                   [0, 2, 5, 7], (3, 3))

@@ -2,13 +2,13 @@
 
 import hashlib
 import io
-from pathlib import Path
 import subprocess
 import zipfile
+from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, maximum_filter
 import tifffile
+from scipy.ndimage import gaussian_filter, maximum_filter
 
 from metalsci.optimize import curve_fit
 

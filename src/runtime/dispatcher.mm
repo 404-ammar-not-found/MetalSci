@@ -14,7 +14,7 @@ struct Dispatcher::Impl {
                 const void *constants, size_t bytes, MTLSize grid,
                 MTLSize group, bool uniform);
 
-  MetalContext *ctx;
+  MetalContext *ctx = nullptr;
   id<MTLCommandBuffer> batch = nil;
   id<MTLComputeCommandEncoder> encoder = nil;
   id<MTLCommandBuffer> last; // most recently submitted, for wait()

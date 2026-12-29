@@ -2,8 +2,8 @@
 
 import argparse
 import csv
-from pathlib import Path
 import time
+from pathlib import Path
 
 import numpy as np
 from scipy.linalg import solve as scipy_solve

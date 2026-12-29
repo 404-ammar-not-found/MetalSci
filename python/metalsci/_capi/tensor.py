@@ -4,7 +4,7 @@ from ctypes import POINTER, Structure, c_float, c_int, c_int64, c_void_p
 from functools import cache
 
 from ..errors import ExecutionError
-from ._runtime import _bind
+from ._runtime import _bind, native_error
 
 
 class Step(Structure):
@@ -190,7 +190,7 @@ def _functions():
 def _run(name, *args):
     rc = _functions()[name](*args)
     if rc:
-        raise ExecutionError(f"Metal {name} failed (rc={rc})")
+        raise ExecutionError(native_error(f"Metal {name} failed (rc={rc})"))
 
 
 def elementwise(op, a, b, out, scalar=0.0, first=False):

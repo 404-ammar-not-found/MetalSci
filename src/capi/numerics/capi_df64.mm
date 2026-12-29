@@ -1,4 +1,5 @@
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/metal/dtype.h"
 #include "metalsci/metal/kernel_library.h"
@@ -21,6 +22,7 @@ KernelLibrary &df64_lib() {
 
 int metal_df64_binop(const float *a, const float *b, float *out, int64_t n,
                      int op) {
+  metalsci::capi::clear_last_error();
   if (!a || !b || !out || op < 0 || op > 2 || n < 0 || n > UINT32_MAX / 2)
     return 2;
   try {
@@ -33,15 +35,19 @@ int metal_df64_binop(const float *a, const float *b, float *out, int64_t n,
         op == 1 ? DF64Op::Mul : (op == 2 ? DF64Op::Div : DF64Op::Add);
     df64_elementwise(df64_lib(), disp, o, *da, *db, *dout, n);
     disp.wait();
-    std::memcpy(out, dout->contents(), sizeof(float) * (size_t)(n * 2));
+    std::memcpy(out, dout->contents(),
+                sizeof(float) * static_cast<size_t>(n * 2));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_df64_binop_resident(metal_buffer_t a, metal_buffer_t b,
                               metal_buffer_t out, int64_t n, int op) {
+  metalsci::capi::clear_last_error();
   if (!a || !b || !out || op < 0 || op > 2 || n < 0 || n > UINT32_MAX / 2)
     return 2;
   try {
@@ -54,13 +60,16 @@ int metal_df64_binop_resident(metal_buffer_t a, metal_buffer_t b,
     df64_elementwise(df64_lib(), disp, o, *da, *db, *dout, n);
     disp.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_df64_stencil3(const float *x, float *out, const float *coef,
                         int64_t n, int use_df64) {
+  metalsci::capi::clear_last_error();
   if (!x || !out || !coef || n < 0 || n > UINT32_MAX / (use_df64 ? 2 : 1))
     return 2;
   try {
@@ -72,9 +81,12 @@ int metal_df64_stencil3(const float *x, float *out, const float *coef,
     auto dout = ctx.alloc({n * w}, DType::F32);
     df64_stencil3(df64_lib(), disp, *dx, *dout, *dc, n, use_df64 != 0);
     disp.wait();
-    std::memcpy(out, dout->contents(), sizeof(float) * (size_t)(n * w));
+    std::memcpy(out, dout->contents(),
+                sizeof(float) * static_cast<size_t>(n * w));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

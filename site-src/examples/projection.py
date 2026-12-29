@@ -1,5 +1,6 @@
 """Normalise the rows of a batch of matrix products. Reuse a trace across batch sizes."""
 import numpy as np
+
 import metalsci as ms
 
 

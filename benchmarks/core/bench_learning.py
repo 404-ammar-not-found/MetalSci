@@ -6,8 +6,9 @@ from time import perf_counter
 import faiss
 import numpy as np
 import scipy
-from scipy.spatial.distance import cdist
 import sklearn
+from benchmarks._timing import measure
+from scipy.spatial.distance import cdist
 from sklearn.cluster import DBSCAN, HDBSCAN
 from sklearn.datasets import make_blobs
 from sklearn.linear_model import Ridge
@@ -16,7 +17,6 @@ from sklearn.neighbors import NearestNeighbors
 
 import metalsci as ms
 from metalsci import manifold, ml
-from benchmarks._timing import measure
 
 
 def report(calls, check):
@@ -235,8 +235,9 @@ def clustering(x, eps):
 
 
 def mnist():
-    from metalsci.data import load_mnist
     from sklearn.decomposition import PCA
+
+    from metalsci.data import load_mnist
 
     train, labels, test, truth = load_mnist()
     projection = PCA(64, svd_solver="randomized", random_state=48).fit(train)

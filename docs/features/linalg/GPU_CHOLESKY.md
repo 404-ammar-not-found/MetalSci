@@ -115,14 +115,15 @@ but adds encodes and produces narrower, less efficient products.
 |---|---|
 | Block width 64 / 128 / 256 / 512 | 46.1 / 64.3 / 110.8 / 227.6 |
 | Update strips 1 / 2 / 4 / 8 / 16 | 46.1 / 46.1 / 48.7 / 57.6 / 71.1 |
-| Default / MPS triangular solve | 47.3 / 62.2 |
-| Default / explicit inverse and GEMM | 44.9 / 49.0 |
+| Substitution kernel / MPS triangular solve | 47.3 / 62.2 |
+| Substitution kernel / explicit inverse and GEMM | 44.9 / 49.0 |
 | Blocked / recursive factorisation | 48.8 / 59.3 |
 
 Compare within rows only. Block width and strip count are fixed in production.
-The optional panel paths use `METALSCI_CHOL_MPS_TRSM=1` or `METALSCI_CHOL_TRSM=gemm`.
-The latter forms a small inverse and requires an extra copy. A recursive panel
-solve incurs additional GEMM and triangular dispatches. A single SIMD group
+The panel solve currently defaults to the explicit inverse and GEMM, which forms
+a small inverse and requires an extra copy. `METALSCI_CHOL_TRSM=kernel` selects
+per-row substitution and `METALSCI_CHOL_MPS_TRSM=1` the MPS triangular solve.
+A recursive panel solve incurs additional GEMM and triangular dispatches. A single SIMD group
 for the panel measures 32.1 ms versus 27.1 ms for a full threadgroup; staging
 the panel in threadgroup memory measures 28.9 ms. Neither offsets the serial
 column dependency.

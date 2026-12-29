@@ -1,4 +1,5 @@
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/metal/dtype.h"
 #include "metalsci/metal/kernel_library.h"
@@ -21,6 +22,7 @@ KernelLibrary &reduce_lib() {
 
 int metal_reduce_sum_f32(const float *x, int64_t n, int compensated,
                          float *out) {
+  metalsci::capi::clear_last_error();
   if (!x || !out || n < 0 || n > UINT32_MAX)
     return 2;
   try {
@@ -29,13 +31,16 @@ int metal_reduce_sum_f32(const float *x, int64_t n, int compensated,
     auto dx = ctx.from_host(x, {n}, DType::F32);
     *out = reduce_sum_f32(ctx, reduce_lib(), disp, *dx, n, compensated != 0);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_reduce_sum_resident(metal_buffer_t x, int64_t n, int compensated,
                               float *out) {
+  metalsci::capi::clear_last_error();
   if (!x || !out)
     return 2;
   try {
@@ -44,7 +49,9 @@ int metal_reduce_sum_resident(metal_buffer_t x, int64_t n, int compensated,
     Dispatcher disp(ctx);
     *out = reduce_sum_f32(ctx, reduce_lib(), disp, *b, n, compensated != 0);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }

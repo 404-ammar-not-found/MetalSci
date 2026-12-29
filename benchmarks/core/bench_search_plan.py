@@ -109,6 +109,7 @@ if __name__ == "__main__":
     print(ms.device_name(), "FAISS threads", faiss.omp_get_max_threads())
     if args.mnist:
         from sklearn.decomposition import PCA
+
         from metalsci.data import load_mnist
 
         train, _, test, _ = load_mnist()

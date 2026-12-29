@@ -5,105 +5,115 @@ optimize, signal and stats for fitting and spectral analysis. JAX and MLX
 integrations are optional and imported separately.
 """
 
-from .cluster import emeans
-from . import spatial, neighbors, control, sequence
-from .control import kalman_filter
-from .spatial import topk
 from . import (
-    cluster,
     bsolve,
+    cluster,
+    control,
+    dtypes,
     errors,
+    fft,
+    integrate,
+    interop,
+    interpolate,
     linalg,
+    memory,
     mlp,
+    neighbors,
+    operators,
     optimize,
+    random,
     refine,
     repro,
     routing,
+    scheduling,
+    sequence,
     signal,
+    sparse,
+    spatial,
+    special,
     stats,
+    testing,
 )
 from ._capi import (
     DeviceBuffer,
     device_name,
-    library_path,
-    reduce_sum,
-    reduce_sum_resident,
     df64_binop,
     df64_binop_resident,
     df64_stencil3,
-    to_df64,
     from_df64,
+    library_path,
+    reduce_sum,
+    reduce_sum_resident,
+    to_df64,
 )
-from ._core.tensor import Tensor
-from . import (
-    fft,
-    integrate,
-    special,
-    interpolate,
-    interop,
-    dtypes,
-    sparse,
-    memory,
-)
+from ._core.arrays import concatenate, masked_select, pad, split, stack, take
+from ._core.creation import empty, eye, full, ones, randn, tensor, zeros
+from ._core.empty import EmptyTensor
+from ._core.integer import IntTensor
 from ._core.long import LongTensor
-from .dtypes import float32, int32, int64, bool_, result_type
 from ._core.mask import BoolTensor, compare, where
 from ._core.ops import (
+    abs,
     add,
-    sub,
-    mul,
+    argmax,
+    argmin,
     div,
+    exp,
+    fir,
     fmax,
     fmin,
-    neg,
-    abs,
-    exp,
-    sqrt,
-    transpose,
-    sum_axis,
-    mean,
-    squared_sum,
-    interp,
-    variance,
-    std,
-    trapezoid,
-    fir,
-    argmin,
-    argmax,
     histogram,
-    segment_sum,
+    interp,
+    mean,
+    mul,
+    neg,
     scatter_add,
+    segment_sum,
+    sqrt,
+    squared_sum,
+    std,
+    sub,
+    sum_axis,
+    transpose,
+    trapezoid,
+    variance,
 )
-from ._core.creation import randn
-from ._core.empty import EmptyTensor
 from ._core.packed import PackedTensor, astype, promote
-from .dtypes import float16, bfloat16
-from . import random, scheduling
-from ._core.integer import IntTensor
-from ._core.arrays import concatenate, stack, split, take, pad, masked_select
-from ._core.scientific import covariance, interp_grid
 from ._core.pool import MemoryPool
+from ._core.scientific import covariance, interp_grid
+from ._core.tensor import Tensor
 from ._core.views import StridedView
+from ._dispatch.compiler import MatrixReductionPlan, compile, compile_graph
 from ._dispatch.graph import Event, Graph
-from ._dispatch.compiler import compile_graph, compile, MatrixReductionPlan
-from ._dispatch.pointwise_compiler import compile_pointwise
 from ._dispatch.pointwise import PointwisePlan
-from ._core.creation import empty, tensor, full, zeros, ones, eye
+from ._dispatch.pointwise_compiler import compile_pointwise
+from .cluster import emeans
+from .control import kalman_filter
+from .dtypes import (
+    bfloat16,
+    bool_,
+    float16,
+    float32,
+    int32,
+    int64,
+    result_type,
+)
+from .linalg import DEVICES as DEVICES
 from .linalg import (
-    DEVICES as DEVICES,
-    devices,
-    matmul,
-    bmm,
-    matmul_resident_mps_async,
-    cholesky,
-    cholesky_resident,
-    solve,
     batched_solve,
     batched_solve_cpu,
     batched_solve_resident,
+    bmm,
+    cholesky,
+    cholesky_resident,
+    devices,
+    matmul,
+    matmul_resident_mps_async,
+    solve,
 )
-from . import operators, testing
-from .mlp import DEVICES as MLP_DEVICES, CpuMlp, Mlp, prefer_gpu
+from .mlp import DEVICES as MLP_DEVICES
+from .mlp import CpuMlp, Mlp, prefer_gpu
+from .spatial import topk
 
 # Single source of truth for the version; pyproject.toml reads this attribute.
 __version__ = "1.1.0"

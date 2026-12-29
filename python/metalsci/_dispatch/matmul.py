@@ -2,17 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Callable
 
 from .. import _capi
+from .._capi import tensor as native
+from .._core.specs import MATMUL, matrix_instruction
 from .._core.tensor import Tensor, prepare_output
 from .._core.views import StridedView
-from .._core.specs import MATMUL, matrix_instruction
-from .._capi import tensor as native
 from .._validation import dimensions, matrix_product
-from ..errors import BackendError, ShapeError, ExecutionError
+from ..errors import BackendError, ExecutionError, ShapeError
 
 
 @dataclass(frozen=True)

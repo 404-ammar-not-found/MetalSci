@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import ctypes
-from typing import Callable
 import os
-from ctypes import c_int32, c_float, POINTER
+from collections.abc import Callable
+from ctypes import POINTER, c_char_p, c_float, c_int32
 
 import numpy as np
 
@@ -64,6 +64,22 @@ def _bind(name: str, restype: type | None, *argtypes: type) -> Callable:
     elif tuple(fn.argtypes) != argtypes or fn.restype is not restype:
         raise TypeError(f"Conflicting ctypes signature for {name}")
     return fn
+
+
+def last_error() -> str:
+    """Why this thread's most recent failed native call failed, if recorded."""
+    message = _bind("metal_last_error", c_char_p)()
+    return message.decode(errors="replace") if message else ""
+
+
+def native_error(message: str) -> str:
+    """Append the reason the most recent native call gave for failing, if any.
+
+    Call this straight after the failing call: every exported C function
+    clears the message on entry.
+    """
+    reason = last_error()
+    return f"{message}: {reason}" if reason else message
 
 
 def library_path() -> str:

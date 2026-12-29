@@ -2,54 +2,59 @@
 
 from __future__ import annotations
 
+import json
+import platform
+import subprocess
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
-import subprocess
-import json
 from operator import index
 from pathlib import Path
-import platform
-from ._dispatch.timing import compare_schedules as _measure
-from typing import Callable
+from types import MappingProxyType
 
 import numpy as np
 
 from ._capi import device_name, library_path
 from ._capi.pool import accelerator
 from ._core.creation import tensor
-from ._core.scientific import std, variance, squared_sum
-from ._core.reductions import mean, sum_axis
 from ._core.indexing import segment_sum
+from ._core.reductions import mean, sum_axis
+from ._core.scientific import squared_sum, std, variance
 from ._core.tensor import Tensor
 from ._dispatch.dense import norm, solve_triangular
+from ._dispatch.timing import compare_schedules as _measure
 
 __all__ = ("Schedule", "calibrate", "ScheduleSet")
-_REFERENCE: dict[str, Callable[..., np.ndarray]] = {
-    "std": np.std,
-    "mean": np.mean,
-    "variance": np.var,
-}
-_REFERENCE.update(
-    sum=np.sum,
-    squared_sum=lambda x, axis, dtype: np.sum(x.astype(dtype) ** 2, axis=axis),
-)
-_OPS: dict[str, Callable[..., Tensor]] = {
-    "std": std,
-    "variance": variance,
-    "mean": mean,
-    "sum": sum_axis,
-    "squared_sum": squared_sum,
-}
 
 
 def _norm(x, axis, *, parallel, out):
     return norm(x, parallel=parallel, out=out)
 
 
-_OPS["norm"] = _norm
-_REFERENCE["norm"] = lambda x, axis, dtype: np.array(
-    [np.linalg.norm(x.astype(dtype))]
+_REFERENCE: Mapping[str, Callable[..., np.ndarray]] = MappingProxyType(
+    {
+        "std": np.std,
+        "mean": np.mean,
+        "variance": np.var,
+        "sum": np.sum,
+        "squared_sum": lambda x, axis, dtype: np.sum(
+            x.astype(dtype) ** 2, axis=axis
+        ),
+        "norm": lambda x, axis, dtype: np.array(
+            [np.linalg.norm(x.astype(dtype))]
+        ),
+    }
+)
+_OPS: Mapping[str, Callable[..., Tensor]] = MappingProxyType(
+    {
+        "std": std,
+        "variance": variance,
+        "mean": mean,
+        "sum": sum_axis,
+        "squared_sum": squared_sum,
+        "norm": _norm,
+    }
 )
 
 

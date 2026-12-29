@@ -3,7 +3,13 @@
 import unittest
 from pathlib import Path
 
-from check_repo import broken_links, violations, native_violations
+from check_repo import (
+    broken_links,
+    cast_violations,
+    entry_violations,
+    native_violations,
+    violations,
+)
 
 
 class RepositoryChecks(unittest.TestCase):
@@ -19,9 +25,89 @@ class RepositoryChecks(unittest.TestCase):
                 "declare __all__ as a tuple", next(violations(path, source))
             )
 
+    def test_c_entry_clears_last_error(self):
+        path = Path("a.mm")
+        good = (
+            "int metal_x(int n) {\n  metalsci::capi::clear_last_error();\n",
+            "void metal_x_free(void *h) {\n  delete h;\n",
+            "const char *metal_last_error(void) {\n  return m;\n",
+            "int metal_size(void *p) { return 0; }\n",
+        )
+        for source in good:
+            self.assertEqual(list(entry_violations(path, source)), [], source)
+        for source in (
+            "int metal_x(int n) {\n  if (n < 1)\n",
+            "void *metal_make(int n,\n                 int m) {\n  try {\n",
+        ):
+            self.assertIn(
+                "clear_last_error", next(entry_violations(path, source))
+            )
+        for source in (
+            "void metal_x_free(void *h) {\n  metalsci::capi::clear_last_error();\n}\n",
+            'void metal_x_close(void *h) {\n  try {\n    g(h);\n  } catch (...) {\n    record("x");\n  }\n}\n',
+        ):
+            self.assertIn(
+                "must not change", next(entry_violations(path, source))
+            )
+        # The body ends at its closing brace; a later function may clear.
+        later = (
+            "void metal_x_free(void *h) {\n  delete h;\n}\n"
+            "int metal_y(void) {\n  metalsci::capi::clear_last_error();\n"
+        )
+        self.assertEqual(list(entry_violations(path, later)), [])
+
+    def test_named_casts(self):
+        path = Path("a.mm")
+        for source in (
+            "auto n = static_cast<size_t>(m);",
+            "(void)unused;",
+            "f(size_t);",
+            "x = sizeof(int) + sizeof(uint32_t);",
+            "^(size_t c) { return c; }",
+            "// (int)x in a comment",
+            'printf("(int)%d", 1);',
+        ):
+            self.assertEqual(list(cast_violations(path, source)), [], source)
+        for source in (
+            "auto n = (size_t)m;",
+            "return (double)(a + b);",
+            "y = f((long long)n, (int)-1);",
+            "offset:(NSUInteger)(i * b)",
+            "auto x = (int)(size_t)v;",
+        ):
+            self.assertIn("named cast", next(cast_violations(path, source)))
+
+    def test_finalizers_replace_del(self):
+        source = "class Owner:\n    def __del__(self):\n        pass"
+        self.assertEqual(
+            list(violations(Path("ml.py"), source)),
+            [
+                "ml.py:2: release native handles with weakref.finalize, "
+                "not __del__"
+            ],
+        )
+
+    def test_frozen_module_data(self):
+        path = Path("ml.py")
+        for source in (
+            "_NAMES = ('a',)",
+            "_KINDS = frozenset({'a'})",
+            "_CODES = MappingProxyType({'a': 0})",
+            "def f():\n    cache = {}\n    return cache",
+        ):
+            self.assertEqual(list(violations(path, source)), [], source)
+        for source in (
+            "_NAMES = ['a']",
+            "_CODES = {'a': 0}",
+            "_KINDS: set[str] = {'a'}",
+            "_SQUARES = [k * k for k in range(3)]",
+        ):
+            self.assertIn("MappingProxyType", next(violations(path, source)))
+
     def test_operator_columns(self):
         import csv
         import tempfile
+
         from operator_schema import SCHEMA, contracts
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -44,6 +130,7 @@ class RepositoryChecks(unittest.TestCase):
     def test_portable_contracts(self):
         import tempfile
         from unittest.mock import patch
+
         import api_reference
 
         with tempfile.TemporaryDirectory() as tmp:

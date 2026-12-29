@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import c_void_p, c_int, c_int64, c_float
+import weakref
+from ctypes import c_float, c_int, c_int64, c_void_p
 
 import numpy as np
 
-from .._validation import mlp_dimensions, mlp_params, mlp_batch, mlp_rows
+from .._validation import mlp_batch, mlp_dimensions, mlp_params, mlp_rows
 from ..errors import ExecutionError
-from ._runtime import lib, _bind, _f32, _i32, _ptr, _ptr_i32
+from ._runtime import _bind, _f32, _i32, _ptr, _ptr_i32, lib, native_error
 
 _bind(
     "metal_mlp_create", c_void_p, c_int64, c_int64, c_int64, c_int64, c_int64
@@ -60,7 +61,8 @@ class Mlp:
             c_int64(chunk_steps),
         )
         if not self._h:
-            raise RuntimeError("metal_mlp_create failed")
+            raise RuntimeError(native_error("metal_mlp_create failed"))
+        weakref.finalize(self, lib.metal_mlp_destroy, self._h)
 
     def set_params(self, W1, b1, W2, b2):
         arrays = mlp_params(self, W1, b1, W2, b2)
@@ -107,7 +109,7 @@ class Mlp:
         logits = np.empty(b * self.out_dim, np.float32)
         rc = lib.metal_mlp_forward(self._h, c_int64(b), _ptr(logits))
         if rc:
-            raise RuntimeError(f"metal_mlp_forward rc={rc}")
+            raise RuntimeError(native_error(f"metal_mlp_forward rc={rc}"))
         return logits.reshape(b, self.out_dim)
 
     def train_step(self, lr: float, batch=None) -> float:
@@ -117,7 +119,7 @@ class Mlp:
             self._h, c_int64(b), c_float(lr), ctypes.byref(loss)
         )
         if rc:
-            raise RuntimeError(f"metal_mlp_train_step rc={rc}")
+            raise RuntimeError(native_error(f"metal_mlp_train_step rc={rc}"))
         return float(loss.value)
 
     def upload_chunk(self, X, y):
@@ -140,14 +142,8 @@ class Mlp:
             self._h, c_int64(n_steps), c_int64(batch), c_float(lr)
         )
         if rc:
-            raise RuntimeError(f"metal_mlp_train_steps rc={rc}")
+            raise RuntimeError(native_error(f"metal_mlp_train_steps rc={rc}"))
         return self.last_loss()
 
     def last_loss(self):
         return float(lib.metal_mlp_last_loss(self._h))
-
-    def __del__(self):
-        h = getattr(self, "_h", None)
-        if h:
-            lib.metal_mlp_destroy(h)
-            self._h = None

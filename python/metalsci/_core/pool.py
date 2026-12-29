@@ -6,7 +6,8 @@ from contextvars import ContextVar, Token
 from operator import index
 from threading import Lock
 
-from .._capi import DeviceBuffer, pool as native
+from .._capi import DeviceBuffer
+from .._capi import pool as native
 
 _active: ContextVar[MemoryPool | None] = ContextVar(
     "metalsci_pool", default=None

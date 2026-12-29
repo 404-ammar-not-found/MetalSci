@@ -20,9 +20,9 @@ from ..errors import ClosedTensorError, ShapeError
 
 
 def _filled(shape, dtype, value, out):
+    from .._capi.tensor import fill
     from .creation import full
     from .tensor import Tensor
-    from .._capi.tensor import fill
 
     if out is None:
         return full(shape, value, dtype=dtype)

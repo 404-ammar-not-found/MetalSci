@@ -1,4 +1,5 @@
 import json
+
 import pytest
 from benchmarks.core.fleet import (
     compare,
@@ -94,5 +95,5 @@ def test_invalid_measurement(tmp_path, value):
         time="01", environment=dict(device="GPU", model="test", protocol="v1")
     )
     path.write_text(json.dumps(row))
-    with pytest.raises(ValueError, match="history.jsonl:1"):
+    with pytest.raises(ValueError, match=r"history\.jsonl:1"):
         histories([path])

@@ -5,7 +5,8 @@ void fft_radix2(MetalBuffer &input, MetalBuffer &output, bool inverse);
 // Axes describe logical complex elements, not the trailing pair component.
 class FFTPlan {
 public:
-  FFTPlan(std::vector<int64_t> shape, std::vector<int> axes, bool inverse);
+  FFTPlan(std::vector<int64_t> shape, const std::vector<int> &axes,
+          bool inverse);
   void execute(MetalBuffer &input, MetalBuffer &output) const;
 
 private:

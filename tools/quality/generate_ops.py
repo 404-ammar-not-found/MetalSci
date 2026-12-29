@@ -1,9 +1,10 @@
 """Generate both resident dispatch tables without importing the runtime."""
 
 import json
-from operator_schema import FIELDS, contracts
 import sys
 from pathlib import Path
+
+from operator_schema import FIELDS, contracts
 
 ROOT = Path(__file__).resolve().parents[2]
 

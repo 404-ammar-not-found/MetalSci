@@ -6,18 +6,18 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._bootstrap import _bootstrap_options, _required_successes
+from ._core.reductions import mean
+from ._core.scientific import covariance, std, variance
 from ._sampling import (
+    bootstrap_ci,
     correlation,
+    gaussian_kde,
     monte_carlo,
     monte_carlo_metal,
-    bootstrap_ci,
     permutation_test,
-    gaussian_kde,
 )
-from ._bootstrap import _bootstrap_options, _required_successes
 from ._validation import require_finite
-from ._core.reductions import mean
-from ._core.scientific import variance, std, covariance
 from .optimize import FitResult, curve_fit
 from .optimize._models import MODELS, evaluate, layout, real
 

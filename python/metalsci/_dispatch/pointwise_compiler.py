@@ -2,15 +2,17 @@
 
 from collections import Counter
 from functools import lru_cache, wraps
-from operator import index
 from math import prod
+from operator import index
 from struct import pack, unpack
 
 from .._capi.planning import Expression, Stages
-from .._core.integer import IntTensor
 from .._core.empty import EmptyTensor
+from .._core.integer import IntTensor
 from .._core.long import LongTensor
 from .._core.packed import PackedTensor, promote
+from .._core.specs import broadcast as broadcast_shape
+from .._core.specs import reduction as reduction_shape
 from .._core.tensor import Tensor
 from ..dtypes import (
     PackedDType,
@@ -20,10 +22,6 @@ from ..dtypes import (
     int64,
     result_type,
     weak_scalar,
-)
-from .._core.specs import (
-    broadcast as broadcast_shape,
-    reduction as reduction_shape,
 )
 from ..errors import ShapeError
 

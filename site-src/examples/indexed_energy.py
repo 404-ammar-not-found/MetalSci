@@ -1,5 +1,6 @@
 """Broadcast integer weights, share a producer, then select active rows."""
 import numpy as np
+
 import metalsci as ms
 
 

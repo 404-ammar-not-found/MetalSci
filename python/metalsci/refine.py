@@ -7,16 +7,16 @@ precision name is a target, not a guarantee of IEEE binary64 GPU arithmetic.
 from __future__ import annotations
 
 import ctypes as ct
+import operator
 from dataclasses import dataclass
 from functools import cache
-import operator
 
 import numpy as np
 
 from . import routing
-from ._capi._runtime import _bind
-from .oracles import bwd_err
+from ._capi._runtime import _bind, native_error
 from ._refine_batch import batched_solve
+from .oracles import bwd_err
 
 __all__ = ("RefineInfo", "solve", "batched_solve")
 
@@ -73,13 +73,17 @@ def _metal(a, b, steps, reproducible, groups, tg):
         return None, RefineInfo(0, False, np.inf, "gpu", ms.value)
     if rc == 2:
         raise ValueError(
-            "invalid Metal refinement arguments or f32 exponent range"
+            native_error(
+                "invalid Metal refinement arguments or f32 exponent range"
+            )
         )
     if rc:
         raise RuntimeError(
-            "Metal unavailable"
-            if rc == 3
-            else f"Metal refinement failed ({rc})"
+            native_error(
+                "Metal unavailable"
+                if rc == 3
+                else f"Metal refinement failed ({rc})"
+            )
         )
     return x, RefineInfo(
         iters.value, bool(ok.value) or not steps, error.value, "gpu", ms.value
@@ -101,14 +105,18 @@ def _cpu(a, b, single):
     # upper-triangle LAPACK path matches scipy.linalg.solve(assume_a='pos').
     factor, x, status = (sposv if single else dposv)(a.T, b, lower=False)
     if status:
-        raise np.linalg.LinAlgError("matrix is not positive definite")
+        raise np.linalg.LinAlgError(
+            native_error("matrix is not positive definite")
+        )
     # Even a successful POSV may accumulate a measurable residual on long
     # rows of like-signed terms. Reuse the factor for one correction if needed.
     err = bwd_err(a, x, b)
     if not single and err > 1e-13:
         delta, status = dpotrs(factor, b - a @ x, lower=False)
         if status:
-            raise np.linalg.LinAlgError("LAPACK correction failed")
+            raise np.linalg.LinAlgError(
+                native_error("LAPACK correction failed")
+            )
         x += delta
         return x, bwd_err(a, x, b), 1
     return x, err, 0

@@ -3,14 +3,13 @@
 import math
 from struct import pack, unpack
 
-from .._core._contracts import GraphOp
 from .._capi.planning import slots
-
-from .._core.tensor import Tensor
+from .._core._contracts import GraphOp
 from .._core.specs import MATMUL, POINTWISE, matrix_instruction, reduction
+from .._core.tensor import Tensor
 from ..errors import ShapeError
 from .graph import Graph
-from .ir import BinaryMap, _Value, _order
+from .ir import BinaryMap, _order, _Value
 
 
 def _map_instruction(mapping: BinaryMap, shape):

@@ -1,7 +1,7 @@
 """Check a final state and a definite integral against analytic answers."""
 import numpy as np
-import metalsci as ms
 
+import metalsci as ms
 
 state = ms.integrate.rk23(lambda t, y: -y, ms.ones(1), 0., 1., rtol=1e-5)
 grid = np.linspace(0., 1., 101)

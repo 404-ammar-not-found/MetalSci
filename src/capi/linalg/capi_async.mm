@@ -1,5 +1,6 @@
 #include "../../ops/linalg/mps_submit.h"
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi_async.h"
 #include "metalsci/metal/metal_context.h"
 
@@ -41,8 +42,13 @@ int status(metal_job_t job, bool wait, char *error, int capacity) {
       default:
         return wait ? fail(error, capacity, "Metal wait did not complete") : 0;
       }
+    } catch (const std::exception &e) {
+      return metalsci::capi::fail(
+          fail(error, capacity, "Metal completion check failed"), e.what());
     } catch (...) {
-      return fail(error, capacity, "Metal completion check failed");
+      return metalsci::capi::fail(
+          fail(error, capacity, "Metal completion check failed"),
+          "unknown error");
     }
   }
 }
@@ -51,6 +57,7 @@ int status(metal_job_t job, bool wait, char *error, int capacity) {
 metal_job_t metal_mps_matmul_submit(metal_buffer_t A, metal_buffer_t B,
                                     metal_buffer_t C, int64_t M, int64_t K,
                                     int64_t N, char *error, int capacity) {
+  metalsci::capi::clear_last_error();
   @autoreleasepool {
     try {
       if (!A || !B || !C || C == A || C == B) {
@@ -79,10 +86,12 @@ metal_job_t metal_mps_matmul_submit(metal_buffer_t A, metal_buffer_t B,
 }
 
 int metal_job_poll(metal_job_t job, char *error, int capacity) {
+  metalsci::capi::clear_last_error();
   return status(job, false, error, capacity);
 }
 
 int metal_job_wait(metal_job_t job, char *error, int capacity) {
+  metalsci::capi::clear_last_error();
   return status(job, true, error, capacity);
 }
 

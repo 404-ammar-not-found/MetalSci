@@ -40,7 +40,7 @@ private:
 class DynamicPlan {
 public:
   DynamicPlan(int rank, bool product, int axis, bool mean);
-  void run(Storage a, Storage b, Storage out, const int64_t *dims,
+  void run(Storage a, const Storage &b, const Storage &out, const int64_t *dims,
            int64_t k) const;
 
 private:

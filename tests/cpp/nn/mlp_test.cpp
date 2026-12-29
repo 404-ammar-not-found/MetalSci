@@ -38,7 +38,7 @@ struct Fixture {
     b2 = randf(Dout, -0.1, 0.1, 44);
     y.resize(B);
     std::mt19937 rng(45);
-    std::uniform_int_distribution<int> ld(0, (int)Dout - 1);
+    std::uniform_int_distribution<int> ld(0, static_cast<int>(Dout) - 1);
     for (auto &v : y)
       v = ld(rng);
   }
@@ -50,7 +50,8 @@ std::vector<double> cpu_logits(const Fixture &f) {
   for (int64_t i = 0; i < B; ++i)
     for (int64_t k = 0; k < Din; ++k)
       for (int64_t j = 0; j < H; ++j)
-        z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
+        z1[i * H + j] +=
+            static_cast<double>(f.x[i * Din + k]) * f.W1[k * H + j];
   for (int64_t i = 0; i < B; ++i)
     for (int64_t j = 0; j < H; ++j)
       z1[i * H + j] += f.b1[j];
@@ -120,7 +121,8 @@ TEST(MlpGradParity) {
   for (int64_t i = 0; i < B; ++i)
     for (int64_t k = 0; k < Din; ++k)
       for (int64_t j = 0; j < H; ++j)
-        z1[i * H + j] += (double)f.x[i * Din + k] * f.W1[k * H + j];
+        z1[i * H + j] +=
+            static_cast<double>(f.x[i * Din + k]) * f.W1[k * H + j];
   for (int64_t i = 0; i < B; ++i)
     for (int64_t j = 0; j < H; ++j)
       z1[i * H + j] += f.b1[j];
@@ -160,7 +162,8 @@ TEST(MlpGradParity) {
   for (int64_t k = 0; k < Din; ++k)
     for (int64_t i = 0; i < B; ++i)
       for (int64_t j = 0; j < H; ++j)
-        gW1[k * H + j] += (double)f.x[i * Din + k] * dz1[i * H + j];
+        gW1[k * H + j] +=
+            static_cast<double>(f.x[i * Din + k]) * dz1[i * H + j];
   for (int64_t i = 0; i < B; ++i)
     for (int64_t j = 0; j < H; ++j)
       gb1[j] += dz1[i * H + j];

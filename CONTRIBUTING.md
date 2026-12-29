@@ -49,6 +49,13 @@ performance comparison rules and documentation. GitHub-hosted Apple Silicon
 runners compile the native code and C++ consumer, exercise CPU tests and check
 the installed wheel. They do not establish Metal GPU correctness or speed.
 
+CI installs third-party Python packages at the versions pinned in
+`.github/ci-constraints-requirements.txt`, so upstream releases cannot break
+an unrelated commit. Dependabot proposes updates monthly in one grouped pull
+request. If one fails to resolve, or bumps a package for only some Python
+versions, run `python tools/maintenance/update_ci_constraints.py` instead and
+let CI test the diff.
+
 No self-hosted runner, background job or scheduled local verification is needed.
 Run the full numerics gate above only when you want to check real Metal hardware.
 For optional local timing history see [fleet verification](docs/features/engineering/EXECUTION.md#fleet-histories-and-verification).
@@ -99,9 +106,13 @@ The local numerics gate uses `--check` to reject stale output. See the
 - Follow [PEP 8](https://peps.python.org/pep-0008/): four spaces and a 79-column
   code target. Keep literal data, URLs and diagnostics intact when wrapping
   would change their meaning. Use Ruff for formatting and lint checks.
-  Declare public names as a literal tuple. Use mutable collections for actual
-  accumulation, not fixed declarations. Use [strict zip](https://peps.python.org/pep-0618/)
+  Declare public names as a literal tuple. Declare other module-level data as a
+  tuple, frozenset or `MappingProxyType`; `tools/quality/check_repo.py` rejects
+  list, dict and set literals there. Use [strict zip](https://peps.python.org/pep-0618/)
   for parallel sequences that must have the same length.
+- Release native handles with `weakref.finalize`, registered once the handle
+  is known to be valid, not `__del__`. Explicit `free()`/`close()` call the
+  stored finalizer. `check_repo.py` rejects `__del__` in the package.
 - Check array lengths and ranks before packing ctypes arguments. Keep native
   checks too: C++ callers do not go through Python. Test malformed inputs as
   well as valid numerical results.
@@ -114,6 +125,21 @@ The local numerics gate uses `--check` to reject stale output. See the
   existing public spelling and ABI, and match neighbouring names when extending
   existing code. The generated contracts and captured website examples are
   verified separately; do not reformat them by hand.
+- Use named casts (`static_cast<size_t>(n)`), not C-style `(size_t)n`;
+  `tools/quality/check_repo.py` rejects arithmetic C-style casts. At the C
+  ABI, start every exported function with `metalsci::capi::clear_last_error()`
+  and report failures with
+  `metalsci::capi::fail(code, message)` from `src/capi/last_error.h`; do not
+  print to stderr. In Python, wrap the message of an exception raised for a
+  native failure in `native_error(...)` so it carries the native reason.
+  Release functions (`*_free`, `*_destroy`, `*_close`) never clear or set
+  the message: Python finalizers run them at any time. `check_repo.py`
+  enforces both rules.
+- Keep C++ free of compiler warnings (CI builds with
+  `-DCMAKE_COMPILE_WARNING_AS_ERROR=ON`) and of the bug-finding checks in
+  `.clang-tidy`; the macOS workflow shows the exact command, which reads
+  `build/compile_commands.json`. Configure with `-DMETALSCI_SANITIZE=ON` for an
+  AddressSanitizer and UBSan build before changing memory or index arithmetic.
 - Follow the [C++ Core Guidelines on resource management](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines#S-resource).
   Use automatic owners internally. At the C interface, pair every transferred
   owning handle with an explicit release operation and keep exceptions in C++.

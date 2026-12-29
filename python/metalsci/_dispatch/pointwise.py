@@ -6,11 +6,10 @@ import math
 from threading import Lock
 
 from .._capi import tensor as native
+from .._core.specs import pointwise
 from .._core.tensor import Tensor, prepare_output
 from .._validation import Scalar, Shape, dimensions, scalar
 from ..errors import ClosedTensorError, ShapeError
-
-from .._core.specs import pointwise
 
 
 class PointwisePlan:

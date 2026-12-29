@@ -95,4 +95,6 @@ See [pairwise distances, top-k, KNN and Lloyd k-means](docs/features/cluster/SPA
 
 Apple GPUs lack native float64 arithmetic. MetalSci uses techniques such as compensated summation and iterative refinement to improve accuracy where they apply. These are not general replacements for float64.
 
-[Architecture](docs/ARCHITECTURE.md) · [Numerical guarantees and limits](docs/features/engineering/RELIABILITY.md) · [Benchmark scripts](benchmarks/) · [MIT licence](LICENSE)
+[Architecture](docs/ARCHITECTURE.md) · [Numerical guarantees and limits](docs/features/engineering/RELIABILITY.md) · [Benchmark scripts](benchmarks/) · [MIT licence](LICENSE) · [Security policy](SECURITY.md)
+
+To cite MetalSci, use [CITATION.cff](CITATION.cff) or GitHub's "Cite this repository" button.

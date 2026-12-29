@@ -37,7 +37,7 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-WHEEL_TOOL = ["uvx", "--from", "wheel>=0.43,<1", "wheel"]
+WHEEL_TOOL = ("uvx", "--from", "wheel>=0.43,<1", "wheel")
 # Only system libraries may be linked; anything else would need delocating.
 SYSTEM_PREFIXES = ("/System/Library/", "/usr/lib/")
 FFI_SYMBOLS = ("metal_ffi_matmul_handler",)
@@ -250,7 +250,7 @@ def build_pure_wheel(src: Path, stage: Path) -> Path:
 def retag(
     pure: Path, lib: Path, tag: str, unpack: Path, out_dir: Path
 ) -> Path:
-    run(WHEEL_TOOL + ["unpack", "--dest", unpack, pure])
+    run([*WHEEL_TOOL, "unpack", "--dest", unpack, pure])
     (root,) = [p for p in unpack.iterdir() if p.is_dir()]
     shutil.copy2(lib, root / "metalsci" / "libmetalsci.dylib")
     if tag.startswith("cp"):
@@ -272,7 +272,7 @@ def retag(
     # file from the WHEEL tags.
     out_dir.mkdir(parents=True, exist_ok=True)
     before = set(out_dir.glob("*.whl"))
-    run(WHEEL_TOOL + ["pack", "--dest-dir", out_dir, root])
+    run([*WHEEL_TOOL, "pack", "--dest-dir", out_dir, root])
     new = [
         p
         for p in out_dir.glob("*.whl")
@@ -552,7 +552,7 @@ def main() -> None:
         if (
             args.matrix
             or sys.implementation.name != "cpython"
-            or args.python != "%d.%d" % sys.version_info[:2]
+            or args.python != "{}.{}".format(*sys.version_info[:2])
         ):
             ap.error("use one matching CPython version for an extension wheel")
         if args.binding == "abi3" and args.python != "3.12":

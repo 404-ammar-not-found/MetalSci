@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from ctypes import c_int, c_int64, c_void_p
 from operator import index
-from ctypes import c_void_p, c_int, c_int64
+from types import MappingProxyType
 
 import numpy as np
 
 from .. import routing as _routing
-from ._runtime import lib, _bind, _f32, _ptr
+from ._runtime import _bind, _f32, _ptr, lib, native_error
 
 _bind("metal_df64_binop", c_int, _f32, _f32, _f32, c_int64, c_int)
 _bind(
@@ -38,7 +39,7 @@ def from_df64(v):
     return v[..., 0].astype(np.float64) + v[..., 1].astype(np.float64)
 
 
-_DF64_OPS = {"add": 0, "mul": 1, "div": 2}
+_DF64_OPS = MappingProxyType({"add": 0, "mul": 1, "div": 2})
 
 
 def df64_binop(a, b, op: str = "add", device: str = "auto"):
@@ -75,7 +76,7 @@ def df64_binop(a, b, op: str = "add", device: str = "auto"):
         _ptr(av), _ptr(bv), _ptr(out), c_int64(n), c_int(_DF64_OPS[op])
     )
     if rc:
-        raise RuntimeError(f"metal_df64_binop rc={rc}")
+        raise RuntimeError(native_error(f"metal_df64_binop rc={rc}"))
     return from_df64(out)
 
 
@@ -105,7 +106,7 @@ def df64_binop_resident(bufA, bufB, bufOut, n: int, op: str = "add"):
         c_int(_DF64_OPS[op]),
     )
     if rc:
-        raise RuntimeError(f"metal_df64_binop_resident rc={rc}")
+        raise RuntimeError(native_error(f"metal_df64_binop_resident rc={rc}"))
 
 
 def df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: bool = True):
@@ -129,5 +130,5 @@ def df64_stencil3(x, coef=(1.0, -2.0, 1.0), use_df64: bool = True):
         _ptr(xv), _ptr(out), _ptr(cv), c_int64(n), c_int(1 if use_df64 else 0)
     )
     if rc:
-        raise RuntimeError(f"metal_df64_stencil3 rc={rc}")
+        raise RuntimeError(native_error(f"metal_df64_stencil3 rc={rc}"))
     return from_df64(out) if use_df64 else out.astype(np.float64)

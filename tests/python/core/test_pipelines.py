@@ -1,9 +1,9 @@
 """Independent numerical and ownership checks for resident scientific pipelines."""
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pytest

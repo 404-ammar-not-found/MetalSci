@@ -121,6 +121,8 @@ template <typename T> T reduce_sum(const T *a, int m) {
 // Identical to fit_solve in the kernel: rank check before damping.
 template <typename T>
 bool solve(const T (&h)[4][4], const T *gin, T lambda, int n, T *step) {
+  if (n < 1 || n > 4)
+    return false;
   T l[4][4] = {}, g[4];
   for (int i = 0; i < n; ++i)
     g[i] = gin[i];

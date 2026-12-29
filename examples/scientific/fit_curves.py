@@ -9,8 +9,8 @@ before using any parameter. The plot shows four example traces, not the whole ba
 """
 
 import argparse
-from pathlib import Path
 import time
+from pathlib import Path
 
 import numpy as np
 

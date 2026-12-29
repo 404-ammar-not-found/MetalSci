@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from ctypes import c_void_p, c_int, c_int64
+from ctypes import c_int, c_int64, c_void_p
 
 import numpy as np
 
 from .. import routing as _routing
 from ..errors import ExecutionError
-from ._runtime import lib, _bind, _f32, _c_f32, _ptr
+from ._runtime import _bind, _c_f32, _f32, _ptr, lib, native_error
 
 _bind(
     "metal_batched_solve_f32",
@@ -100,7 +100,9 @@ def batched_solve(
         c_int(bool(spd)),
     )
     if rc:
-        raise ExecutionError(f"{chosen} batched solve failed (rc={rc})")
+        raise ExecutionError(
+            native_error(f"{chosen} batched solve failed (rc={rc})")
+        )
     return (x, piv) if return_pivmin else x
 
 
@@ -123,7 +125,9 @@ def batched_solve_resident(
         c_int(1 if spd else 0),
     )
     if rc:
-        raise ExecutionError(f"metal_batched_solve_resident rc={rc}")
+        raise ExecutionError(
+            native_error(f"metal_batched_solve_resident rc={rc}")
+        )
 
 
 def batched_solve_cpu(A, rhs):

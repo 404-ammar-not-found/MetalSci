@@ -2,13 +2,13 @@
 
 import ctypes
 import importlib
-from pathlib import Path
-from statistics import median
 import subprocess
 import sys
 import tempfile
 import time
 import timeit
+from pathlib import Path
+from statistics import median
 
 
 def measure(fn):

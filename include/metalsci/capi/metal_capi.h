@@ -14,6 +14,9 @@ int metal_matmul_f32(const float *A, const float *B, float *C, int64_t M,
 
 // Name of the Metal device (e.g. "Apple M4 Pro"). Valid until the next call.
 const char *metal_device_name(void);
+// Why the calling thread's most recent failed call failed, or "" if no
+// message was recorded. Valid until that thread's next failing call.
+const char *metal_last_error(void);
 // Five uint64 counters: live storage bytes, peak, buffer count, workspace idle
 // bytes, hits.
 int metal_memory_stats(uint64_t *counters, int reset_peak);

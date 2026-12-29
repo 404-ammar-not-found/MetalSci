@@ -5,7 +5,8 @@ from inspect import signature
 
 import numpy as np
 import pytest
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 import metalsci as ms
 from metalsci import operators
@@ -66,12 +67,37 @@ REFERENCE = {
 
 def test_registry_integrity():
     assert set(operators.registered()) == set(REFERENCE)
-    assert operators.registered() == tuple(
-        (
-            "add sub mul div fmax fmin neg abs exp sqrt transpose sum_axis mean squared_sum "
-            "interp variance std trapezoid fir argmin argmax histogram segment_sum scatter_add "
-            "linalg.norm linalg.solve_triangular linalg.cholesky linalg.batched_solve linalg.bmm linalg.matmul"
-        ).split()
+    assert operators.registered() == (
+        "add",
+        "sub",
+        "mul",
+        "div",
+        "fmax",
+        "fmin",
+        "neg",
+        "abs",
+        "exp",
+        "sqrt",
+        "transpose",
+        "sum_axis",
+        "mean",
+        "squared_sum",
+        "interp",
+        "variance",
+        "std",
+        "trapezoid",
+        "fir",
+        "argmin",
+        "argmax",
+        "histogram",
+        "segment_sum",
+        "scatter_add",
+        "linalg.norm",
+        "linalg.solve_triangular",
+        "linalg.cholesky",
+        "linalg.batched_solve",
+        "linalg.bmm",
+        "linalg.matmul",
     )
     for name in ("linalg.cholesky", "linalg.batched_solve"):
         assert operators.lookup(name).host == ("gpu", "cpu")

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import c_void_p, c_int, c_int64, c_float
+from ctypes import c_float, c_int, c_int64, c_void_p
 
-from ._runtime import lib, _bind, _f32, _c_f32, _ptr
+from ._runtime import _bind, _c_f32, _f32, _ptr, lib, native_error
 
 _bind("metal_reduce_sum_f32", c_int, _f32, c_int64, c_int, _f32)
 _bind("metal_reduce_sum_resident", c_int, c_void_p, c_int64, c_int, _f32)
@@ -26,7 +26,7 @@ def reduce_sum(x, compensated: bool = True) -> float:
         ctypes.byref(out),
     )
     if rc:
-        raise RuntimeError(f"metal_reduce_sum_f32 rc={rc}")
+        raise RuntimeError(native_error(f"metal_reduce_sum_f32 rc={rc}"))
     return float(out.value)
 
 
@@ -41,5 +41,5 @@ def reduce_sum_resident(buf, n: int, compensated: bool = True) -> float:
         ctypes.byref(out),
     )
     if rc:
-        raise RuntimeError(f"metal_reduce_sum_resident rc={rc}")
+        raise RuntimeError(native_error(f"metal_reduce_sum_resident rc={rc}"))
     return float(out.value)

@@ -6,12 +6,12 @@ from time import perf_counter_ns
 
 import numpy as np
 
-from ._capi.tensor import copy
 from ._capi.spatial import Search, search_lists, train_ivf
+from ._capi.tensor import copy
 from ._core.arrays import take
 from ._core.creation import tensor
-from ._core.scientific import squared_sum
 from ._core.integer import IntTensor
+from ._core.scientific import squared_sum
 from ._core.tensor import Tensor
 from ._validation import real_array, require_finite
 from .errors import ShapeError

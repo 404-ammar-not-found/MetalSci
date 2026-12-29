@@ -11,6 +11,7 @@ from time import perf_counter_ns
 
 def measure(batch, reps):
     import numpy as np
+
     from metalsci._capi._runtime import lib
     from metalsci.optimize import curve_fit, fit_peaks
 

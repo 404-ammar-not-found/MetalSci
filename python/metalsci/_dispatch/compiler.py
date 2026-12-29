@@ -1,23 +1,24 @@
 """Trace a pure expression, optimise and lower once."""
 
 from collections import OrderedDict
+from collections.abc import Callable
 from functools import update_wrapper
 from operator import index
 from threading import RLock
-from typing import Callable, Literal
-from .timing import compare_schedules
+from typing import Literal
+
 import numpy as np
 
-from .._capi.tensor import copy
 from .._capi.planning import DynamicPlan
-from .._core.specs import reduction, batch_product
-from .._validation import matrix_product
-
+from .._capi.tensor import copy
+from .._core.specs import batch_product, reduction
 from .._core.tensor import Tensor, prepare_output
+from .._validation import matrix_product
 from .graph import Graph
-from .ir import _Value, _dynamic, specialise
+from .ir import _dynamic, _Value, specialise
 from .lowering import lower
 from .passes import _optimize
+from .timing import compare_schedules
 
 
 def compile_graph(

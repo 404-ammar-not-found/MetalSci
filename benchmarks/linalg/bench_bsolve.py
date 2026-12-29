@@ -25,10 +25,9 @@ import os
 import sys
 import time
 
-import numpy as np
-
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 import metalsci
 from metalsci import bsolve
@@ -69,7 +68,8 @@ def main():
     ap.add_argument("--mppi-only", action="store_true")
     args = ap.parse_args()
     if args.mppi_only:
-        return bench_mppi()
+        bench_mppi()
+        return
 
     print(
         f"device: {metalsci.device_name()}   jax {jax.__version__}   "

@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Callable, Iterable, Mapping
 
 from . import linalg, routing
 from ._core import ops, specs
-from .dtypes import Precision
 from ._dispatch.matmul import HOST_MATMUL, RESIDENT_MATMUL
+from .dtypes import Precision
 
 __all__ = ("Operator", "registered", "lookup")
 
@@ -58,11 +58,13 @@ def _register(entries: Iterable[Operator]) -> Mapping[str, Operator]:
 
 # Only these implementations accept host operands. Keep discovery independent
 # of the documentation schema so runtime checks can detect backend drift.
-_HOST_DEVICES = {
-    linalg.matmul: HOST_MATMUL,
-    linalg.cholesky: routing.DEVICES,
-    linalg.batched_solve: routing.DEVICES,
-}
+_HOST_DEVICES = MappingProxyType(
+    {
+        linalg.matmul: HOST_MATMUL,
+        linalg.cholesky: routing.DEVICES,
+        linalg.batched_solve: routing.DEVICES,
+    }
+)
 
 
 def _bind(spec: specs.Spec) -> Operator:

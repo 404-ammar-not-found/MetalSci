@@ -88,6 +88,7 @@ def riccati(A, B, Q, R, Qf, horizon: int, solver=None):
     """
     import jax
     import jax.numpy as jnp
+
     from metalsci import bsolve
 
     if solver is None:

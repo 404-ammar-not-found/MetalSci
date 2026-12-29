@@ -5,10 +5,9 @@
 Requires the XLA FFI handler (see python/metalsci/ffi.py).
 """
 
-import numpy as np
-
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 import metalsci.ffi as jf
 

@@ -5,7 +5,8 @@ import ctypes as ct
 import numpy as np
 import pytest
 
-from metalsci import DeviceBuffer, matmul_resident_mps_async as submit
+from metalsci import DeviceBuffer
+from metalsci import matmul_resident_mps_async as submit
 from metalsci._capi import lib, matmul_resident_mps
 
 

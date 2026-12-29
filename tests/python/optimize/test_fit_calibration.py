@@ -1,16 +1,16 @@
 """Exact fit profiles, negative controls, and a real forced-arm CLI round trip."""
 
 import json
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from metalsci.optimize import _metal
-from metalsci.optimize import calibration as cal, curve_fit
+from metalsci.optimize import _metal, curve_fit
+from metalsci.optimize import calibration as cal
 from metalsci.optimize._cpu import prefer_cpu
 
 
@@ -58,10 +58,12 @@ def test_exact_nested_snapshot(tmp_path):
         assert prefer_cpu("exponential", 1, 65)
         assert prefer_cpu(*args, max_iter=41)
         assert prefer_cpu(*args, automatic=True)
-        with pytest.raises(RuntimeError, match="interrupt"):
-            with cal.use_fit_profile(save(path, profile(cpu_ms=[1] * 5))):
-                assert prefer_cpu(*args)  # tie -> static
-                raise RuntimeError("interrupt")
+        with (
+            pytest.raises(RuntimeError, match="interrupt"),
+            cal.use_fit_profile(save(path, profile(cpu_ms=[1] * 5))),
+        ):
+            assert prefer_cpu(*args)  # tie -> static
+            raise RuntimeError("interrupt")
         assert not prefer_cpu(*args)
     assert prefer_cpu(*args)
 

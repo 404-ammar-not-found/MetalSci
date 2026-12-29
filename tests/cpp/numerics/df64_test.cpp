@@ -64,7 +64,7 @@ std::vector<double> run_ew(DF64Op op, const std::vector<double> &a,
   df64_elementwise(df_lib(), disp, op, *da, *db, *dout, n);
   disp.wait();
   const float *p = static_cast<const float *>(dout->contents());
-  return from_df64(std::vector<float>(p, p + (size_t)(n * 2)));
+  return from_df64(std::vector<float>(p, p + static_cast<size_t>(n * 2)));
 }
 
 double max_rel(const std::vector<double> &got,
@@ -109,7 +109,8 @@ TEST(DF64AddBeatsFloat32) {
   // What plain f32 would have produced on the same inputs.
   double e_f32 = 0.0;
   for (size_t i = 0; i < n; ++i) {
-    const double got = (double)((float)a[i] + (float)b[i]);
+    const double got = static_cast<double>(static_cast<float>(a[i]) +
+                                           static_cast<float>(b[i]));
     e_f32 = std::max(e_f32, std::abs(got - want[i]) / std::abs(want[i]));
   }
 
@@ -168,12 +169,12 @@ TEST(DF64RoundTripsHostValues) {
 // Check repeatability across allocations and accuracy against double addition.
 TEST(DF64ResidentMatchesHostPath) {
   const int64_t n = 1 << 16;
-  std::vector<double> a((size_t)n), b((size_t)n);
+  std::vector<double> a(static_cast<size_t>(n)), b(static_cast<size_t>(n));
   std::mt19937 rng(11);
   std::uniform_real_distribution<double> d(0.5, 2.0);
   for (int64_t i = 0; i < n; ++i) {
-    a[(size_t)i] = d(rng);
-    b[(size_t)i] = d(rng);
+    a[static_cast<size_t>(i)] = d(rng);
+    b[static_cast<size_t>(i)] = d(rng);
   }
 
   const auto first = run_ew(DF64Op::Add, a, b);
@@ -197,13 +198,13 @@ TEST(DF64StencilBeatsFloat32) {
   MetalContext &ctx = testutil::ctx();
   Dispatcher disp(ctx);
 
-  std::vector<double> x((size_t)n), want((size_t)n);
+  std::vector<double> x(static_cast<size_t>(n)), want(static_cast<size_t>(n));
   for (int64_t i = 0; i < n; ++i)
-    x[(size_t)i] = 1.0 + std::sin(0.01 * (double)i);
+    x[static_cast<size_t>(i)] = 1.0 + std::sin(0.01 * static_cast<double>(i));
   for (int64_t i = 0; i < n; ++i) {
-    const double l = i > 0 ? x[(size_t)(i - 1)] : 0.0;
-    const double r = i + 1 < n ? x[(size_t)(i + 1)] : 0.0;
-    want[(size_t)i] = l - 2.0 * x[(size_t)i] + r;
+    const double l = i > 0 ? x[static_cast<size_t>(i - 1)] : 0.0;
+    const double r = i + 1 < n ? x[static_cast<size_t>(i + 1)] : 0.0;
+    want[static_cast<size_t>(i)] = l - 2.0 * x[static_cast<size_t>(i)] + r;
   }
 
   auto xv = to_df64(x);
@@ -215,7 +216,7 @@ TEST(DF64StencilBeatsFloat32) {
   df64_stencil3(df_lib(), disp, *dx, *dout, *dc, n, /*use_df64=*/true);
   disp.wait();
   const float *p = static_cast<const float *>(dout->contents());
-  auto got = from_df64(std::vector<float>(p, p + (size_t)(n * 2)));
+  auto got = from_df64(std::vector<float>(p, p + static_cast<size_t>(n * 2)));
 
   // NORMWISE error (max|err| / max|want|), not pointwise relative: the second
   // difference of a sinusoid passes through zero, and dividing by a value that
@@ -224,15 +225,16 @@ TEST(DF64StencilBeatsFloat32) {
   // reference.
   double scale = 0.0;
   for (int64_t i = 1; i + 1 < n; ++i)
-    scale = std::max(scale, std::abs(want[(size_t)i]));
+    scale = std::max(scale, std::abs(want[static_cast<size_t>(i)]));
 
   double e_df = 0.0, e_f32 = 0.0;
   for (int64_t i = 1; i + 1 < n; ++i) {
-    const double w = want[(size_t)i];
-    e_df = std::max(e_df, std::abs(got[(size_t)i] - w) / scale);
-    const float lf = (float)x[(size_t)(i - 1)], mf = (float)x[(size_t)i],
-                rf = (float)x[(size_t)(i + 1)];
-    const double gf = (double)(lf - 2.0f * mf + rf);
+    const double w = want[static_cast<size_t>(i)];
+    e_df = std::max(e_df, std::abs(got[static_cast<size_t>(i)] - w) / scale);
+    const float lf = static_cast<float>(x[static_cast<size_t>(i - 1)]),
+                mf = static_cast<float>(x[static_cast<size_t>(i)]),
+                rf = static_cast<float>(x[static_cast<size_t>(i + 1)]);
+    const double gf = static_cast<double>(lf - 2.0f * mf + rf);
     e_f32 = std::max(e_f32, std::abs(gf - w) / scale);
   }
   CHECK(e_f32 > 1e-4);       // f32 second differences are badly degraded

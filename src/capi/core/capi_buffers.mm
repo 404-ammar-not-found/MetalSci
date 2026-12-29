@@ -1,4 +1,5 @@
 #include "../buffer_handle.h"
+#include "../last_error.h"
 #include "metalsci/capi/metal_capi.h"
 #include "metalsci/core/workspace.h"
 #include "metalsci/metal/dtype.h"
@@ -12,6 +13,7 @@
 using namespace metalsci;
 
 int metal_memory_stats(uint64_t *out, int reset_peak) {
+  metalsci::capi::clear_last_error();
   if (!out)
     return 2;
   try {
@@ -22,25 +24,37 @@ int metal_memory_stats(uint64_t *out, int reset_peak) {
     out[3] = workspace().cached_bytes();
     out[4] = workspace().hits();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 int metal_workspace_clear(void) {
+  metalsci::capi::clear_last_error();
   try {
     workspace().clear();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
+const char *metal_last_error(void) {
+  return metalsci::capi::last_error().c_str();
+}
+
 const char *metal_device_name(void) {
+  metalsci::capi::clear_last_error();
   try {
     static const std::string name = MetalContext::instance().device_name();
     return name.c_str();
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail("unknown", e.what());
   } catch (...) {
-    return "unknown";
+    return metalsci::capi::fail("unknown", "unknown error");
   }
 }
 
@@ -49,30 +63,39 @@ const char *metal_device_name(void) {
 
 using PoolHandle = std::shared_ptr<StoragePool>;
 metal_pool_t metal_pool_create(uint64_t limit) {
+  metalsci::capi::clear_last_error();
   try {
     return new PoolHandle(std::make_shared<StoragePool>(limit));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 metal_buffer_t metal_pool_allocate(metal_pool_t pool, int64_t elements) {
+  metalsci::capi::clear_last_error();
   if (!pool)
     return nullptr;
   try {
     return new BufferHandle(
         (*static_cast<PoolHandle *>(pool))->acquire(elements));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 uint64_t metal_pool_stats(metal_pool_t pool, int hits) {
+  metalsci::capi::clear_last_error();
   if (!pool)
     return 0;
   try {
     auto &owner = *static_cast<PoolHandle *>(pool);
     return hits ? owner->hits() : owner->cached_bytes();
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(0, e.what());
   } catch (...) {
-    return 0;
+    return metalsci::capi::fail(0, "unknown error");
   }
 }
 void metal_pool_close(metal_pool_t pool) {
@@ -81,26 +104,32 @@ void metal_pool_close(metal_pool_t pool) {
   std::unique_ptr<PoolHandle> owner(static_cast<PoolHandle *>(pool));
   try {
     (*owner)->close();
-  } catch (...) {
+  } catch (...) { // releasing must not disturb metal_last_error()
   }
 }
 
 metal_buffer_t metal_i32_alloc(int64_t n) {
+  metalsci::capi::clear_last_error();
   if (n < 1 || n > UINT32_MAX)
     return nullptr;
   try {
     return new BufferHandle(MetalContext::instance().alloc({n}, DType::I32));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 void *metal_i64_alloc(int64_t n) {
+  metalsci::capi::clear_last_error();
   if (n < 1 || n > UINT32_MAX)
     return nullptr;
   try {
     return new BufferHandle(MetalContext::instance().alloc({n}, DType::I64));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 static int integer_transfer(void *h, void *data, int64_t n, int upload,
@@ -116,18 +145,23 @@ static int integer_transfer(void *h, void *data, int64_t n, int upload,
     else
       std::memcpy(data, buf.contents(), n * dtype_size(type));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 int metal_i32_transfer(void *h, int32_t *data, int64_t n, int upload) {
+  metalsci::capi::clear_last_error();
   return integer_transfer(h, data, n, upload, DType::I32);
 }
 int metal_i64_transfer(void *h, int64_t *data, int64_t n, int upload) {
+  metalsci::capi::clear_last_error();
   return integer_transfer(h, data, n, upload, DType::I64);
 }
 int metal_i32_broadcast(int op, void *a, int na, const int64_t *da, void *b,
                         int nb, const int64_t *db, void *out) {
+  metalsci::capi::clear_last_error();
   if (!a || !b || !out || !da || !db || na < 1 || nb < 1 || na > 16 || nb > 16)
     return 2;
   try {
@@ -145,22 +179,28 @@ int metal_i32_broadcast(int op, void *a, int na, const int64_t *da, void *b,
                    **static_cast<BufferHandle *>(out), rank, left, right);
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_index_range(void *out) {
+  metalsci::capi::clear_last_error();
   if (!out)
     return 2;
   try {
     index_range(**static_cast<BufferHandle *>(out));
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 int metal_assign_indices(void *x, void *ids, void *values) {
+  metalsci::capi::clear_last_error();
   if (!x || !ids || !values)
     return 2;
   try {
@@ -168,27 +208,33 @@ int metal_assign_indices(void *x, void *ids, void *values) {
                    **static_cast<BufferHandle *>(ids),
                    **static_cast<BufferHandle *>(values));
     return 0;
-  } catch (const std::out_of_range &) {
-    return 3;
+  } catch (const std::out_of_range &e) {
+    return metalsci::capi::fail(3, e.what());
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 int metal_normalise_indices(void *ids, void *out, int64_t width) {
+  metalsci::capi::clear_last_error();
   if (!ids || !out)
     return 2;
   try {
     normalise_indices(**static_cast<BufferHandle *>(ids),
                       **static_cast<BufferHandle *>(out), width);
     return 0;
-  } catch (const std::out_of_range &) {
-    return 3;
+  } catch (const std::out_of_range &e) {
+    return metalsci::capi::fail(3, e.what());
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 void *metal_select_rows(void *x, void *ids, int64_t width, int64_t inner,
                         int64_t *count) {
+  metalsci::capi::clear_last_error();
   if (!count)
     return nullptr;
   *count = 0;
@@ -200,36 +246,45 @@ void *metal_select_rows(void *x, void *ids, int64_t width, int64_t inner,
     auto handle = new BufferHandle(out);
     *count = out->num_elements();
     return handle;
-  } catch (const std::out_of_range &) {
+  } catch (const std::out_of_range &e) {
     *count = -1;
-    return nullptr;
+    return metalsci::capi::fail(nullptr, e.what());
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 
 void *metal_packed_alloc(int64_t n, int kind) {
+  metalsci::capi::clear_last_error();
   if (n < 1 || n > UINT32_MAX || (kind != 0 && kind != 1))
     return nullptr;
   try {
     return new BufferHandle(
         MetalContext::instance().alloc({n}, kind ? DType::BF16 : DType::F16));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 
 void *metal_mask_alloc(int64_t n) {
+  metalsci::capi::clear_last_error();
   if (n < 1 || n > UINT32_MAX)
     return nullptr;
   try {
     return new BufferHandle(MetalContext::instance().alloc({n}, DType::Bool));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 
 int metal_mask_download(void *mask, uint8_t *out, int64_t n) {
+  metalsci::capi::clear_last_error();
   if (!mask || !out || n < 1 || n > UINT32_MAX)
     return 2;
   try {
@@ -238,8 +293,10 @@ int metal_mask_download(void *mask, uint8_t *out, int64_t n) {
       return 2;
     std::memcpy(out, buf.contents(), n);
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
@@ -248,6 +305,7 @@ static MetalBuffer *operand(void *h) {
 }
 
 int metal_compare_f32(int op, void *a, void *b, float scalar, void *out) {
+  metalsci::capi::clear_last_error();
   if (!a || !out)
     return 2;
   try {
@@ -255,13 +313,16 @@ int metal_compare_f32(int op, void *a, void *b, float scalar, void *out) {
     compare_into(d, op, *operand(a), operand(b), scalar, *operand(out));
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_where_f32(void *mask, void *a, void *b, float yes, float no,
                     void *out) {
+  metalsci::capi::clear_last_error();
   if (!mask || !out)
     return 2;
   try {
@@ -270,13 +331,16 @@ int metal_where_f32(void *mask, void *a, void *b, float yes, float no,
                *operand(out));
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 int metal_i32_apply(int op, void *a, void *b, void *out, int32_t scalar,
                     int first) {
+  metalsci::capi::clear_last_error();
   if (!a || !out || (first != 0 && first != 1))
     return 2;
   try {
@@ -285,22 +349,28 @@ int metal_i32_apply(int op, void *a, void *b, void *out, int32_t scalar,
                  **static_cast<BufferHandle *>(out), scalar, first);
     d.wait();
     return 0;
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(1, e.what());
   } catch (...) {
-    return 1;
+    return metalsci::capi::fail(1, "unknown error");
   }
 }
 
 metal_buffer_t metal_buffer_alloc(int64_t nelem_f32) {
+  metalsci::capi::clear_last_error();
   try {
     auto buf = MetalContext::instance().alloc({nelem_f32}, DType::F32);
     return new BufferHandle(std::move(buf));
+  } catch (const std::exception &e) {
+    return metalsci::capi::fail(nullptr, e.what());
   } catch (...) {
-    return nullptr;
+    return metalsci::capi::fail(nullptr, "unknown error");
   }
 }
 
 void metal_buffer_upload(metal_buffer_t h, const float *src,
                          int64_t nelem_f32) {
+  metalsci::capi::clear_last_error();
   if (!h || !src || nelem_f32 <= 0)
     return;
   auto &buf = *static_cast<BufferHandle *>(h);
@@ -311,6 +381,7 @@ void metal_buffer_upload(metal_buffer_t h, const float *src,
 }
 
 void metal_buffer_download(metal_buffer_t h, float *dst, int64_t nelem_f32) {
+  metalsci::capi::clear_last_error();
   if (!h || !dst || nelem_f32 <= 0)
     return;
   auto &buf = *static_cast<BufferHandle *>(h);

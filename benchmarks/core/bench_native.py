@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
 import metalsci as ms
 from metalsci._capi import tensor as native
 

@@ -3,11 +3,10 @@
 import argparse
 import json
 import platform
-from . import scheduling
 
 import numpy as np
 
-from . import __version__, device_name, library_path, memory
+from . import __version__, device_name, library_path, memory, scheduling
 from ._capi.pool import accelerator
 
 

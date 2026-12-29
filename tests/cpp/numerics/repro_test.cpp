@@ -701,8 +701,8 @@ double residual_rel_err(const ResCase &c, const std::vector<double> &r) {
   for (int i = 0; i < c.n; ++i) {
     std::vector<double> e;
     auto split = [](double v, float &h, float &l) {
-      h = (float)v;
-      l = (float)(v - h);
+      h = static_cast<float>(v);
+      l = static_cast<float>(v - h);
     };
     float bh, bl;
     split(c.b[i], bh, bl);

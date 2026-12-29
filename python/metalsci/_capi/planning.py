@@ -1,12 +1,13 @@
 """Owning native layouts and immutable execution plans."""
 
 import ctypes as ct
+import weakref
 from functools import lru_cache
 
-from ..errors import ShapeError, ExecutionError
-from ._runtime import _bind
-from .tensor import Node
+from ..errors import ExecutionError, ShapeError
+from ._runtime import _bind, native_error
 from .pool import accelerator
+from .tensor import Node
 
 _p, _i, _long = ct.c_void_p, ct.c_int, ct.c_int64
 _dims = ct.POINTER(_long)
@@ -75,7 +76,8 @@ class DynamicPlan(_NativeOwner):
         self.rank = rank
         self.handle = _dynamic_new(rank, product, axis, mean)
         if not self.handle:
-            raise ShapeError("invalid dynamic topology")
+            raise ShapeError(native_error("invalid dynamic topology"))
+        weakref.finalize(self, _dynamic_free, self.handle)
 
     def run(self, a, b, out, shape, k):
         if len(shape) != self.rank:
@@ -90,9 +92,6 @@ class DynamicPlan(_NativeOwner):
             k,
         ):
             raise ExecutionError("dynamic execution failed")
-
-    def __del__(self, free=_dynamic_free):
-        free(getattr(self, "handle", None))
 
 
 _stages_new = _bind(
@@ -130,7 +129,8 @@ class Stages(_NativeOwner):
             arity, count, programs, (_i * len(ids))(*ids)
         )
         if not self.handle:
-            raise ValueError("invalid DAG schedule")
+            raise ValueError(native_error("invalid DAG schedule"))
+        weakref.finalize(self, _stages_free, self.handle)
 
     def run(self, args, out, shape, layouts):
         buffers = (_p * len(args))(*(x.handle for x in args))
@@ -140,9 +140,6 @@ class Stages(_NativeOwner):
         ):
             raise ExecutionError("native DAG failed")
 
-    def __del__(self, free=_stages_free):
-        free(getattr(self, "handle", None))
-
 
 class Expression(_NativeOwner):
     def __init__(self, arity, codes, bits):
@@ -151,7 +148,8 @@ class Expression(_NativeOwner):
         words = ct.c_uint32 * len(codes)
         self.handle = _expr_new(arity, len(codes), words(*codes), words(*bits))
         if not self.handle:
-            raise ValueError("invalid expression program")
+            raise ValueError(native_error("invalid expression program"))
+        weakref.finalize(self, _expr_free, self.handle)
 
     def run(
         self, args, out, shape=None, layouts=(), reduced=None, axis_dims=(0, 0)
@@ -172,14 +170,11 @@ class Expression(_NativeOwner):
         else:
             status = _expr_run(self.handle, len(args), buffers, out.handle)
         if status:
-            raise ExecutionError("expression execution failed")
-
-    def __del__(self, free=_expr_free):
-        free(getattr(self, "handle", None))
+            raise ExecutionError(native_error("expression execution failed"))
 
 
 class Layout(_NativeOwner):
-    __slots__ = ("handle", "shape", "strides", "offset")
+    __slots__ = ("handle", "shape", "strides", "offset", "__weakref__")
 
     def __init__(self, storage, shape, strides=None, offset=0):
         n = len(shape)
@@ -200,16 +195,15 @@ class Layout(_NativeOwner):
             strides is not None,
         )
         if not self.handle:
-            raise ShapeError(f"cannot reshape or address storage with {shape}")
+            raise ShapeError(
+                native_error(f"cannot reshape or address storage with {shape}")
+            )
+        weakref.finalize(self, _drop, self.handle)
         self.shape, self.strides, self.offset = (
             tuple(dims),
             tuple(steps),
             start.value,
         )
-
-    def __del__(self, drop=_drop):
-        if getattr(self, "handle", None):
-            drop(self.handle)
 
 
 @lru_cache(512)
@@ -245,15 +239,12 @@ class Completion(_NativeOwner):
     def __init__(self, plan, after):
         self.handle = _submit(plan.handle, after.handle if after else None)
         if not self.handle:
-            raise ExecutionError("graph submission failed")
+            raise ExecutionError(native_error("graph submission failed"))
+        weakref.finalize(self, _release, self.handle)
 
     def wait(self):
         if _wait(self.handle):
             raise ExecutionError("asynchronous graph or dependency failed")
-
-    def __del__(self, release=_release):
-        if getattr(self, "handle", None):
-            release(self.handle)
 
 
 class Plan(_NativeOwner):
@@ -262,7 +253,10 @@ class Plan(_NativeOwner):
         handles = (_p * len(inputs))(*(x.handle for x in inputs))
         plan.handle = _rebind(self.handle, handles, len(inputs))
         if not plan.handle:
-            raise ShapeError("invalid binding or alias of a graph destination")
+            raise ShapeError(
+                native_error("invalid binding or alias of a graph destination")
+            )
+        weakref.finalize(plan, _free, plan.handle)
         return plan
 
     @property
@@ -279,7 +273,8 @@ class Plan(_NativeOwner):
             (Node * len(nodes))(*nodes), len(nodes), expression, slots
         )
         if not self.handle:
-            raise ExecutionError("native graph creation failed")
+            raise ExecutionError(native_error("native graph creation failed"))
+        weakref.finalize(self, _free, self.handle)
 
     def run(self, initial=None, state=None, steps=1):
         if _run(
@@ -289,7 +284,3 @@ class Plan(_NativeOwner):
             steps,
         ):
             raise ExecutionError("native graph failed")
-
-    def __del__(self, free=_free):
-        if getattr(self, "handle", None):
-            free(self.handle)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from ctypes import c_void_p, c_int, c_int64
+from ctypes import c_int, c_int64, c_void_p
 
 import numpy as np
 
 from .. import routing as _routing
-from ._runtime import lib, _bind, _f32, _c_f32, _ptr
+from ._runtime import _bind, _c_f32, _f32, _ptr, lib
 
 _bind("metal_cholesky_resident", c_int, c_void_p, c_int64)
 _bind("metal_cholesky_f32", c_int, _f32, c_int64)

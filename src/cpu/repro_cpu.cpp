@@ -238,7 +238,7 @@ bool acc_equal(const ReproAcc &a, const ReproAcc &b) {
 using namespace repro;
 
 float repro_sum_cpu(const float *x, int64_t n) {
-  ReproAcc a;
+  ReproAcc a{};
   acc_init(a);
   for (int64_t i = 0; i < n; ++i)
     acc_add(a, x[i]);
@@ -246,7 +246,7 @@ float repro_sum_cpu(const float *x, int64_t n) {
 }
 
 float repro_dot_cpu(const float *x, const float *y, int64_t n) {
-  ReproAcc a;
+  ReproAcc a{};
   acc_init(a);
   for (int64_t i = 0; i < n; ++i)
     acc_add_product(a, x[i], y[i]);
@@ -261,7 +261,7 @@ void repro_gemv_cpu(const float *A, const float *x, float *y, int64_t M,
 
 void repro_sum_axis0_cpu(const float *a, float *out, int64_t M, int64_t N) {
   for (int64_t j = 0; j < N; ++j) {
-    ReproAcc acc;
+    ReproAcc acc{};
     acc_init(acc);
     for (int64_t i = 0; i < M; ++i)
       acc_add(acc, a[i * N + j]);
@@ -273,7 +273,7 @@ void repro_residual_cpu(const float *a_hi, const float *a_lo, const float *x_hi,
                         const float *x_lo, const float *b_hi, const float *b_lo,
                         float *r_hi, float *r_lo, int64_t n) {
   for (int64_t r = 0; r < n; ++r) {
-    ReproAcc acc;
+    ReproAcc acc{};
     acc_init(acc);
     acc_add(acc, b_hi[r]);
     acc_add(acc, b_lo[r]);

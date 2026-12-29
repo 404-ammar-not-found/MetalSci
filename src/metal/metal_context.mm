@@ -28,7 +28,8 @@ MetalContext &MetalContext::instance() {
 }
 
 std::string MetalContext::device_name() const {
-  return std::string(impl_->device.name.UTF8String);
+  const char *name = impl_->device.name.UTF8String;
+  return name ? name : "";
 }
 
 void *MetalContext::device_handle() const {

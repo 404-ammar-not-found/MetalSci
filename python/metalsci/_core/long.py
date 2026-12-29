@@ -1,19 +1,19 @@
 """Dense signed 64-bit integers with modulo 2**64 arithmetic on Metal."""
 
-from operator import index, add, sub, mul, truediv
 import math
+from operator import add, index, mul, sub, truediv
 
 import numpy as np
 
-from ._contracts import GraphOp
 from .._capi import tensor as native
-from .._capi.planning import Expression
 from .._capi.buffers import LongStorage
+from .._capi.planning import Expression
 from .._validation import dimensions
 from ..dtypes import int64
 from ..errors import BackendError, ClosedTensorError, ShapeError
+from ._contracts import GraphOp
 from .integer import IntTensor
-from .specs import reduction, broadcast
+from .specs import broadcast, reduction
 
 
 class LongTensor:
@@ -68,7 +68,7 @@ class LongTensor:
         raise TypeError("download explicitly with .numpy()")
 
     def _apply(self, op, other, reverse=False, out=None):
-        from ..dtypes import _promote, result_type, float32
+        from ..dtypes import _promote, float32, result_type
         from .empty import EmptyTensor
 
         if isinstance(other, EmptyTensor):
