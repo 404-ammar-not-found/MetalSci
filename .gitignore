@@ -3,7 +3,7 @@
 /CLAUDE.md
 /.claude/
 /.pi/
-/.aislop/history.jsonl
+/.aislop/
 
 # Local configuration and credentials (keep shareable templates)
 .env
