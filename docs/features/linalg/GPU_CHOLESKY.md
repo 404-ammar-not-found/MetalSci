@@ -120,9 +120,9 @@ but adds encodes and produces narrower, less efficient products.
 | Blocked / recursive factorisation | 48.8 / 59.3 |
 
 Compare within rows only. Block width and strip count are fixed in production.
-The panel solve currently defaults to the explicit inverse and GEMM, which forms
-a small inverse and requires an extra copy. `METALSCI_CHOL_TRSM=kernel` selects
-per-row substitution and `METALSCI_CHOL_MPS_TRSM=1` the MPS triangular solve.
+The panel solve defaults to per-row substitution. `METALSCI_CHOL_TRSM=gemm`
+selects the explicit inverse and GEMM, which forms a small inverse and requires
+an extra copy, and `METALSCI_CHOL_MPS_TRSM=1` the MPS triangular solve.
 A recursive panel solve incurs additional GEMM and triangular dispatches. A single SIMD group
 for the panel measures 32.1 ms versus 27.1 ms for a full threadgroup; staging
 the panel in threadgroup memory measures 28.9 ms. Neither offsets the serial
