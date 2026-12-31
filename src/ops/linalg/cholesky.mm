@@ -84,12 +84,13 @@ int cholesky_f32(MetalContext &ctx, KernelLibrary &lib, MetalBuffer &A,
   id<MTLComputePipelineState> pso_panel = pso("chol_panel");
   id<MTLComputePipelineState> pso_zero = pso("chol_zero_upper");
 
-  // TRSM strategy: "gemm" inverts the diagonal block and turns the panel solve
-  // into an MPS GEMM; "kernel" uses the hand-written per-row substitution.
+  // TRSM strategy: "kernel" (default) uses the hand-written per-row
+  // substitution; "gemm" inverts the diagonal block and turns the panel solve
+  // into an MPS GEMM, which is slower at every measured size.
   static const bool kGemmTrsm = [] {
     if (const char *e = getenv("METALSCI_CHOL_TRSM"))
       return std::string(e) == "gemm";
-    return true;
+    return false;
   }();
   auto status = ctx.alloc({1}, DType::I32);
   *static_cast<uint32_t *>(status->contents()) = 0u; // nothing in flight yet
