@@ -4,6 +4,7 @@
 /.claude/
 /.pi/
 /.aislop/
+/.aislopignore
 
 # Local configuration and credentials (keep shareable templates)
 .env

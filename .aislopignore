@@ -1,3 +1,0 @@
-# Generated from schema/operators.csv by tools/quality/generate_ops.py
-python/metalsci/_core/_contracts.py
-include/metalsci/core/contracts.h
